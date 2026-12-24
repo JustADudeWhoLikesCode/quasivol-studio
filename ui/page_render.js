@@ -64,7 +64,7 @@ let customSize = false;
 on("loaded", () => { customSize = false; });
 // defaults: for the settings panel, without the parts that need a project.
 export function renderPanels(defaults) {
-  const R = () => scene().render, O = () => scene().output, B = () => scene().bloom, r = (k, m, o) => field(R, k, m, o), o = (k, m, x) => field(O, k, m, x), b = (k, m, x) => field(B, k, m, x), glow = () => B().enabled;
+  const R = () => scene().render, O = () => scene().output, B = () => scene().bloom, r = (k, m, o) => field(R, k, m, { names: "render." + k, ...o }), o = (k, m, x) => field(O, k, m, { names: "output." + k, ...x }), b = (k, m, x) => field(B, k, m, { names: "bloom." + k, ...x }), glow = () => B().enabled;
   const size = () => { const k = `${O().width}x${O().height}`; return !customSize && SIZES.some(x => x[0] === k) ? k : ""; };
   return [
     new Panel("Render", [
@@ -80,7 +80,7 @@ export function renderPanels(defaults) {
       o("transparent", check, { label: "Transparent background" }),
       o("transparentGlow", check, { label: "Keep light on a transparent background", adv: true, when: () => O().transparent }), o("alphaMode", select, { label: "Transparency stored as", options: [["straight", "Straight"], ["premultiplied", "Premultiplied"]], adv: true, when: () => O().transparent }),
       o("baseName", text, { label: "File name", adv: true }),
-      field(T, "step", number, { label: "Every Nth frame", min: 1, slider: false, step: 1, whole: true, adv: true }),
+      field(T, "step", number, { names: "timeline.step", label: "Every Nth frame", min: 1, slider: false, step: 1, whole: true, adv: true }),
       o("saveRawEXR", check, { label: "Also save the image before denoising (EXR)", adv: true }), o("overwrite", check, { label: "Replace existing images", adv: true }), o("reuseIdentical", check, { label: "Copy frames that would look the same", adv: true }),
       o("checkpointSeconds", number, { label: "Save progress every", min: 0, slider: false, step: 10, whole: true, unit: "s", adv: true }),
     ]),

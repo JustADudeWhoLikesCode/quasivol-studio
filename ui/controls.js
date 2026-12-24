@@ -3,6 +3,7 @@
 import { S, h, tip, refresh, num, clamp, edit, pick, saveState, complain, baseName, bind } from "./core.js";
 import { pref } from "./prefs.js";
 import { HINTS, PANEL_HINTS } from "./hints.js";
+import { learn } from "./changes.js";
 
 let count = 0;
 const advanced = title => pref("allAdvanced") || !!(S.settings.advanced || {})[title];
@@ -16,6 +17,7 @@ export class Panel {
     this.rows = rows.filter(Boolean);
     for (const r of this.rows) {
       if (r.label) tip(r.el, hintOf(title, r), r.label);
+      learn(r);
       for (const [el, b] of r.list || []) tip(el, hintOf(title, b));
     }
     this.body = h("div", { class: "rows" }, this.rows.map(r => r.el));
@@ -113,7 +115,7 @@ export function path(o) {
 export const toHex = c => "#" + c.slice(0, 3).map(x => { x = clamp(x, 0, 1); return Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)).toString(16).padStart(2, "0"); }).join("");
 export const fromHex = t => [1, 3, 5].map(i => { const x = parseInt(t.slice(i, i + 2), 16) / 255; return +(x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4).toFixed(6); });
 export function color(o) {
-  o = bind(o);
+  o = bind({ ...o, isColor: true });
   const b = h("input", { type: "color", "data-main": "" }), t = h("input", { type: "text", class: "hex", spellcheck: false, "aria-label": o.label + " as a code", title: "The color as a code, such as #ff8800. You can also type three numbers from 0 to 1." });
   b.oninput = () => o.set(fromHex(b.value));
   t.onchange = () => {

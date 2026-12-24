@@ -31,6 +31,7 @@ const TABLE = [
   ["app", "view.nodes", "Material nodes", "Alt+W", "Shift+F3"],
   ["app", "view.dock", "Show or hide the bottom editor", "Shift+Mod+\\"],
   ["app", "view.advanced", "Show or hide every advanced setting", "Alt+A"],
+  ["app", "view.edits", "Edit overlay", "Shift+Alt+E"],
   ["app", "view.full", "Full screen", "F11"],
   ["app", "view.reset", "Reset the panel sizes", "Alt+0"],
   ["app", "time.play", "Play or pause", "Space"],

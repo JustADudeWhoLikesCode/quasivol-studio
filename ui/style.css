@@ -46,11 +46,18 @@ body > header { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0 16px;
 #tabs .mark { margin-left: 6px; font-size: 11px; opacity: .85; } #tabs .mark:empty { display: none; }
 #tabs button[aria-selected=true] { background: var(--accent); color: var(--on-accent); }
 #project { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; padding: 0 8px; min-width: 0; }
+/* saved or not */
+#savemark { flex: none; display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; padding: 3px 10px; border-radius: 99px; font-size: 12px; background: none; border-color: var(--line); color: var(--muted); }
+#savemark::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); }
+#savemark[data-state=saved] { color: #9fd3a6; } #savemark[data-state=saved]::before { width: 5px; height: 9px; margin: -3px 2px 0; border-radius: 0; border: solid #7ccf8a; border-width: 0 2px 2px 0; transform: rotate(42deg); }
+#savemark[data-state=changed] { color: #ffd08a; border-color: #8a5a1c; background: rgba(255, 181, 46, .1); } #savemark[data-state=changed]::before { border: none; background: #ffb52e; }
+#savemark[data-state=saving]::before { border-color: var(--bright); border-right-color: transparent; animation: turn .9s linear infinite; } @keyframes turn { to { transform: rotate(1turn); } }
+#savemark:hover { background: var(--raised); color: var(--ink); }
 #job_chip { white-space: nowrap; border-color: var(--bright); max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
 
 main { flex: 1; display: flex; min-height: 0; }
 #work { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-#stage { flex: 1; min-height: 120px; display: flex; flex-direction: column; background: var(--stage); }
+#stage { flex: 1; position: relative; min-height: 120px; display: flex; flex-direction: column; background: var(--stage); }
 #viewbar { display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 #viewbar button, #viewbar select { padding: 3px 9px; }
 #viewbar button[aria-pressed=true], .dockbar button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
@@ -59,6 +66,13 @@ main { flex: 1; display: flex; min-height: 0; }
 .seg button { border-radius: 0; margin-left: -1px; }
 .seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
 .seg button:last-child { border-radius: 0 6px 6px 0; }
+/* what the last edit changed (overlay.js) */
+#edits { position: absolute; z-index: 4; left: 12px; bottom: 34px; max-width: min(520px, calc(100% - 24px)); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); border-left: 3px solid var(--bright); background: rgba(26, 14, 18, .9); color: #f5ebed; font-size: 12.5px; line-height: 1.5; pointer-events: none; opacity: 1; }
+#edits.fading { opacity: 0; transition: opacity .7s; }
+#edits strong { font-size: 11px; letter-spacing: .04em; color: #ffb3c1; } #edits p { margin: 1px 0; overflow-wrap: anywhere; } #edits b { font-weight: 600; margin-right: 8px; }
+#edits .where { margin-right: 6px; color: #b79aa1; } #edits .where::after { content: " ›"; } #edits .vals { font-variant-numeric: tabular-nums; } #edits .to { margin: 0 6px; color: #ff8fa3; }
+#edits .dot { display: inline-block; width: 11px; height: 11px; margin-right: 5px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, .35); vertical-align: -1px; }
+#edits .more, #edits .foot { color: #b79aa1; } #edits .foot { margin-top: 4px; font-variant-numeric: tabular-nums; }
 #sketchbox, #view { flex: 1; position: relative; min-height: 0; overflow: hidden; }
 #sketch { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 #pic { position: absolute; }
@@ -186,6 +200,8 @@ main { flex: 1; display: flex; min-height: 0; }
 .popup, #menu { position: fixed; z-index: 50; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); padding: 5px; min-width: 190px; overflow: auto; }
 .popup button, #menu button { display: flex; gap: 24px; justify-content: space-between; width: 100%; text-align: left; border: none; background: none; padding: 5px 9px; }
 .popup button:hover:not(:disabled), .popup button:focus, #menu button:hover, #menu button:focus { background: var(--accent); color: var(--on-accent); outline: none; }
+.popup .tick { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border: 1.5px solid var(--muted); border-radius: 3px; }
+.popup [aria-checked=true] .tick { border-color: var(--bright); background: var(--bright) url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M2.5 6.3 5 8.7 9.6 3.6" fill="none" stroke="white" stroke-width="2"/></svg>') center / 100%; }
 .popup b, #menu b { display: block; padding: 5px 9px 2px; font-size: 11px; color: var(--muted); }
 .popup hr { border: none; border-top: 1px solid var(--line); margin: 4px 0; }
 .popup kbd { font: inherit; opacity: .6; }
@@ -225,7 +241,7 @@ dialog h2 { margin: 0 0 10px; font-size: 16px; } dialog h3 { margin: 14px 0 4px;
   #side { width: auto; overflow: visible; }
   .split { display: none; }
   body > header { grid-template-columns: 1fr auto; gap: 6px; } #tabs { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; } #tabs button { flex: 1; padding: 5px 4px; }
-  #project { display: none; }
+  #project { display: none; } #savemark { margin-right: 0; }
 }
 /* Low windows: scroll instead of squeezing the picture to nothing. */
 @media (max-height: 480px) and (min-width: 701px) { #dock { height: min(var(--dock), 38vh); min-height: 70px; } #stage { min-height: 70px; } }

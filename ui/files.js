@@ -5,7 +5,7 @@ import { hidden, editorOf } from "./layout.js";
 import { HINTS } from "./hints.js";
 import { entry, provide, shortcutList } from "./shortcuts.js";
 import { openSettings, startDoc } from "./settings.js";
-import { S, $, h, api, emit, dialog, toast, complain, pick, clearUndo, undo, redo, canUndo, canRedo, baseName, dirName, bytes, touch, refresh, on, history, limits, quietly } from "./core.js";
+import { S, $, h, api, emit, dialog, toast, complain, pick, clearUndo, undo, redo, canUndo, canRedo, baseName, dirName, bytes, touch, refresh, on, history, limits, quietly, snapshot, markSaved, markChanged } from "./core.js";
 import { View, thumbnail, liveScene, ensureDraft, isBaked } from "./viewport.js";
 import { addFractal, addVolume } from "./page_scene.js";
 import { importCube, applyCube } from "./page_fractal.js";
@@ -27,7 +27,8 @@ export function use(d, { path = "", name = "Untitled", dirty = false } = {}) {
   S.selection = S.doc.scene.volumes[0]?.id || "camera";
   emit("loaded");
   clearUndo();
-  S.dirty = dirty;
+  dirty ? markChanged() : markSaved();
+  S.savedAt = 0;
   refresh(true);
 }
 // plain: without the person's own defaults, for files that expect the factory's.
@@ -37,7 +38,7 @@ export async function newProject(plain) {
   await addFractal();
   if (graph) S.doc.scene.volumes[0].graph = structuredClone(graph);
   clearUndo();
-  S.dirty = false;
+  markSaved();
   if (!plain) emit("page", pref("startPage"));
   refresh(true);
 }
@@ -58,7 +59,7 @@ export async function open(path, asked) {
     if (S.path && pref("undoKeep")) await api("history", { path: S.path }).then(h => { if (h.data && history.load(S.doc, h.data)) refresh(); }).catch(() => {});
     if (r.example && r.doc.about) toast(r.doc.about);
     for (const n of r.notes) toast(n);
-    if (!S.doc.scene.volumes.length && Object.keys(S.doc.fractal.settings).length) { await addFractal(); S.dirty = false; }
+    if (!S.doc.scene.volumes.length && Object.keys(S.doc.fractal.settings).length) { await addFractal(); markSaved(); }
   } catch (e) { complain(e); }
 }
 // Settings files of BulbC++, the first version of the fractal part of this app.
@@ -76,7 +77,7 @@ async function importConfig(path) {
   emit("loaded");
   if (d.placement) applyPlacement(d.placement, !!d.settings);
   if (d.volume?.path) f.output = d.volume.path;
-  S.dirty = true;
+  markChanged();
   refresh(true);
   toast("Imported the settings. Save the project to keep them as a .quasi file.", "good");
 }
@@ -114,18 +115,21 @@ export async function save(as) {
     doc.pack = pack; doc.scene.timeline.current = S.frame;
     doc.view = { target: View.target, distance: View.distance, angles: View.angles, focal: View.focal, hidden: [...A.hidden], locked: [...A.locked] };
     quietly(() => { S.doc.pack = pack; });
-    const at = S.project, r = await api("save", { path, doc, pack, thumbnail: thumbnail() });
+    const at = { project: S.project, doc: snapshot() };
+    S.saving = true; refresh();
+    const r = await api("save", { path, doc, pack, thumbnail: thumbnail() });
     if (r.job) return await new Promise(done => { waiting.set(r.job, ok => { done(ok); }); savedInfo.set(r.job, at); });
     saved(r, at);
     return true;
-  } catch (e) { complain(e); return false; }
+  } catch (e) { complain(e); return false; } finally { S.saving = false; refresh(); }
 }
 const waiting = new Map(), savedInfo = new Map();
 function saved(r, at) {
-  if (at !== S.project) return;
-  S.path = r.path; S.name = baseName(r.path).replace(/\.quasi$/i, ""); S.dirty = false;
+  if (at.project !== S.project) return;
+  S.path = r.path; S.name = baseName(r.path).replace(/\.quasi$/i, ""); S.savedAt = Date.now();
   // Packed volumes are read from the project from now on.
-  takePaths(r.doc);
+  takePaths(r.doc); putPaths(r.doc, at.doc);
+  markSaved(at.doc);
   if (pref("undoKeep")) api("history", { path: S.path, data: history.save(S.doc), limit: limits.bytes }).catch(complain);
   toast(`Saved ${baseName(r.path)} (${bytes(r.bytes)}).`, "good");
   refresh(true);
@@ -166,11 +170,10 @@ async function unpack(why) {
     done(ok && at === S.project);
   }));
 }
-function takePaths(doc) {
-  quietly(() => {
-  for (const v of doc.scene.volumes) { const mine = S.doc.scene.volumes.find(x => x.id === v.id); if (!mine) continue; if (v.id === "fractal") { if (v.path && S.doc.fractal.baked) S.doc.fractal.baked.path = v.path; } else mine.path = v.path; }
-  if (doc.scene.environment) S.doc.scene.environment.hdriPath = doc.scene.environment.hdriPath;
-  });
+const takePaths = doc => quietly(() => putPaths(doc, S.doc));
+function putPaths(doc, to) {
+  for (const v of doc.scene.volumes) { const mine = to.scene.volumes.find(x => x.id === v.id); if (!mine) continue; if (v.id === "fractal") { if (v.path && to.fractal.baked) to.fractal.baked.path = v.path; } else mine.path = v.path; }
+  if (doc.scene.environment) to.scene.environment.hdriPath = doc.scene.environment.hdriPath;
 }
 
 // The rotation a volume was baked with is in the volume, where the other programs' scripts can't see it.
@@ -206,7 +209,7 @@ function menu(id, items) {
   const b = $(id);
   const show = () => {
     closeMenus();
-    const m = h("div", { class: "popup menu", role: "menu" }, items().filter(Boolean).map(i => i === "-" ? h("hr") : i.title ? h("b", {}, i.title) : h("button", { type: "button", role: "menuitem", disabled: i.off, title: i.hint || "", onclick: () => { closeMenus(); Promise.resolve(i.do()).catch(complain); } }, h("span", {}, i.label), i.keys ? h("kbd", {}, i.keys) : null)));
+    const m = h("div", { class: "popup menu", role: "menu" }, items().filter(Boolean).map(i => i === "-" ? h("hr") : i.title ? h("b", {}, i.title) : h("button", { type: "button", role: i.on === undefined ? "menuitem" : "menuitemcheckbox", "aria-checked": i.on === undefined ? null : String(i.on), disabled: i.off, title: i.hint || "", onclick: () => { closeMenus(); Promise.resolve(i.do()).catch(complain); } }, h("span", {}, i.on === undefined ? null : h("i", { class: "tick", "aria-hidden": "true" }), i.label), i.keys ? h("kbd", {}, i.keys) : null)));
     document.body.append(m);
     const r = b.getBoundingClientRect();
     m.style.left = Math.min(r.left, innerWidth - m.offsetWidth - 8) + "px"; m.style.top = r.bottom + 4 + "px"; m.style.maxHeight = innerHeight - r.bottom - 16 + "px";
@@ -229,7 +232,7 @@ export function initFiles() {
     e("file.volume"), e("file.cube"), "-", e("file.blender"), e("file.maya"),
     ...(S.settings.recent?.length ? ["-", { title: "Recent" }, ...S.settings.recent.slice(0, 6).map(p => ({ label: baseName(p), hint: p, do: () => open(p) }))] : [])]);
   menu("m_edit", () => [e("edit.undo", { off: !canUndo() }), e("edit.redo", { off: !canRedo() }), "-", e("edit.settings")]);
-  menu("m_view", () => [e("view.graph", { on: editorOf() === "graph" }), e("view.nodes", { on: editorOf() === "nodes" }), "-", e("view.side", { label: hidden("hideSide") ? "Show the side panel" : "Hide the side panel" }), e("view.dock", { label: editorOf() ? "Hide the bottom editor" : "Show the bottom editor" }), e("view.advanced", { label: pref("allAdvanced") ? "Show advanced settings only where ticked" : "Show every advanced setting" }), "-",
+  menu("m_view", () => [e("view.graph", { on: editorOf() === "graph" }), e("view.nodes", { on: editorOf() === "nodes" }), e("view.edits", { on: pref("editOverlay") }), "-", e("view.side", { label: hidden("hideSide") ? "Show the side panel" : "Hide the side panel" }), e("view.dock", { label: editorOf() ? "Hide the bottom editor" : "Show the bottom editor" }), e("view.advanced", { label: pref("allAdvanced") ? "Show advanced settings only where ticked" : "Show every advanced setting" }), "-",
     e("view.preview"), document.fullscreenEnabled ? e("view.full", { label: document.fullscreenElement ? "Leave full screen" : "Full screen" }) : null, e("view.reset"), "-", ...["fractal", "bake", "scene", "shading", "render"].map(p => e("page." + p))]);
   menu("m_examples", () => [...S.hello.examples.map(x => ({ label: x.title, hint: x.about, do: () => open(x.path) }))]);
   menu("m_help", () => [e("help.guide"), e("help.keys"), "-", e("help.blender"), e("help.maya"), "-", { label: `About QuasiVol Studio ${S.hello.version}`, hint: "Version, license and what the app found on this computer.", do: about }]);

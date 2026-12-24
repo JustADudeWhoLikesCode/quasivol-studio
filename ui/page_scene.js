@@ -91,7 +91,7 @@ export function scenePanels() {
   out.push(new Panel("Objects", [custom(list, drawList), buttons([
     { label: "+ Volume…", do: () => addVolume() }, { label: "+ Point light", do: () => addLight("point") }, { label: "+ Spot", do: () => addLight("spot") }, { label: "+ Sun", do: () => addLight("sun") }, { label: "+ Fractal", when: () => !fractalVolume(), do: addFractal }])]));
   if (S.selection === "environment") {
-    const f = (key, make, o) => field(env, key, make, o);
+    const f = (key, make, o) => field(env, key, make, { names: "environment." + key, ...o });
     out.push(new Panel("Surroundings", [
       f("mode", select, { label: "Kind", options: [["solid", "One color"], ["gradient", "Gradient"], ["sky", "Physical sky"], ["hdri", "Picture (HDRI)"]], structure: true }),
       f("strength", number, { label: "Brightness", min: 0, max: 5 }),
@@ -105,7 +105,7 @@ export function scenePanels() {
       f("visibleToCamera", check, { label: "Show it behind the volume" }),
     ]));
   } else if (s?.kind === "volume") {
-    const v = () => selected()?.o, f = (key, make, o) => field(v, key, make, o), fractal = s.o.id === "fractal", b = () => S.bounds[S.selection];
+    const v = () => selected()?.o, f = (key, make, o) => field(v, key, make, { names: "volumes." + key, ...o }), fractal = s.o.id === "fractal", b = () => S.bounds[S.selection];
     out.push(new Panel(fractal ? "Fractal in the scene" : "Volume", [
       f("name", text, { label: "Name", structure: true }),
       fractal ? note(() => isBaked() ? `Shows the baked file ${baseName(S.doc.fractal.baked.path)}.` : "Shows a quick draft. Bake it on the Bake page for full detail.") : f("path", path, { label: "File", types: ["vdb", "zip"], structure: true }),
@@ -119,7 +119,7 @@ export function scenePanels() {
       note(() => b() ? b().grids.map(g => `${g.name}: ${g.size ? g.size.join(" × ") : ""} · ${(g.voxels / 1e6).toFixed(g.voxels < 1e7 ? 2 : 0)} million voxels${g.supported ? "" : " (not supported)"}`).join("\n") : "", { adv: true }),
     ]));
   } else if (s?.kind === "light") {
-    const l = () => selected()?.o, f = (key, make, o) => field(l, key, make, o), kind = k => () => l()?.kind === k;
+    const l = () => selected()?.o, f = (key, make, o) => field(l, key, make, { names: "lights." + key, ...o }), kind = k => () => l()?.kind === k;
     out.push(new Panel("Light", [
       f("name", text, { label: "Name", structure: true }),
       f("kind", select, { label: "Kind", options: [["point", "Point"], ["spot", "Spot"], ["sun", "Sun"]], structure: true }),
@@ -131,7 +131,7 @@ export function scenePanels() {
       ...transformRows("light"),
     ]));
   } else if (S.selection === "camera") {
-    const c = () => scene().camera, f = (key, make, o) => field(c, key, make, o);
+    const c = () => scene().camera, f = (key, make, o) => field(c, key, make, { names: "camera." + key, ...o });
     out.push(new Panel("Camera", [
       buttons([{ label: "", hint: "Switches between your own view and what the camera sees, which is what gets rendered.", text: () => View.camera ? "Leave the camera" : "Look through it", do: toggleCamera }, { label: "Put it where I'm looking from", when: () => !View.camera, do: cameraToView }]),
       check({ label: "Moves with the view", when: () => View.camera, get: () => View.lock, set: v => { View.lock = v; refresh(); } }),
@@ -149,6 +149,6 @@ export function scenePanels() {
     ]));
   }
   if (s && s.kind !== "camera") out.push(new Panel("Edit", [buttons([{ label: "Duplicate", do: duplicateObject }, { label: "Delete", do: removeObject }])], { open: false }));
-  out.push(new Panel("Motion", [field(T, "interpolation", select, { label: "Between keyframes", options: [["smooth", "Smooth"], ["linear", "Straight"], ["constant", "Jump"]] })], { open: false }));
+  out.push(new Panel("Motion", [field(T, "interpolation", select, { names: "timeline.interpolation", label: "Between keyframes", options: [["smooth", "Smooth"], ["linear", "Straight"], ["constant", "Jump"]] })], { open: false }));
   return out;
 }

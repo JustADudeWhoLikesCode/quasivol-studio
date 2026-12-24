@@ -40,6 +40,8 @@ and **Render** (images). A check mark on **Bake** means that the file is up to d
 * Below the picture are two editors: **Graph editor** (`Alt + G`) and **Material nodes** (`Alt + W`). Click a name to open or close it.
 * Tick **Advanced** in a panel to see all of its settings. `Alt + A` does it for all panels.
 * Drag the lines between the parts to resize them; the sizes are remembered. **View > Reset the panel sizes** undoes that.
+* At the top right is the project's name and whether it is **Saved** or **Not saved**. Click that to save. Undoing back to what is in the file counts as saved again.
+* **View > Edit overlay** (`Shift + Alt + E`) shows after every edit what changed, from which value to which, and how long it took. See [below](#the-edit-overlay).
 * Rest the pointer on a setting, a box or a button to read what it does. *Edit > Settings > Look* sets how soon.
 * Drag in the picture to turn it, scroll to zoom, and drag with `Shift` or the right button to move it.
 
@@ -237,6 +239,19 @@ Under *New projects* you can also take over the settings of the project that is 
 
 **Undo** (`Ctrl/⌘ + Z`) goes back hundreds of steps, and still works after saving, closing and opening a project. Only the
 changes are stored, a few kilobytes as a rule. The oldest steps are dropped at a limit that you can set (5 MB).
+
+### The edit overlay
+
+Tick **View > Edit overlay**, or *Edit > Settings > Look > Layout*. After each edit, also an undo, a card at the bottom left of the
+picture shows for a few seconds what changed, and how long it took from the edit until you saw the result:
+
+| Part of the time | |
+| --- | --- |
+| window | the settings, curves and nodes |
+| sketch | the instant sketch of the Fractal page |
+| wait for more changes | a moment's pause before a new draft, in case the slider goes on moving |
+| new draft | calculating the fractal again |
+| picture | until the first picture with the change; it goes on getting finer after that |
 
 ## Without the window
 

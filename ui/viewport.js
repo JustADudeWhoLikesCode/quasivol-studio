@@ -93,12 +93,13 @@ function needDraft() {
 }
 async function makeDraft(key) {
   S.draft.busy = true; emit("live");
+  const began = performance.now();
   const anim = isAnim(), [a, b] = [T().start, T().end];
   try {
     const r = await api("draft", { settings: fractalSettings(), resolution: draftSize(), ...(anim ? { frame: clamp(S.frame, a, Math.max(a, b)) } : {}) });
     if (r.stopped) return;
     if (r.ask) { S.draft.ask = r; S.draft.error = ""; emit("ask-kernel", r); return; }
-    Object.assign(S.draft, { path: r.path, key, error: "", ask: null });
+    Object.assign(S.draft, { path: r.path, key, error: "", ask: null, took: performance.now() - began });
   } catch (e) {
     if (S.draft.wanted === key) Object.assign(S.draft, { key, path: "", error: e.message, ask: null });
   } finally {
@@ -257,10 +258,16 @@ export function update() {
   if (text === last) return;
   if (sending) { again = true; return; }
   last = text; sending = true;
-  api("live", body).then(r => { if (need === Infinity) { need = r.revision; fetchAgain(); } }).catch(e => { last = ""; complain(e); }).finally(() => { sending = false; if (again) { again = false; update(); } });
+  api("live", body).then(r => { askedRevision = r.revision; if (need === Infinity) { need = r.revision; fetchAgain(); } }).catch(e => { last = ""; complain(e); }).finally(() => { sending = false; if (again) { again = false; update(); } emit("picture"); });
 }
 // Pictures of the project that was open before are not shown: `need` is the first one that counts.
-let polling = false, shown = 0, need = 0, asking = null;
+let polling = false, shown = 0, need = 0, asking = null, shownRevision = 0, askedRevision = 0;
+// What still has to be calculated until the picture shows the project as it is now.
+export function pending() {
+  if ($("view").classList.contains("hidden") || document.hidden || S.live.error || S.live.paused) return "";
+  if (S.draft.wanted || S.draft.busy) return S.draft.ask ? "" : "draft";
+  return sending || again || shownRevision < askedRevision ? "picture" : "";
+}
 function fetchAgain() { shown = 0; asking?.abort(); }
 export async function frames() {
   if (polling) return;
@@ -278,6 +285,7 @@ export async function frames() {
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
       c.getContext("2d").putImageData(new ImageData(px, w, h), 0, 0);
       place();
+      shownRevision = +r.headers.get("X-Revision"); emit("picture");
     } catch (e) { if (e.name !== "AbortError") await new Promise(f => setTimeout(f, 800)); }
   }
   polling = false;

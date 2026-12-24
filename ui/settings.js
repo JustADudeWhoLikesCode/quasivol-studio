@@ -104,6 +104,7 @@ function sections() {
         P("startPage", select, { label: "Start on the page", options: [["fractal", "Fractal"], ["bake", "Bake"], ["scene", "Scene"], ["shading", "Shading"], ["render", "Render"]] }),
         P("startPreview", select, { label: "Fractal page shows", options: [["sketch", "The instant sketch"], ["volume", "The real volume"]] }),
         P("allAdvanced", check, { label: "Always show every advanced setting" }), P("outlines", check, { label: "Show outlines and handles in the scene" }),
+        P("editOverlay", check, { label: "Edit overlay: show what each edit changed" }),
         note("Drag the lines between the panels to resize them. Their sizes are remembered by themselves."), buttons([{ label: "Reset the panel sizes", do: resetLayout }]),
       ]),
     ]],

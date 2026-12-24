@@ -13,9 +13,10 @@ import { drawJobs } from "./jobs.js";
 import { initFiles, newProject, open, offerRestore, mayLeave } from "./files.js";
 import { openSettings } from "./settings.js";
 import { initLayout, paintSliders, toggle, hidden, fullScreen, resetLayout, editorOf, switchEditor, toggleEditor } from "./layout.js";
-import { provide, press, comboOf } from "./shortcuts.js";
+import { provide, press, run, comboOf } from "./shortcuts.js";
 import { pref, setPref, applyPrefs } from "./prefs.js";
 import { initTips } from "./tips.js";
+import { initOverlay } from "./overlay.js";
 
 let panels = [], shape = "", playing = false, preview = "sketch";
 const customFormula = () => (F().settings.engine || "cpp") !== "cpp" || !!F().settings.kernel;
@@ -69,14 +70,24 @@ on("change", () => {
   $("b_camera").setAttribute("aria-pressed", View.camera); $("b_overlay").setAttribute("aria-pressed", View.overlays); $("b_pass").value = View.pass;
   for (const p of panels) p.refresh();
   paintSliders();
-  $("project").textContent = S.name + (S.dirty ? " · not saved" : ""); tip($("project"), S.path);
-  document.title = (S.dirty ? "• " : "") + S.name + " – QuasiVol Studio";
   drawTime();
   if (sketch) drawSketch(playing);
   if (graph) refreshGraph();
   if (nodes) { refreshNodes(); if (!hadNodes) requestAnimationFrame(() => requestAnimationFrame(fitNodes)); }
   if (!sketch && was) { update(); frames(); }
   liveText();
+});
+// Whether the project is saved, next to its name. A click saves.
+let told = "";
+on("drawn", () => {
+  const m = $("savemark"), state = S.saving ? "saving" : S.dirty ? "changed" : S.path ? "saved" : "new", at = S.savedAt ? new Date(S.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  $("project").textContent = S.name; tip($("project"), S.path || "This project has no file yet.");
+  if (m.dataset.state !== state) { m.dataset.state = state; m.textContent = { saving: "Saving…", changed: "Not saved", saved: "Saved", new: "New" }[state]; }
+  tip(m, { saving: "The file is being written. You can go on working.", changed: `${S.path ? "There are changes that aren't in the file yet" : "This project has no file yet"}. Click to save.${pref("autosave") ? ` Until then a rescue copy is kept every ${pref("autosave")} seconds.` : ""}`,
+    saved: `Everything is in the file${at ? `, saved at ${at}` : ""}.`, new: "Nothing has been changed yet, so there is nothing to lose. Click to save it as a file." }[state], m.textContent);
+  document.title = (S.dirty ? "• " : "") + S.name + " – QuasiVol Studio";
+  const now = JSON.stringify([S.name, S.dirty, S.path]);
+  if (now !== told) { told = now; window.webkit?.messageHandlers?.quasivol?.postMessage({ mode: "project", name: S.name, changed: S.dirty, path: S.path }); }
 });
 function liveText() {
   const l = S.live, t = $("live_text"), m = $("view_msg"), view = !$("view").classList.contains("hidden");
@@ -139,7 +150,7 @@ const PAGES = ["fractal", "bake", "scene", "shading", "render"];  // in the orde
 provide("app", {
   ...Object.fromEntries(PAGES.map(p => ["page." + p, () => setPage(p)])),
   "view.preview": () => { if (S.page !== "fractal") setPage("fractal"); preview = preview === "sketch" ? "volume" : "sketch"; refresh(); },
-  "view.side": () => toggle("hideSide"), "view.dock": toggleEditor, "view.graph": () => switchEditor("graph"), "view.nodes": () => switchEditor("nodes"), "view.full": fullScreen, "view.reset": resetLayout, "view.advanced": () => setPref("allAdvanced", !pref("allAdvanced")),
+  "view.side": () => toggle("hideSide"), "view.dock": toggleEditor, "view.graph": () => switchEditor("graph"), "view.nodes": () => switchEditor("nodes"), "view.full": fullScreen, "view.reset": resetLayout, "view.advanced": () => setPref("allAdvanced", !pref("allAdvanced")), "view.edits": () => setPref("editOverlay", !pref("editOverlay")),
   "time.play": () => play(!playing), "time.previous": () => setFrame(S.frame - 1), "time.next": () => setFrame(S.frame + 1), "time.first": () => setFrame(frameRange()[0]), "time.last": () => setFrame(frameRange()[1]),
   "time.keyNext": () => jumpKey(1, keyFrames()), "time.keyPrevious": () => jumpKey(-1, keyFrames()),
   "run.bake": () => { setPage("bake"); return bake(); }, "run.estimateBake": () => { setPage("bake"); return bake({ estimate: true }); }, "run.render": () => render(), "run.estimateRender": () => render({ estimate: true }),
@@ -187,7 +198,8 @@ async function start() {
   track.onpointerdown = e => { track.setPointerCapture(e.pointerId); scrub(e); track.onpointermove = scrub; }; track.onpointerup = () => { track.onpointermove = null; };
   for (const b of $("editors").querySelectorAll("button")) b.onclick = () => switchEditor(b.dataset.v);
   $("job_chip").onclick = e => { if (e.currentTarget.dataset.page) setPage(e.currentTarget.dataset.page); if (hidden("hideSide")) toggle("hideSide"); $("side").scrollTop = 0; };
-  initLayout(); initTips();
+  $("savemark").onclick = () => run("app", "file.save");
+  initLayout(); initTips(); initOverlay();
   for (const [id, name] of [["view", "view"], ["graphdock", "graph"], ["nodes", "nodes"]]) { $(id).addEventListener("pointerenter", () => { over = name; }); $(id).addEventListener("pointerleave", () => { if (over === name) over = ""; }); $(id).addEventListener("focusin", () => { over = name; }); }
   document.addEventListener("keydown", onKey);
   document.addEventListener("pointerdown", e => { const m = $("menu"); if (m && !m.contains(e.target) && e.target !== $("gc")) m.remove(); });

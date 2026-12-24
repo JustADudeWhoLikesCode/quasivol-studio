@@ -79,6 +79,35 @@ for (const a of ["app", "graph", "view", "nodes"]) {
   check("tabs in the order of the work", [...html.matchAll(/data-page="(\w+)"/g)].map(m => m[1]).join() === "fractal,bake,scene,shading,render");
   check("node descriptions", Object.keys(NODE_HINTS).length > 8);
 }
+// ---- the edit overlay: what an edit changed, in words
+{
+  const { describe, learn, QUICK, KNOWN, words: plainly } = await load("changes.js"), { diff } = await load("history.js");
+  const doc = { fractal: { settings: { power: "8", julia: "off" }, curves: { phi_phase: { keys: [{ id: 1, f: 1, v: 0, mode: "bezier", s: true }], extend: "hold" } }, animated: true }, scene: {
+    volumes: [{ id: "fractal", name: "Fractal", visible: true, transform: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }, keys: [],
+      graph: { nodes: [{ id: 2, type: "principled", x: 0, y: 0, values: { strength: [0], color: [1, 1, 1] }, options: {} }, { id: 4, type: "math", x: 0, y: 0, values: { b: [40] }, options: { op: "Multiply" } }], links: [{ from: 4, output: "value", to: 2, input: "density" }] } }],
+    lights: [{ id: "l1", name: "Lamp", power: 100, color: [1, 1, 1] }], output: { exposure: 0, view: "agx" }, timeline: { start: 1, end: 9 } } };
+  learn({ names: "output.view", label: "Color look", options: [["agx", "AgX"], ["raw", "Raw"]] }); learn({ names: "lights.color", label: "Color", isColor: true });
+  const c = { channels: { power: { label: "Power" }, phi_phase: { label: "Twist", unit: "°" } }, spec: { power: { default: "8" }, julia: { type: "bool", default: "off" }, resolution: { default: "512" }, grids: { default: "density" }, padding: { default: "3" } }, inNodes: false, grids: { trap: "color pattern (trap)" }, modes: m => m, material: () => "",
+    nodes: { principled: { title: "Principled Volume", inputs: [{ key: "strength", label: "Emission Strength", type: "number" }] }, math: { title: "Math", inputs: [{ key: "b", label: "Value", type: "number" }] } }, hex: v => "#" + v.map(x => Math.round(x * 15).toString(16)).join("") };
+  const says = (change, more = {}) => { const next = structuredClone(doc); change(next.fractal, next.scene); return describe(diff(doc, next), { ...c, doc: next, ...more }).map(l => [l.where, l.name, l.note || `${l.from} > ${l.to}`].join(" | ")).join(" & "); };
+  const V = s => s.volumes[0], words = [
+    [f => { f.settings.power = "6.5"; }, "Fractal | Power | 8 > 6.5"], [f => { f.settings.julia = true; }, "Fractal | Fractal | Mandelbulb > Julia set"], [f => { f.settings.resolution = 1024; }, "Bake | Resolution | 512 > 1024"], [f => { f.settings.grids = "density,trap"; }, "Bake | What to store | density > density, color pattern (trap)"], [f => { f.settings.padding = 4; }, "Bake | Empty border | 3 > 4"],
+    [f => { f.curves.phi_phase.keys[0].v = 45; f.settings.phi_phase = "45"; }, "Graph editor | Twist, keyframe at 1 | value 0 → 45"], [f => { f.curves.phi_phase.keys.push({ id: 2, f: 7, v: 1 }); }, "Graph editor | Twist | 1 keyframe added at frame 7"], [f => { f.curves.phi_phase.keys[0].s = false; }, ""],
+    [(f, s) => { V(s).transform.position = [1, 0, 0.5]; }, "Fractal | Position | 0, 0, 0 > 1, 0, 0.5"], [(f, s) => { V(s).visible = false; }, "Fractal | Shown | on > off"], [(f, s) => { s.lights[0].color = [1, 0, 0]; }, "Lamp | Color | #fff > #f00"], [(f, s) => { s.lights.pop(); }, "Scene | Lamp | light removed"],
+    [(f, s) => { s.output.view = "raw"; }, "Look | Color look | AgX > Raw"], [(f, s) => { s.timeline.end = 48; }, "Timeline | Last frame | 9 > 48"],
+    [(f, s) => { V(s).graph.nodes[0].values.strength = [3]; }, "Fractal | Own light | 0 > 3"], [(f, s) => { V(s).graph.nodes[1].values.b = [70]; }, "Fractal | Density | 40 > 70"], [(f, s) => { V(s).graph.nodes[0].x = 9; V(s).graph.nodes[0].y = 3; }, "Fractal | Principled Volume | moved"], [(f, s) => { V(s).graph.links = []; }, "Fractal | Material | connection removed"],
+    [(f, s) => { V(s).graph.nodes[0].values = {}; V(s).graph.nodes[1].muted = true; }, null], [(f, s) => { s.volumes = []; f.curves = {}; delete f.settings.power; }, null],
+  ];
+  for (const [change, want] of words) { const got = says(change); check("edit in words", want === null ? got.length > 0 : got === want, `${got}  instead of  ${want}`); }
+  check("node by its own name", says((f, s) => { V(s).graph.nodes[0].values.strength = [3]; }, { inNodes: true }) === "Fractal | Principled Volume, emission strength | 0 > 3");
+  const panel = fs.readFileSync(path.join(ui, "page_render.js"), "utf8");
+  // Every setting is called the same in the overlay as in its panel.
+  const same = (section, key, label) => check("name in the overlay", (KNOWN[`${section}.${key}`]?.label || KNOWN[key]?.label || plainly(key)) === label, `${section}.${key}: ${label}`);
+  for (const part of fs.readFileSync(path.join(ui, "page_scene.js"), "utf8").split("field(").slice(1)) { const section = /names: "(\w+)\." \+ key/.exec(part)?.[1]; if (section) for (const m of part.matchAll(/\bf\("(\w+)", \w+, \{ label: "([^"]+)"/g)) same(section, m[1], m[2]); }
+  for (const m of panel.matchAll(/\b([rob])\("(\w+)", \w+, \{ label: "([^"]+)"/g)) same({ r: "render", o: "output", b: "bloom" }[m[1]], m[2], m[3]);
+  for (const f of ["page_fractal.js", "page_bake.js"]) for (const m of fs.readFileSync(path.join(ui, f), "utf8").matchAll(/\{ label: "([^"]+)"(?:(?!label:).)*?\.\.\.P\("(\w+)"\)/g)) same("settings", m[2], m[1]);
+  for (const n of Object.values(QUICK)) check("name of a quick setting", panel.includes(`label: "${n}"`), n);
+}
 check("no leftover test files", !files.some(f => f.startsWith("zz")), files.filter(f => f.startsWith("zz")).join());
 check("nothing from the internet", !/(src|href|import|fetch|url)\W{1,3}https?:/.test(all + fs.readFileSync(path.join(ui, "index.html"), "utf8") + fs.readFileSync(path.join(ui, "style.css"), "utf8")));
 

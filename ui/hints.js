@@ -184,6 +184,7 @@ export const HINTS = {
   "Start on the page": "The page that is open when the app starts.",
   "Fractal page shows": "The sketch is drawn at once. The volume shows real light, and needs a moment.",
   "Always show every advanced setting": "The same as ticking Advanced in every panel.",
+  "Edit overlay: show what each edit changed": "After every edit, shows for a few seconds what changed, from which value to which, and how long it took until the picture showed it.",
   "Show outlines and handles in the scene": "Boxes around the objects, lights and the camera, and handles to move them.",
   "Reset the panel sizes": "Puts all panels back to their usual size and shows hidden ones.",
   // Settings: live view
@@ -345,6 +346,7 @@ export const COMMAND_HINTS = {
   "app:view.nodes": "Build the material by connecting boxes, as in Blender.",
   "app:view.dock": "The graph editor or the material nodes, below the picture.",
   "app:view.advanced": "Shows or hides the settings that are usually behind the Advanced boxes.",
+  "app:view.edits": "After every edit, shows for a few seconds what changed and how long it took until the picture showed it.",
   "app:view.full": "Uses the whole screen.",
   "app:view.reset": "Puts all panels back to their usual size and shows hidden ones.",
   "app:time.play": "Plays the animation.",

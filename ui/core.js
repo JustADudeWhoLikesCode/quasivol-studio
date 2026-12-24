@@ -1,5 +1,5 @@
 // State shared by every page: the open project, undo, talking to the program.
-import { History } from "./history.js";
+import { History, diff } from "./history.js";
 import { COMMAND_HINTS } from "./hints.js";
 
 export const $ = id => document.getElementById(id);
@@ -70,7 +70,8 @@ export const S = {
   doc: null,          // { fractal: {...}, scene: {...} }
   path: "",           // where the project is saved
   name: "Untitled",
-  dirty: false,
+  dirty: false,       // differs from what was saved, opened or begun
+  saving: false, savedAt: 0,
   page: "fractal",
   selection: "fractal",  // id of a volume or light, "camera" or "environment"
   frame: 1,
@@ -82,17 +83,26 @@ const listeners = {};
 export const on = (what, fn) => { (listeners[what] ||= []).push(fn); return () => { listeners[what] = listeners[what].filter(f => f !== fn); }; };
 export const emit = (what, x) => { for (const f of listeners[what] || []) f(x); };
 
-let queued = null;
+let queued = null, about = null;
 // Something in the project changed: refresh the page once, soon.
 export function touch(structure = false) {
   if (S.scope) return S.scope.changed();
   S.dirty = true;
+  emit("edit", { at: performance.now(), ...about }); about = null;  // for the edit overlay
   refresh(structure);
 }
 export function refresh(structure = false) {
   if (queued) { queued.structure ||= structure; return; }
   queued = { structure };
-  requestAnimationFrame(() => { const q = queued; queued = null; if (!S.doc) return; if (q.structure) emit("structure"); emit("change"); });
+  requestAnimationFrame(() => { const q = queued; queued = null; if (!S.doc) return; if (q.structure) emit("structure"); emit("change"); compare(); emit("drawn"); });
+}
+// The project as it was saved. Undoing everything since then makes it "saved" again.
+let kept = null, keepNext = false;
+export function markSaved(doc) { kept = doc || null; keepNext = !doc; S.dirty = false; }  // without doc: as it is once the page has settled
+export function markChanged() { kept = null; keepNext = false; S.dirty = true; }
+function compare() {
+  if (keepNext) { kept = structuredClone(S.doc); keepNext = false; S.dirty = false; }
+  else if (kept) S.dirty = diff(kept, S.doc).length > 0;
 }
 
 // ---------- undo ----------
@@ -110,6 +120,7 @@ export function edit(key, fn, structure = false) {
   if (key === null || key !== lastEdit.key || t - lastEdit.at > 900) remember();
   lastEdit = { key, at: t };
   fn(S.doc);
+  about = { at: t, key };
   touch(structure);
 }
 export function restore(doc) {
@@ -123,7 +134,11 @@ export function restore(doc) {
   touch(true);
 }
 export const canUndo = () => history.pending || history.past.length > 0, canRedo = () => history.future.length > 0;
-const go = back => { try { const d = history.step(S.doc, back); if (d) restore(d); } catch (e) { complain(e); history.clear(S.doc); } };
+const go = back => {
+  const at = performance.now(), from = S.doc;
+  try { const d = history.step(S.doc, back); if (d) { about = { at, from, how: back ? "Undone" : "Redone" }; restore(d); } } catch (e) { complain(e); history.clear(S.doc); }
+  about = null;
+};
 export const undo = () => go(true), redo = () => go(false);
 export function clearUndo() { history.clear(S.doc); lastEdit.key = null; }
 // For changes that aren't edits, such as a finished bake: undo leaves them alone.

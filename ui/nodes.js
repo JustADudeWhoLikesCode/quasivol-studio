@@ -229,7 +229,7 @@ export function useMaterial(id) {
     v.graph = m.make();
     if (v.id === "fractal" && missing.length) put("grids", [...new Set(["density", ...get("grids").split(/[\s,]+/).filter(Boolean), ...missing])].join(","));
   });
-  if (v.id === "fractal" && missing.length) toast(`It colors by the “${missing.join("” and “")}” grid, so that is now part of the bake.`);
+  if (v.id === "fractal" && missing.length) toast(`This material uses the ${missing.map(g => GRIDS[g] || g).join(" and the ")}, so that is now stored when you bake.`);
   requestAnimationFrame(() => requestAnimationFrame(fitNodes));
 }
 // A volume from a file only has the grids that are in it.

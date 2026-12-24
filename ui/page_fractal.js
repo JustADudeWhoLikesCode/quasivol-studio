@@ -51,7 +51,7 @@ function movingRow(key, more = {}) {
     label.classList.toggle("active", A.ch === key && isAnim());
   } };
 }
-export const P = key => ({ get: () => get(key), set: v => edit("p" + key, () => { put(key, v); syncCurves(); }), about: SPEC[key]?.help });
+export const P = key => ({ names: "settings." + key, get: () => get(key), set: v => edit("p" + key, () => { put(key, v); syncCurves(); }), about: SPEC[key]?.help });
 const LANG = { cpp: "C++", python: "Python", lean: "Lean" };
 const custom_ = () => get("engine") !== "cpp" || !!get("kernel");
 

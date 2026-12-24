@@ -1,7 +1,7 @@
 // The quick sketch on the Fractal page: a ray marcher on the graphics card that
 // uses the same formula as engine/bake/fractal.cpp. Only the built-in formula can be sketched.
 import { pref } from "./prefs.js";
-import { S, $ } from "./core.js";
+import { S, $, emit } from "./core.js";
 import { CHANS, CHANNELS, get, valueAt, errorOf } from "./channels.js";
 
 const V = { yaw: 0.64, pitch: 0.42, half: 1.45, scale: 1, ok: false, queued: false, moving: false };
@@ -107,11 +107,12 @@ function unrotate(rx, ry, rz) {
     (cz * sy * sx - sz * cx) * x + (sz * sy * sx + cz * cx) * y + cy * sx * z,
     (cz * sy * cx + sz * sx) * x + (sz * sy * cx - cz * sx) * y + cy * cx * z];
 }
+export const sketchWaits = () => !!V.queued;
 export function drawSketch(moving) {
   V.moving = moving;
   if (V.queued) return;
   V.queued = true;
-  requestAnimationFrame(() => { V.queued = false; render(); });
+  requestAnimationFrame(() => { V.queued = false; render(); emit("sketched"); });
 }
 function render() {
   const cv = $("sketch"), box = cv.parentElement;
@@ -141,8 +142,9 @@ function render() {
     : share < 0.35 ? "Pink parts are only a thin film and will hardly show in a render." : "";
   gl.viewport(0, 0, W, H); gl.uniform2f(u.res, W, H);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
-  if (!V.moving) return;
+  if (!V.moving && !pref("editOverlay")) return;
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));  // wait for the card, to pick a size that moves smoothly
+  if (!V.moving) return;
   const ms = performance.now() - t0;
   V.scale = Math.min(1, Math.max(0.25, V.scale * (ms > 30 ? 0.85 : ms < 14 ? 1.06 : 1)));
 }

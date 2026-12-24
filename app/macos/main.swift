@@ -93,6 +93,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             web.pageZoom = min(max(m["value"] as? Double ?? 1, 0.5), 3)
             return replyHandler(["path": ""], nil)
         }
+        // The dot in the close button, as in other Mac apps, and the name in the Window menu and the Dock.
+        if m["mode"] as? String == "project" {
+            let path = m["path"] as? String ?? ""
+            window.isDocumentEdited = m["changed"] as? Bool ?? false
+            window.title = "\(m["name"] as? String ?? "Untitled") – QuasiVol Studio"
+            window.representedURL = path.isEmpty ? nil : URL(fileURLWithPath: path)
+            return replyHandler(["path": ""], nil)
+        }
         let mode = m["mode"] as? String ?? "open", title = m["title"] as? String ?? "", start = (m["start"] as? String).flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
         let types = (m["types"] as? [String] ?? []).compactMap { $0 == "app" ? UTType.applicationBundle : UTType(filenameExtension: $0) }
         let panel: NSSavePanel
