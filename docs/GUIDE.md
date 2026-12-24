@@ -19,21 +19,28 @@ On Linux and Windows the window is a page in your browser. Closing the page ends
 
 ## First steps
 
-1. The app starts with a Mandelbulb. Move **Power** and watch the sketch.
-2. Press **Volume** above the picture to see the real thing at low resolution, with light.
-3. On the right, under *Bake*, press **Bake** and choose where to save. This makes the volume in full detail.
-4. Open the **Render** page, choose a folder, and press **Render**.
-5. **File > Save** keeps everything as a `.quasi` project.
+The five pages at the top are the steps, from left to right.
+
+1. **Fractal**: the app starts with a Mandelbulb. Move **Power** and watch the sketch. **Volume** above the picture shows the
+   real thing at low resolution, with light.
+2. **Bake**: press **Bake** and choose where to save. This makes the volume in full detail.
+3. **Scene**: move the lights and the camera. You can also leave them as they are.
+4. **Shading**: choose a **Ready-made** material.
+5. **Render**: press **Render the image** and choose a folder.
+
+**File > Save** keeps everything as a `.quasi` project. You can go back to any page at any time.
 
 The **Examples** menu has seven projects to play with. They are opened as copies, so you can't break them.
 
 ## The window
 
-Four pages: **Fractal** (the shape), **Scene** (objects, lights, camera), **Shading** (the material) and **Render** (images).
+Five pages: **Fractal** (the shape), **Bake** (the volume file), **Scene** (objects, lights, camera), **Shading** (the material)
+and **Render** (images). A check mark on **Bake** means that the file is up to date. The menus are on the left.
 
+* Below the picture are two editors: **Graph editor** (`Alt + G`) and **Material nodes** (`Alt + W`). Click a name to open or close it.
 * Tick **Advanced** in a panel to see all of its settings. `Alt + A` does it for all panels.
 * Drag the lines between the parts to resize them; the sizes are remembered. **View > Reset the panel sizes** undoes that.
-* Rest the pointer on a setting to read what it does.
+* Rest the pointer on a setting, a box or a button to read what it does. *Edit > Settings > Look* sets how soon.
 * Drag in the picture to turn it, scroll to zoom, and drag with `Shift` or the right button to move it.
 
 ## The Fractal page
@@ -44,22 +51,23 @@ Four pages: **Fractal** (the shape), **Scene** (objects, lights, camera), **Shad
 | **Power** | the exponent; 8 is the classic. Whole numbers from 2 to 16 are fastest |
 | **Detail (iterations)** | more gives finer detail, and needs a higher resolution to show it. Fractions blend smoothly |
 | **Phi twist, theta twist** | turn the shape into itself; good for animation |
-| **Resolution** | voxels along the longest side |
-| **Edge softness** | how many voxels the surface takes to fade out. 0 gives a hard edge |
-| **Grids** | what is stored: `density`, and for coloring `trap`, `iteration` and `glow` |
 
 *Calculated with* chooses the language of the formula: C++ (built in), Python or Lean 4, and lets you write
-[your own](KERNELS.md).
+[your own](KERNELS.md). Only the settings that a formula reads are shown.
 
 A Julia set can fall apart into dust. If it looks thin or full of holes, use fewer iterations, or other Julia numbers.
 
 ## Animation
 
-Tick **Animate the fractal** and set the frames in the timeline. Then either
+The quickest way: open the **Graph editor** below the picture, choose a setting under *Make a setting move*, type two values and
+press **Make it move**. Or
 
 * go to a frame, change a value, and press its **◇** to make a keyframe; or
 * press **ƒ** and type a formula, such as `2 + 10*t` or `30*sin(tau*t)`. `t` runs from 0 to 1, `time` is in seconds, `frame` is the
   frame number. Usual functions such as `sin`, `abs`, `min`, `max` and `clamp` work.
+
+The first and last frame are beside the timeline. When you change them, the app offers to fit the keyframes to the new length.
+The small curve beside a moving setting opens it in the graph editor.
 
 Objects, lights and the camera are animated the same way on the Scene page.
 
@@ -89,7 +97,7 @@ into keyframes*. [All shortcuts](SHORTCUTS.md)
 The fractal can be turned **in the file** (page Fractal, *Rotation and cube*) or **in the scene** (page Scene).
 
 You can also place it with a cube in Blender or Maya: move, turn, scale and animate a cube there, save the file, and choose
-**File > Read a cube**. It reads
+**File > Read a cube from Blender or Maya**. It reads
 
 * `.blend` files (Blender must be installed, it reads the file for you),
 * `.ma` files from Maya, and
@@ -100,8 +108,16 @@ Only the cube's **rotation** changes the bake. Position, size and motion are giv
 
 ## Baking
 
-Baking calculates the volume and saves it as an OpenVDB file, which other programs read too.
-**Estimate size and time** says beforehand what you get.
+![The Bake page with an estimate](images/bake.jpg)
+
+The **Bake** page calculates the volume and saves it as an OpenVDB file, which other programs read too.
+**Estimate size and time** says beforehand what you get. Progress and the time left are shown on the page and at the top.
+
+| Setting | |
+| --- | --- |
+| **Resolution** | voxels along the longest side |
+| **Edge softness** | how many voxels the surface takes to fade out. 0 gives a hard edge |
+| **Grids** | what is stored: `density`, and for coloring `trap`, `iteration` and `glow` |
 
 | Resolution | Size of the file | Time on an Apple M4 |
 | --- | --- | --- |
@@ -119,16 +135,24 @@ If a setting that changes the shape is altered after baking, the app says so and
 
 ## The Scene page
 
+![The Scene page](images/scene.jpg)
+
 **+ Fractal**, **+ Volume…** and the lights add objects. A volume can be a `.vdb` file, a frame of a sequence, or a ZIP of one.
+If a new volume lands inside another one, *Put it beside* moves it next to it.
 
 In the picture, click an object and press `G`, `R` or `S` to move, rotate or scale it, or use the colored handles.
 `0` looks through the camera, and *Put it where I'm looking from* sets it to your view.
+
+**Depth of field** (select the camera) blurs what is nearer or farther. *Focus on* chooses the volume that stays sharp, and a
+smaller *f-stop* blurs more.
 
 **Surroundings** are one color, a gradient, a physical sky with sun, or a picture (`.hdr`, `.exr` or an ordinary image).
 
 ## The Shading page
 
 ![The Shading page with material nodes](images/shading.jpg)
+
+**Ready-made** has materials to start from. Some color by an extra grid, which is then added to the bake.
 
 The most used values are under *Quick settings*. The node editor below the picture has everything: drag from dot to dot to
 connect, right-click to add a node, `M` turns one off, `X` deletes it.
@@ -142,18 +166,25 @@ The nodes have the same names and meaning as in Blender, and become Blender node
 
 ![The Render page](images/render.jpg)
 
-Choose a size, a format and a folder, and press **Render**. **Estimate the time** tries a few frames first.
+The picture is taken from the camera, and this page shows its view. **Fit the shape in** moves it so that everything is in the
+picture. Choose a size and a format, and press **Render**. **Estimate the time** tries a few frames first.
 
 | Setting | |
 | --- | --- |
 | **Most samples** | rays per pixel. More is cleaner and slower |
 | **Stop when noise is below** | pixels that are clean enough stop early. 0.01 is very clean, 0.05 quick |
 | **Light bounces** | bright, dense clouds need many; dark or glowing ones few |
-| **Color look** | *AgX* and *Filmic* treat bright light like a camera does, *Standard* doesn't. OpenEXR always stores plain light |
+| **Color look** | *AgX* looks like Blender's. It and *Filmic* treat bright light like a camera does, *Standard* doesn't. OpenEXR always stores plain light |
 | **Transparent background** | PNG, TIFF and OpenEXR. For other programs *Straight* alpha is usual for PNG, *Premultiplied* for OpenEXR |
 
 **Stopping and going on.** *Stop* saves where the render is. Press **Render** again with the same settings and folder, and it
 goes on from there; also after a crash, from the last saved progress. The picture is the same as without the stop.
+
+**A folder that already has pictures.** If they were made with other settings, the app asks whether to replace them or to use a
+new folder. (In a terminal: `--again` replaces them.)
+
+**Pictures and videos.** *View* shows the finished pictures large and plays a sequence. **Make a video** joins them into an `.mp4`.
+On a Mac this needs nothing else; Linux and Windows need [ffmpeg](https://ffmpeg.org/download.html).
 
 ### Removing noise
 
@@ -213,11 +244,12 @@ changes are stored, a few kilobytes as a rule. The oldest steps are dropped at a
 quasivol bake --resolution 1024 --power '4 + 4*t' --frames 1-120 --output bulb_####.vdb
 quasivol render project.quasi --output frames --size 1920x1080 --samples 256
 quasivol render "frames/QuasiVol session.json"        # go on with a stopped render
+quasivol video frames bulb.mp4 --fps 24
 quasivol project pack project.quasi share.quasi --compression balanced
 ```
 
 Every command explains itself with `--help`; `quasivol bake --help-params` describes every setting of the fractal.
-*Copy as a command* (panel Bake, Advanced) gives you the command for what is in the window. On a Mac the program is
+*Copy as a command* (page Bake, Advanced) gives you the command for what is in the window. On a Mac the program is
 inside the app: `QuasiVol Studio.app/Contents/MacOS/quasivol`.
 
 ## Offline and private
@@ -244,5 +276,6 @@ Settings, rescue copies and undo steps are in `~/Library/Application Support/Qua
 | Not enough memory | Lower the resolution, or set *Memory* of the volume to *Compact* |
 | Bright dots in the image | Lower *Limit bright spots* (Quality, Advanced), or use more samples |
 | Python, Lean, a compiler or Blender isn't found | Set its path under *Edit > Settings > Programs* |
+| A setting jumps back | It has a smallest and a largest value, which the message names |
 | Nothing answers any more | The program has ended. Start it again; your work is offered back |
 | Something else | [Report it](../CONTRIBUTING.md), with the text under *Details* of the job |

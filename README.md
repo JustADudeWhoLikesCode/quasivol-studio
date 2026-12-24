@@ -2,6 +2,8 @@
 
 Make fractals as real volumes, light them, and render them. For Mac, Linux and Windows.
 
+> This is an early first demonstration. Things may still change, and there will be mistakes.
+
 ![Four of the built-in examples](docs/images/gallery.jpg)
 
 * **Calculate** Mandelbulbs, Julia sets and formulas of your own, in **C++, Python or Lean 4**, and save them as OpenVDB.
@@ -20,11 +22,11 @@ It works **offline**. Nothing is sent anywhere: the window is a page that the pr
 There are no ready-made downloads yet; [building it](#build) takes about a minute. Then:
 
 1. Open an example from the **Examples** menu, or stay with the Mandelbulb you see.
-2. **Fractal** page: move the sliders. The sketch follows at once.
-3. **Bake** calculates the volume in full detail.
-4. **Render** page: choose a folder and press **Render**.
+2. Go through the pages at the top from left to right. **Fractal**: move the sliders, the sketch follows at once.
+3. **Bake** calculates the volume in full detail. **Scene** and **Shading** are for light, camera and material.
+4. **Render** makes the picture, or a sequence and a video of it.
 
-Tick **Advanced** in a panel to see all of its settings. **Edit > Settings** configures the app itself, saves your
+Tick **Advanced** in a panel to see all of its settings, and rest the pointer on anything to read what it does. **Edit > Settings** configures the app itself, saves your
 defaults and changes any keyboard shortcut.
 
 **[The guide](docs/GUIDE.md)** explains every page; it is also in the app, under **Help > Guide**. Also: [keyboard shortcuts](docs/SHORTCUTS.md) ·
@@ -41,9 +43,9 @@ defaults and changes any keyboard shortcut.
 Optional: Python with NumPy for Python formulas, a [Lean 4](https://lean-lang.org/install) toolchain for Lean formulas,
 Blender 4.2 or newer, Maya with Arnold, and Intel's Open Image Denoise to [remove noise](docs/GUIDE.md#removing-noise).
 
-> **How well tested is it?** Version 0.1 was made and tested on a Mac with an Apple M4. The Linux and Windows versions, the
-> Lean formula and the Maya tools are written, but have not run on the real thing yet. Blender was tested with 5.3 Beta.
-> Reports are very welcome.
+> **How well tested is it?** Version 0.1 was made and used on a Mac with an Apple M4. On Linux and Windows the automatic checks
+> pass on GitHub's computers, and so does the Lean formula, but nobody has worked with the window there yet. Blender was tested
+> with 5.3 Beta. The Maya tools were only checked against a stand-in for Maya, not in Maya itself. Reports are very welcome.
 
 ## Build
 

@@ -359,6 +359,29 @@ def check_sequences_and_zips():
     need(difference(os.path.join(d, "a", names[0]), os.path.join(d, "a", names[2])) > 0.3, "the sequence doesn't move")
 
 
+def check_used_folders_and_video():
+    d = folder("again")
+    pattern = volume("moving")
+    out = os.path.join(d, "out")
+    late = lambda s: s["timeline"].update(start=1, end=3)
+    first = project(os.path.join(d, "a.quasi"), pattern, late)
+    render(first, out, "--device", "cpu", "--frames", "1-3")
+    before = [open(os.path.join(out, f"frame_{i:04d}.png"), "rb").read() for i in (1, 2, 3)]
+
+    def other(s):
+        late(s)
+        s["output"]["exposure"] = 2
+    second = project(os.path.join(d, "b.quasi"), pattern, other)
+    render(second, out, "--device", "cpu", "--frames", "1-3", "--again")
+    after = [open(os.path.join(out, f"frame_{i:04d}.png"), "rb").read() for i in (1, 2, 3)]
+    need(all(a != b for a, b in zip(before, after)), "--again kept an old picture")
+    film = os.path.join(d, "film.mp4")
+    r = run(EXE, "video", out, film, "--fps", "12", ok=False)
+    if r.returncode and "ffmpeg" in r.stdout + r.stderr:
+        return "no ffmpeg here, so no video"
+    need(r.returncode == 0 and os.path.getsize(film) > 1000 and open(film, "rb").read(12)[4:8] == b"ftyp", "video: " + r.stdout[-300:] + r.stderr[-300:])
+
+
 def check_surroundings_picture():
     d = folder("hdri")
     w, h = 64, 32
