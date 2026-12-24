@@ -78,7 +78,7 @@ bool compile(const KernelChoice& c, const std::string& source, std::string& exe,
     code = qv::runCommand({tool, "-std=c++17", "-O3", "-ffast-math", "-I", qv::resource("kernels/cpp"), "-o", built, source}, out);
   }
   if (code != 0 || !qv::replaceFile(built, exe)) {
-    err = "The kernel " + qv::fileName(source) + " didn't compile:\n" + (out.size() > 4000 ? out.substr(0, 4000) + "\n..." : out);
+    err = "The formula " + qv::fileName(source) + " didn't compile:\n" + (out.size() > 4000 ? out.substr(0, 4000) + "\n..." : out);
     return false;
   }
   return true;
@@ -95,7 +95,7 @@ bool prepareKernel(const KernelChoice& c, std::string& description, std::string&
   const char* shipped = c.language == "python" ? "kernels/python/mandelbulb.py" : c.language == "lean" ? "kernels/lean/Mandelbulb.lean" : "kernels/cpp/mandelbulb.cpp";
   const std::string file = c.file.empty() ? qv::resource(shipped) : qv::absolutePath(qv::expandHome(c.file));
   if (!qv::exists(file)) {
-    err = "The kernel file " + file + " doesn't exist.";
+    err = "The formula " + file + " doesn't exist.";
     return false;
   }
   if (c.language == "python") {
@@ -178,7 +178,7 @@ std::unique_ptr<KernelClient> KernelClient::connect(const FractalSetup& s, doubl
   std::string reply;
   if (!p.write(msg.data(), msg.size()) || !p.readExact(&n, 4) || n > (1u << 20) || (reply.resize(n), !p.readExact(reply.data(), n))) {
     k->d_->bad = true;
-    failKernel("The kernel " + qv::fileName(gCommand.back()) + " stopped before answering.");
+    failKernel("The formula " + qv::fileName(gCommand.back()) + " stopped before answering.");
     return nullptr;
   }
   std::stringstream ss(reply);
@@ -216,7 +216,7 @@ bool KernelClient::eval(const double* x, const double* y, const double* z, int n
   std::memcpy(&b[1 + 2 * c], z, c * 8);
   if (!d_->proc->write(head, 5 + c * 24) || !d_->proc->readExact(&b[1], c * 32)) {
     d_->bad = true;
-    failKernel("The kernel " + qv::fileName(gCommand.back()) + " stopped while computing.");
+    failKernel("The formula " + qv::fileName(gCommand.back()) + " stopped while computing.");
     return false;
   }
   std::memcpy(step, &b[1], c * 8);

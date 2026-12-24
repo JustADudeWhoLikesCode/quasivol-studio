@@ -23,7 +23,7 @@ SRC := $(wildcard engine/*.cpp engine/*/*.cpp)
 ifeq ($(SYSTEM),Darwin)
   FLAGS += -mmacosx-version-min=13.3
   SRC += $(wildcard engine/*/*.mm)
-  LINK += -framework Accelerate -framework Foundation -framework Metal -framework CoreGraphics -framework ImageIO -framework IOKit
+  LINK += -framework Accelerate -framework Foundation -framework Metal -framework CoreGraphics -framework ImageIO -framework IOKit -framework AVFoundation -framework CoreMedia -framework CoreVideo
 else
   LINK += -ldl
 endif

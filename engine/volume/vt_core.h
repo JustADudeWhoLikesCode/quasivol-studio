@@ -31,6 +31,7 @@ typedef struct {
   int32_t hasBBox;
   double indexToWorld[16];  // column-major affine matrix
   double bakedRotation[3];  // degrees, XYZ order: a rotation the bake put into the voxels
+  int32_t ownFile;          // written by QuasiVol Studio or BulbC++: a fractal, whose density is 0 to 1
 } VTGridInfo;
 
 // `data` must stay valid for as long as the file is open.

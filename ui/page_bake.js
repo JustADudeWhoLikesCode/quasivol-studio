@@ -12,6 +12,7 @@ const running = () => Object.values(S.jobs).some(j => ["bake", "bake-estimate"].
 // Everything that changes the size or the time.
 const settingsKey = () => { const s = fractalSettings(); delete s.output; return JSON.stringify(s); };
 
+const named = p => (p.includes("#") ? `${baseName(p).replace(/_?#+/, "")}, one file per frame` : baseName(p));
 export function outputPath() {
   const o = F().output || "";
   if (!o) return "";
@@ -40,7 +41,7 @@ on("job-end", j => {
     const done = j.result.done || {};
     quietly(() => { F().baked = { path: done.path || j.info.path, key: j.info.key, animated: j.info.animated, first: j.info.first, last: j.info.last }; });
     touch(true);
-    toast(`The volume is baked and placed in the scene: ${baseName(F().baked.path)}`, "good");
+    toast(`The volume is baked and placed in the scene: ${named(F().baked.path)}`, "good");
     if (j.info.then) emit("baked", j.info.then);
   }
   if (j.kind === "bake-estimate" && j.state === "done") {
@@ -94,7 +95,7 @@ export function bakePanels(defaults) {
     const b = F().baked;
     if (S.draft.ask && !isBaked()) return "This project's formula hasn't run yet. Draw it to be asked about it.";
     if (S.draft.error && !isBaked()) return S.draft.error;
-    if (isBaked()) return `Baked: ${baseName(b.path)}`;
+    if (isBaked()) return `Baked: ${named(b.path)}`;
     return b && b.path ? "Settings changed since the last bake. The scene shows a quick draft." : "Not baked yet. The scene shows a quick draft at low resolution.";
   });
   return [

@@ -6,6 +6,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <vector>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -46,6 +47,9 @@ class Jobs {
   void stop(int id);
   void stopAll();  // waits a moment for them
   void forget(int id);
+  // The picture of a frame, or of the nearest finished one before it.
+  std::string picture(int id, int frame);
+  std::vector<int> pictures(int id);
   bool busy(const char* kind = nullptr);
   Json get(int id);
 
@@ -55,13 +59,14 @@ class Jobs {
     std::string kind, title, state = "running";
     Json info, progress = Json::object(), result = Json::object();
     std::deque<std::string> log;
+    std::map<int, std::string> pictures;  // the finished files of a render, by frame
     std::unique_ptr<Process> process;
     CancelFlag cancel;
     bool stopping = false;
     double started = 0, ended = 0, posted = 0;
   };
   std::shared_ptr<Job> add(const std::string& kind, const std::string& title, Json info);
-  Json describe(const Job& j) const;
+  Json describe(const Job& j) const;  // without the pictures: there can be thousands
   void post(Job& j, bool force);
   void end(const std::shared_ptr<Job>& j, const std::string& state);
 

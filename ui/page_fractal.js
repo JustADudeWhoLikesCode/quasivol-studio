@@ -8,6 +8,7 @@ import { bakeCurve, curveText, tidy } from "./curves.js";
 import { lookFrom } from "./sketch.js";
 import { fitView } from "./graph.js";
 import { editorOf, showEditor } from "./layout.js";
+import { openGuide } from "./guide.js";
 
 // A setting that can move: slider, number, a diamond for keyframes, and a
 // button to type a formula instead.
@@ -67,7 +68,8 @@ async function editKernel(path, fresh) {
     const area = h("textarea", { class: "code", spellcheck: false, value: k.text, "aria-label": "Formula" });
     area.onkeydown = e => { if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); area.setRangeText("    ", area.selectionStart, area.selectionEnd, "end"); } e.stopPropagation(); };
     const say = k.bundled ? "This is one of the included formulas. Change it and save it as your own." : path;
-    const go = await dialog(fresh ? "New formula" : baseName(path), [h("p", { class: "note" }, say, " ", h("br"), "It runs as a program on this computer, with your permissions. docs/KERNELS.md explains what it has to do."), area],
+    requestAnimationFrame(() => { area.setSelectionRange(0, 0); area.scrollTop = 0; });
+    const go = await dialog(fresh ? "New formula" : baseName(path), [h("p", { class: "note" }, say, " ", h("br"), "It runs as a program on this computer, with your permissions. "), h("button", { type: "button", class: "link", title: "Opens the guide's page about formulas.", onclick: () => openGuide("KERNELS.md") }, "How a formula works"), area],
       [["Cancel", undefined], ["Save as…", "as", k.bundled ? "primary" : ""], ...(k.bundled ? [] : [["Save", "save", "primary"]])], { wide: true });
     if (!go) return;
     let to = path;
@@ -120,6 +122,7 @@ export function applyCube(d) {
     F().cube = { file: p.blend || p.file || "", object: p.object || "" };
     syncCurves();
   }, true);
+  emit("open-panel", "Rotation and cube");
   frameSoon();
   toast(`Read “${p.object || "the cube"}”: its rotation is baked into the fractal, its position and scale place the volume in the scene.${moves ? " It moves, so these are keyframes now." : ""}`, "good");
   for (const n of d.notes || []) toast(n);
@@ -154,7 +157,13 @@ export function fractalPanels(defaults) {
     ]),
     new Panel("Calculated with", [
       select({ label: "Language", options: [["cpp", "C++ (built in, fastest)"], ["python", "Python"], ["lean", "Lean 4"]], get: () => get("engine"), set: v => edit(null, () => { put("engine", v); put("kernel", ""); put("kernel_tool", ""); }) }),
-      select({ label: "Formula", options: () => [...(get("engine") === "cpp" ? [["", "Built in"]] : []), ...own().map(k => [get("engine") !== "cpp" && /^mandelbulb\./i.test(k.name) ? "" : k.path, k.name.replace(/\.\w+$/, "").replace(/_/g, " ") + (get("engine") === "cpp" ? " (compiled from a file)" : "")]), ...(get("kernel") && !own().some(k => k.path === get("kernel")) ? [[get("kernel"), baseName(get("kernel"))]] : [])], get: () => get("kernel"), set: v => edit(null, () => put("kernel", v)) }),
+      select({ label: "Formula", options: () => [...(get("engine") === "cpp" ? [["", "Built in"]] : []), ...own().map(k => [get("engine") !== "cpp" && /^mandelbulb\./i.test(k.name) ? "" : k.path, k.name.replace(/\.\w+$/, "").replace(/_/g, " ") + (get("engine") === "cpp" ? " (compiled from a file)" : "")]), ...(get("kernel") && !own().some(k => k.path === get("kernel")) ? [[get("kernel"), baseName(get("kernel"))]] : [])], get: () => get("kernel"), set: v => edit(null, () => {
+        put("kernel", v);
+        // Values the formula looks good with, as long as nothing was changed by hand.
+        const best = own().find(k => k.path === v)?.suggested || {}, before = S.suggested || {};
+        for (const [k, x] of Object.entries(best)) if (SPEC[k] && !isMoving(k) && [SPEC[k].default, String(before[k])].includes(get(k))) put(k, String(x));
+        S.suggested = best;
+      }) }),
       !defaults && buttons([{ label: "Edit formula…", when: custom_, do: () => editKernel(get("kernel") || own().find(k => /^mandelbulb\./i.test(k.name)).path) },
         { label: "Open a file…", do: async () => { const e = { python: "py", cpp: "cpp", lean: "lean" }[get("engine")], p = await pick({ title: "Choose a formula", types: [e], start: get("kernel") ? dirName(get("kernel")) : home() }); if (p) edit(null, () => put("kernel", p)); } }]),
       note(() => { const e = get("engine"), t = S.hello.tools[e]; return !custom_() ? "" : t ? `Uses ${t}. ${e === "python" ? "Python needs NumPy and is slower than C++." : e === "lean" ? "Compiled the first time, then reused." : "Compiled the first time, then reused."}` : { python: "Python 3 wasn't found. Install it from python.org, with NumPy.", cpp: "No C++ compiler was found. Install Clang or GCC.", lean: "Lean wasn't found. Install it with elan (see lean-lang.org)." }[e]; }, { when: custom_ }),

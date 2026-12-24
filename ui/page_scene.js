@@ -17,6 +17,7 @@ export async function addVolume(file) {
     const m = /^(.*?)(\d{2,})(\.vdb)$/i.exec(file);
     if (m) { const p = m[1] + "#".repeat(m[2].length) + m[3]; try { const q = await api("volume", { path: p }); if (q.sequence) { file = p; info = q; } } catch (e) { /* just the one file */ } }
     const graph = await api("standard-material", { grids: info.grids.filter(g => g.supported).map(g => g.name) }), id = freshId(scene().volumes, "volume");
+    if (info.own) for (const n of graph.nodes) if (n.type === "math" && n.options.op === "Multiply") n.values.b = [40];
     edit(null, () => {
       scene().volumes.push({ ...structuredClone(S.hello.defaults.volume), id, name: baseName(file).replace(/[_#.\- ]*\.\w+$/, "") || "Volume", path: file, graph });
       if (info.sequence && T().end <= T().start) { T().start = info.frames.first; T().end = info.frames.last; if (info.fps) T().fps = info.fps; }

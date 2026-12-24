@@ -13,7 +13,14 @@ std::string withReason(const std::string& message, const std::string& output) {
     if (e > at && output[at] != '@' && output[at] != ' ' && output.compare(at, 6, "error:") != 0) last = output.substr(at, e - at);
     at = e + 1;
   }
-  return last.empty() ? message : message + " " + last;
+  if (last.empty()) return message;
+  // Python names the line in its own file; the last mention is the one that failed.
+  std::string line;
+  const size_t from = message.find("formula ");
+  const std::string name = from == std::string::npos ? "" : message.substr(from + 8, message.find(" stopped") - from - 8);
+  if (const size_t at = output.rfind(name + "\", line "); !name.empty() && at != std::string::npos)
+    for (size_t i = at + name.size() + 8; i < output.size() && output[i] >= '0' && output[i] <= '9'; i++) line += output[i];
+  return message + (line.empty() ? " " : " Line " + line + ": ") + last;
 }
 
 
@@ -93,6 +100,7 @@ int Jobs::run(const std::string& kind, const std::string& title, const std::vect
           j->log.push_back((what == "warning" ? "Warning: " : "") + e["message"].string(""));
         } else if (what == "frame") {
           j->result.set("last", e);
+          if (const std::string f = e["file"].string(""); !f.empty()) j->pictures[e["frame"].integer()] = f;
           j->result.set("frames", j->result["frames"].integer() + 1);
         } else if (what == "preview") {
           j->result.set("preview", e["file"]).set("previews", j->result["previews"].integer() + 1);
@@ -130,6 +138,22 @@ int Jobs::run(const std::string& kind, const std::string& title, const std::vect
     end(j, code == 0 ? "done" : j->stopping ? "stopped" : "failed");
   }).detach();
   return j->id;
+}
+
+std::string Jobs::picture(int id, int frame) {
+  std::lock_guard<std::mutex> l(m_);
+  const auto j = jobs_.find(id);
+  if (j == jobs_.end() || j->second->pictures.empty()) return "";
+  const auto& p = j->second->pictures;
+  auto at = p.upper_bound(frame);
+  return at == p.begin() ? at->second : std::prev(at)->second;
+}
+std::vector<int> Jobs::pictures(int id) {
+  std::lock_guard<std::mutex> l(m_);
+  std::vector<int> r;
+  if (const auto j = jobs_.find(id); j != jobs_.end())
+    for (const auto& [f, p] : j->second->pictures) r.push_back(f);
+  return r;
 }
 
 int Jobs::work(const std::string& kind, const std::string& title, Json info, Work w) {

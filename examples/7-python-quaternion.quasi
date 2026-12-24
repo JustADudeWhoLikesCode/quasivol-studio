@@ -9,7 +9,10 @@
    "resolution": 256,
    "iterations": 9,
    "engine": "python",
-   "kernel": "kernels/python/quaternion_julia.py"
+   "kernel": "kernels/python/quaternion_julia.py",
+   "julia_x": -0.2,
+   "julia_y": 0.6,
+   "julia_z": 0.2
   },
   "curves": {},
   "animated": false

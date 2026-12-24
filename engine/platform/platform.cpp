@@ -27,6 +27,7 @@
 #include <sys/sysctl.h>
 #endif
 #ifdef _WIN32
+#include <dbghelp.h>
 #include <psapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -49,6 +50,46 @@ std::string S(const fs::path& p) {
   return std::string(reinterpret_cast<const char*>(u.data()), u.size());
 }
 }  // namespace
+
+#ifdef _WIN32
+static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
+  const EXCEPTION_RECORD& r = *e->ExceptionRecord;
+  const HANDLE self = GetCurrentProcess();
+  std::fprintf(stderr, "\nQuasiVol Studio stopped because of a mistake in the program (%08lx, address %p).\n", r.ExceptionCode,
+               reinterpret_cast<void*>(r.NumberParameters > 1 ? r.ExceptionInformation[1] : 0));
+  SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME);
+  SymInitialize(self, nullptr, TRUE);
+  CONTEXT c = *e->ContextRecord;
+  STACKFRAME64 f{};
+  DWORD machine = IMAGE_FILE_MACHINE_AMD64;
+#ifdef _M_ARM64
+  machine = IMAGE_FILE_MACHINE_ARM64;
+  f.AddrPC.Offset = c.Pc, f.AddrFrame.Offset = c.Fp, f.AddrStack.Offset = c.Sp;
+#else
+  f.AddrPC.Offset = c.Rip, f.AddrFrame.Offset = c.Rbp, f.AddrStack.Offset = c.Rsp;
+#endif
+  f.AddrPC.Mode = f.AddrFrame.Mode = f.AddrStack.Mode = AddrModeFlat;
+  for (int i = 0; i < 24 && StackWalk64(machine, self, GetCurrentThread(), &f, &c, nullptr, SymFunctionTableAccess64, SymGetModuleBase64, nullptr) && f.AddrPC.Offset; i++) {
+    alignas(SYMBOL_INFO) char room[sizeof(SYMBOL_INFO) + 512]{};
+    SYMBOL_INFO* s = reinterpret_cast<SYMBOL_INFO*>(room);
+    s->SizeOfStruct = sizeof(SYMBOL_INFO), s->MaxNameLen = 511;
+    DWORD64 off = 0;
+    DWORD column = 0;
+    IMAGEHLP_LINE64 line{};
+    line.SizeOfStruct = sizeof line;
+    const bool named = SymFromAddr(self, f.AddrPC.Offset, &off, s), placed = SymGetLineFromAddr64(self, f.AddrPC.Offset, &column, &line);
+    std::fprintf(stderr, "  %2d  +%llx  %.200s  %s:%lu\n", i, static_cast<unsigned long long>(f.AddrPC.Offset - SymGetModuleBase64(self, f.AddrPC.Offset)), named ? s->Name : "", placed ? line.FileName : "", placed ? line.LineNumber : 0);
+  }
+  std::fflush(stderr);
+  return EXCEPTION_EXECUTE_HANDLER;
+}
+void reportCrashes() {
+  SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+  SetUnhandledExceptionFilter(crashed);
+}
+#else
+void reportCrashes() {}  // these systems keep a report of their own
+#endif
 
 void setEnv(const char* name, const std::string& value) {
 #ifdef _WIN32

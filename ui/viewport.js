@@ -155,6 +155,17 @@ const pan = (dx, dy) => navigate(v => {
 const zoom = f => navigate(v => { v.distance = clamp(v.distance * f, 1e-3, 1e5); });
 export function look(x, z) { if (View.camera) leaveCamera(); View.angles = [x, 0, z]; refresh(); }
 export function toggleCamera() { if (View.camera) leaveCamera(); else View.camera = true; refresh(true); }
+// Moves the scene's camera back or closer, without turning it, until all volumes are in the picture.
+export function fitCamera() {
+  const s = selected("camera"), c = scene().camera, now = evaluate(c, S.frame, "focalLength"), p = boxes(), t = now.transform;
+  if (!p.length) return;
+  const o = scene().output, e = extent({ ...c, focalLength: c.keys.length ? now.value : c.focalLength }, o.width, o.height), m = rotation(t.rotation), x = column(m, 0), y = column(m, 1), f = forward(t.rotation);
+  // The middle of what is seen, then the distance at which every corner is inside.
+  const mid = v => { const d = p.map(q => dot(q, v)); return (Math.min(...d) + Math.max(...d)) / 2; };
+  const target = add(add(mul(x, mid(x)), mul(y, mid(y))), mul(f, mid(f)));
+  const room = 0.88, back = Math.max(...p.map(q => { const r = sub(q, target); return Math.max(Math.abs(dot(r, x)) / e[0], Math.abs(dot(r, y)) / e[1]) / room - dot(r, f); }));
+  edit(null, () => setTransform(s, { position: sub(target, mul(f, Math.max(back, 0.05))) }), true);
+}
 export function cameraToView() {
   if (View.camera) return;
   const c = activeCamera();

@@ -70,9 +70,9 @@ const std::vector<ParamSpec> kSpecs = {
      "Julia mode: every point uses the fixed constant (julia_x, julia_y, julia_z) instead of itself."},
     {"julia_mix", "", PType::Number, true, "0", "", "Fractal",
      "Blend from Mandelbulb (0) to Julia (1). Defaults to 1 when julia=on. Animate it to morph between them."},
-    {"julia_x", "", PType::Number, true, "-0.4", "", "Fractal", "Julia constant, x component."},
-    {"julia_y", "", PType::Number, true, "0.7", "", "Fractal", "Julia constant, y component."},
-    {"julia_z", "", PType::Number, true, "-0.5", "", "Fractal", "Julia constant, z component."},
+    {"julia_x", "", PType::Number, true, "0.65", "", "Fractal", "Julia constant, x component."},
+    {"julia_y", "", PType::Number, true, "0.35", "", "Fractal", "Julia constant, y component."},
+    {"julia_z", "", PType::Number, true, "0", "", "Fractal", "Julia constant, z component."},
     {"rotation_x", "rot_x", PType::Number, true, "0", "", "Fractal",
      "Turns the finished fractal around the X axis inside the volume, in degrees. Like Blender's XYZ rotation: X first, "
      "then Y, then Z."},

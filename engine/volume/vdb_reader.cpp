@@ -310,6 +310,7 @@ struct Grid {
   bool hasBBox = false;
   double m[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
   double baked[3] = {0, 0, 0};
+  bool ownFile = false;
 };
 
 // One compressed block of values (node table or leaf).
@@ -529,6 +530,7 @@ void readMeta(Cursor& c, Grid& g) {
     if (t == "string") {
       std::string s(reinterpret_cast<const char*>(v), len);
       if (k == "class") g.gridClass = s;
+      if (k == "creator") g.ownFile = s.rfind("QuasiVol Studio", 0) == 0 || s.rfind("BulbC++", 0) == 0;
       if (k == "name" && g.name.empty()) g.name = s;
     } else if (t == "int64" && len == 8) {
       if (k == "file_voxel_count") memcpy(&g.activeVoxels, v, 8);
@@ -698,6 +700,7 @@ void vt_vdb_grid_info(const VTFile* f, int32_t i, VTGridInfo* o) {
   o->hasBBox = g.hasBBox;
   memcpy(o->indexToWorld, g.m, sizeof g.m);
   memcpy(o->bakedRotation, g.baked, sizeof g.baked);
+  o->ownFile = g.ownFile;
 }
 
 int32_t vt_grid_load(const VTFile* f, int32_t gi, int32_t channel, int32_t precision, size_t budget,

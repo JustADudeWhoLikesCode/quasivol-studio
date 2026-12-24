@@ -3,6 +3,8 @@
 An example of your own formula. Try power 2 or 8, and 6 to 10 iterations.
 """
 
+# suggested: power=8, iterations=8
+
 from quasivol_kernel import np, escape_time, run
 
 

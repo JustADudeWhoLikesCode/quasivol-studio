@@ -18,6 +18,8 @@ constexpr const char* kSystem = "linux";
 #endif
 
 // ---- places
+// Says where the program was when it stops because of a mistake in it. Windows itself says nothing.
+void reportCrashes();
 std::string executablePath();
 std::string resourceDir();                // holds ui/, kernels/, shaders/, examples/
 std::string resource(const std::string& relative);

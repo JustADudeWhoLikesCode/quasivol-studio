@@ -24,7 +24,10 @@ const showsSketch = () => S.page === "fractal" && preview === "sketch" && !custo
 const onShape = () => S.page === "fractal" || S.page === "bake";
 const opened = {};
 
+let borrowed = false;  // the camera's view was only switched on for the Render page
 function setPage(p) {
+  if (p === "render" && S.page !== "render" && !View.camera && S.doc) View.camera = borrowed = true;
+  else if (p !== "render" && borrowed) { if (View.camera) View.camera = false; borrowed = false; }
   S.page = p;
   for (const b of $("tabs").children) { b.setAttribute("aria-selected", b.dataset.page === p); b.tabIndex = b.dataset.page === p ? 0 : -1; }
   shape = "";
@@ -43,7 +46,8 @@ function buildPanels() {
 }
 on("structure", () => S.doc && buildPanels());
 on("select", () => buildPanels());
-on("page", setPage);
+on("page", p => setPage(PAGES.includes(p) ? p : "fractal"));
+on("open-panel", t => { opened["fractal" + t] = true; for (const p of panels) if (p.title === t) p.el.open = true; });
 on("change", () => {
   if (!S.doc) return;
   syncCurves();
@@ -168,7 +172,7 @@ async function start() {
   $("t_play").onclick = () => play(!playing); $("t_start").onclick = () => setFrame(frameRange()[0]); $("t_end").onclick = () => setFrame(frameRange()[1]);
   $("t_prev").onclick = () => jumpKey(-1, keyFrames()); $("t_next").onclick = () => jumpKey(1, keyFrames());
   $("t_frame").oninput = e => e.target.value !== "" && setFrame(+e.target.value, true);
-  for (const [id, key, lo] of [["t_a", "start", -1e6], ["t_b", "end", -1e6], ["t_fps", "fps", 1]]) $(id).onchange = e => { const v = Math.round(+e.target.value); if (Number.isFinite(v) && v >= lo) edit(null, () => { T()[key] = v; if (key === "start" && T().end < v) T().end = v; if (key === "end" && T().start > v) T().start = v; }); };
+  for (const [id, key, lo] of [["t_a", "start", -1e6], ["t_b", "end", -1e6], ["t_fps", "fps", 1]]) $(id).onchange = e => { const v = Math.round(+e.target.value); if (Number.isFinite(v) && v >= lo) edit(null, () => { T()[key] = v; if (key === "start" && T().end < v) T().end = v; if (key === "end" && T().start > v) T().start = v; }); if (key !== "fps") setFrame(Math.min(Math.max(S.frame, T().start), T().end)); };
   const track = $("track"), scrub = e => { const [a, b] = frameRange(), r = track.getBoundingClientRect(); play(false); setFrame(a + (e.clientX - r.left - 8) / (r.width - 16) * (b - a)); };
   track.onpointerdown = e => { track.setPointerCapture(e.pointerId); scrub(e); track.onpointermove = scrub; }; track.onpointerup = () => { track.onpointermove = null; };
   for (const b of $("editors").querySelectorAll("button")) b.onclick = () => switchEditor(b.dataset.v);

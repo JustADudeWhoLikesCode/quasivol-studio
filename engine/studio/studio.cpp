@@ -26,6 +26,7 @@
 #include "jobs.h"
 #include "live_view.h"
 #include "project.h"
+#include "video.h"
 #include "../version.h"
 
 namespace qv {
@@ -125,6 +126,7 @@ class Studio {
     try {
       if (q.path == "/api/frame") return frame(q);
       if (q.path == "/api/preview") return previewImage(q);
+      if (q.path == "/api/picture") return finishedPicture(q);
       Json in = Json::object();
       std::string err;
       if (!q.body.empty() && !Json::parse(q.body, in, err)) throw Error("Unreadable request.");
@@ -298,6 +300,26 @@ class Studio {
     return r;
   }
 
+  // A finished picture of a render, as its file is. Only files that a render of this session wrote.
+  HttpResponse finishedPicture(const HttpRequest& q) {
+    HttpResponse r;
+    const std::string file = jobs_.picture(std::atoi(q.param("job").c_str()), std::atoi(q.param("frame").c_str())), x = fileExt(file);
+    bool ok = false;
+    if (x == "png" || x == "jpg" || x == "jpeg") r.body = readText(file, &ok);
+    if (!ok) r.status = 404, r.body.clear();
+    r.type = x == "png" ? "image/png" : "image/jpeg";
+    return r;
+  }
+  Json video(const Json& in) {
+    const std::string folder = in["folder"].string(""), out = in["path"].string("");
+    if (!isAbsolute(folder) || !isAbsolute(out)) throw Error("Choose where to save the video.");
+    std::vector<std::string> a{executablePath(), "video", folder, out, "--events", "--fps", in["fps"].dump(), "--name", in["name"].string(""), "--frames", std::to_string(in["first"].integer()) + "-" + std::to_string(in["last"].integer())};
+    std::string err;
+    const int id = jobs_.run("video", "Making " + fileName(out), a, Json::object().set("path", out), err);
+    if (!id) throw Error("The video could not be started: " + err);
+    return Json::object().set("job", id);
+  }
+
   // ---- everything else
   Json answer(const std::string& what, const Json& in, const HttpRequest& q) {
     if (what == "events") return events_.since(std::strtoull(q.param("after").c_str(), nullptr, 10), 20);
@@ -335,6 +357,12 @@ class Studio {
     if (what == "bake") return bake(in);
     if (what == "draft") return draft(in);
     if (what == "render") return render(in);
+    if (what == "video") return video(in);
+    if (what == "pictures") {
+      Json l = Json::array();
+      for (int f : jobs_.pictures(in["id"].integer())) l.push(f);
+      return Json::object().set("frames", l);
+    }
     if (what == "stop") return jobs_.stop(in["id"].integer()), Json::object();
     if (what == "forget") return jobs_.forget(in["id"].integer()), Json::object();
     if (what == "pick") return pick(in);
@@ -369,7 +397,7 @@ class Studio {
     j.set("version", kVersion).set("system", kSystem).set("cpus", cpuCount()).set("memory", totalMemory());
     Json devices = Json::array();
     for (const auto& d : listDevices()) devices.push(Json::object().set("id", d.id).set("name", d.name).set("gpu", d.gpu));
-    j.set("devices", devices).set("documents", documentsDir()).set("data", dataDir());
+    j.set("video", canMakeVideo()).set("devices", devices).set("documents", documentsDir()).set("data", dataDir());
     const Json tools = found();
     for (const auto& [k, v] : tools.members()) j.set(k, v);
     j.set("nodes", nodeCatalogJson()).set("defaults", objectDefaults());
@@ -395,7 +423,17 @@ class Studio {
       for (const auto& f : listDir(dir).files) {
         const std::string e = fileExt(f);
         if (f == "quasivol_kernel.py" || (e != "py" && e != "cpp" && e != "lean")) continue;
-        kernels.push(Json::object().set("language", lang).set("name", f).set("path", joinPath(dir, f)));
+        // "suggested: power=2, iterations=9" in a formula's text: values it looks good with.
+        Json suggested = Json::object();
+        const std::string text = readText(joinPath(dir, f));
+        if (size_t at = text.find("suggested: "); at != std::string::npos) {
+          std::stringstream line(text.substr(at + 11, text.find('\n', at) - at - 11));
+          for (std::string part; std::getline(line, part, ',');) {
+            const size_t eq = part.find('='), from = part.find_first_not_of(' ');
+            if (eq != std::string::npos && from < eq) suggested.set(part.substr(from, eq - from), std::atof(part.c_str() + eq + 1));
+          }
+        }
+        kernels.push(Json::object().set("language", lang).set("name", f).set("path", joinPath(dir, f)).set("suggested", suggested));
       }
     }
     j.set("kernels", kernels);
@@ -441,7 +479,7 @@ class Studio {
     const V3 b = bakedRotation(f.grids);
     Json r = Json::array();
     r.push(b.x), r.push(b.y), r.push(b.z);
-    return Json::object().set("summary", s.summary).set("sequence", s.isSequence()).set("fps", s.fps).set("frames", frames).set("bytes", f.bytes()).set("grids", gridInfoJson(f.grids)).set("baked", r);
+    return Json::object().set("summary", s.summary).set("sequence", s.isSequence()).set("fps", s.fps).set("frames", frames).set("bytes", f.bytes()).set("grids", gridInfoJson(f.grids)).set("baked", r).set("own", std::any_of(f.grids.begin(), f.grids.end(), [](const VTGridInfo& g) { return g.ownFile != 0; }));
   }
 
   // ---- formulas in other languages are programs, so they need the user's word

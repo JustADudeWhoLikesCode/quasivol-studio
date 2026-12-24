@@ -1,6 +1,8 @@
 // The node editor for the material of a volume.
 import { provide } from "./shortcuts.js";
-import { S, $, h, tip, edit, touch, remember, num, clamp, on, api, complain } from "./core.js";
+import { S, $, h, tip, edit, touch, remember, num, clamp, on, api, complain, toast } from "./core.js";
+import { get, put } from "./channels.js";
+import { MATERIALS } from "./materials.js";
 import { toHex, fromHex } from "./controls.js";
 import { NODE_HINTS, SOCKET_HINTS } from "./hints.js";
 
@@ -204,6 +206,20 @@ export function fitNodes() {
   N.x = (box.clientWidth - (lo[0] + hi[0]) * N.zoom) / 2; N.y = (box.clientHeight - (lo[1] + hi[1]) * N.zoom) / 2;
   view(); drawLinks();
 }
+// Puts a ready-made material on the volume, and ticks the grids it needs for the bake.
+export function useMaterial(id) {
+  const v = materialVolume(), m = MATERIALS.find(m => m.id === id);
+  if (!v || !m) return;
+  const missing = m.needs.filter(g => !grids().includes(g));
+  edit(null, () => {
+    v.graph = m.make();
+    if (v.id === "fractal" && missing.length) put("grids", [...new Set(["density", ...get("grids").split(/[\s,]+/).filter(Boolean), ...missing])].join(","));
+  });
+  if (v.id === "fractal" && missing.length) toast(`It colors by the “${missing.join("” and “")}” grid, so that is now part of the bake.`);
+  requestAnimationFrame(() => requestAnimationFrame(fitNodes));
+}
+// A volume from a file only has the grids that are in it.
+export const materialChoices = () => { const v = materialVolume(); return MATERIALS.filter(m => v?.id === "fractal" || m.needs.every(g => grids().includes(g))).map(m => [m.id, m.name]); };
 export async function resetMaterial() {
   const v = materialVolume();
   if (!v) return;

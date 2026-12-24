@@ -56,9 +56,12 @@ export function initTips() {
   document.body.append(box);
   for (const [id, t] of Object.entries(PARTS)) tip($(id).closest("label") || $(id), t);
   for (const [k, t] of Object.entries(CHOICES)) { const [id, v] = k.split("/"); tip($(id).querySelector(`[data-v="${v}"], [data-page="${v}"]`), t); }
-  let byKey = false;
+  let byKey = false, lastX = -1, lastY = -1;
   addEventListener("pointerover", e => {
     if (e.pointerType === "touch" || e.buttons) return;
+    // The page moved below a resting pointer: nobody asked for a description.
+    if (e.screenX === lastX && e.screenY === lastY) return;
+    lastX = e.screenX; lastY = e.screenY;
     const el = hostOf(e.target);
     if (done && el !== done) done = null;
     rest(el);

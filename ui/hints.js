@@ -13,6 +13,10 @@ export const HINTS = {
   "Open a file…": "Use a formula from a file of yours.",
   "Read a cube from Blender or Maya…": "Takes the rotation, position and scale of a cube in a .blend, .ma or .config file. Only the rotation is baked.",
   "Rotation and cube/Reset": "Turns the fractal back, and puts it in the middle of the scene at its usual size.",
+  "Take it from here": "Puts the camera where you are looking from now, so that the picture shows exactly this.",
+  "Show the camera's view": "Shows what the finished picture will show.",
+  "Fit the shape in": "Moves the camera back or closer until all volumes are inside the picture. It keeps looking the same way.",
+  "Ready-made": "Materials to start from. Everything they do can be changed afterwards. Some color by an extra grid, which is then baked too.",
   // Fractal: volume
   "Resolution": "Voxels along the longest side. Twice as many show finer detail, but take about six times the space and time.",
   "Grids": "What the file stores for every voxel. Density gives the shape; the others are for coloring.",
@@ -229,7 +233,7 @@ export const HINTS = {
   // Keyframe settings in the graph editor
   "Keyframe/Frame": "The time of this keyframe.",
   "Keyframe/Value": "The setting's value at this keyframe.",
-  "Keyframe/Next curve": "How the value moves from this keyframe to the next one.",
+  "Keyframe/Interpolation": "How the value moves from this keyframe to the next one.",
   "Keyframe/Easing": "Whether the effect is at the start, at the end, or both.",
   "Keyframe/Left handle": "How the curve arrives at this keyframe. The numbers are the handle's frame and value.",
   "Keyframe/Right handle": "How the curve leaves this keyframe. The numbers are the handle's frame and value.",

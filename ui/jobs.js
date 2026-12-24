@@ -1,5 +1,6 @@
 // Bakes, renders and other work in progress: a card for each, on the page it belongs to.
-import { S, $, h, api, raw, complain, bytes, duration, on } from "./core.js";
+import { S, $, h, tip, api, raw, complain, toast, baseName, bytes, duration, on } from "./core.js";
+import { showPictures } from "./viewer.js";
 import { isBaked } from "./viewport.js";
 
 const cards = new Map();
@@ -18,19 +19,22 @@ export function drawJobs() {
     if (!c) {
       c = { bar: h("i"), text: h("p", { class: "note" }), title: h("b"), log: h("pre", { class: "log" }), img: h("img", { alt: "Current state of the image", class: "hidden" }), shown: 0 };
       c.stop = h("button", { type: "button", title: "app:run.stop", onclick: () => api("stop", { id: j.id }).catch(complain) }, "Stop"); c.close = h("button", { type: "button", "aria-label": "Remove from the list", title: "Remove this from the list. The files stay.", onclick: () => api("forget", { id: j.id }) }, "✕");
+      c.view = h("button", { type: "button", title: "Shows the finished pictures large, and plays a sequence.", onclick: () => showPictures(j.id) }, "View");
+      c.img.onclick = () => showPictures(j.id); tip(c.img, "Click to see the finished picture large");
       c.show = h("button", { type: "button", title: "Shows the finished files in their folder.", onclick: () => { const x = S.jobs[j.id]; api("reveal", { path: x.result.last?.file || x.result.done?.path || x.info.path || x.info.folder }); } }, "Show files");
-      c.el = h("div", { class: "job" }, h("div", { class: "jobhead" }, c.title, c.show, c.stop, c.close), h("div", { class: "bar" }, c.bar), c.text, c.img, h("details", {}, h("summary", {}, "Details"), c.log));
+      c.el = h("div", { class: "job" }, h("div", { class: "jobhead" }, c.title, c.view, c.show, c.stop, c.close), h("div", { class: "bar" }, c.bar), c.text, c.img, h("details", {}, h("summary", {}, "Details"), c.log));
       (jobBoxes[pageOf[j.kind]] || $("jobs")).prepend(c.el);
       cards.set(j.id, c);
     }
     const p = j.progress || {}, on = j.state === "running", n = p.count || j.result.start?.frames || 1, i = p.index || 1, f = p.fraction ?? 0;
-    c.title.textContent = j.title; c.el.className = "job " + j.state;
+    c.title.textContent = j.title.replace(/_?#+(?=\.\w+$)/, ""); c.el.className = "job " + j.state;
     c.bar.style.width = (on ? 100 * clamp01(((i - 1) + f) / n) : j.state === "done" ? 100 : 0) + "%";
     const left = p.totalEta || p.eta;
-    c.text.textContent = on ? [j.stopping ? "Stopping…" : PHASES[p.phase] || p.phase || "Starting", n > 1 ? `frame ${p.frame} (${i} of ${n})` : "", p.samples ? `${p.samples} of ${p.targetSamples} samples` : p.fraction !== undefined ? Math.round(f * 100) + "%" : "", left > 0 ? `about ${duration(left)} left` : "", p.ram ? bytes(p.ram) + " in use" : ""].filter(Boolean).join(" · ") + (n > 1 && j.kind === "bake" && j.result.last ? `\nLast frame: ${bytes(j.result.last.bytes)}` : "")
-      : j.state === "done" ? [`Done in ${duration(j.seconds)}`, j.kind === "bake" && j.result.done?.bytes ? bytes(j.result.done.bytes) + (j.result.done.frames > 1 ? ` in ${j.result.done.frames} files` : "") : ""].filter(Boolean).join(" · ") : j.state === "stopped" ? "Stopped. Start it again to carry on with the remaining frames." : j.result.error || "Failed.";
+    c.text.textContent = on ? [j.stopping ? "Stopping…" : PHASES[p.phase] || p.phase || "Starting", n > 1 && p.frame !== undefined ? `frame ${p.frame} (${i} of ${n})` : "", p.samples ? `${p.samples} of ${p.targetSamples} samples` : p.fraction !== undefined ? Math.round(f * 100) + "%" : "", left > 0 ? `about ${duration(left)} left` : "", p.ram ? bytes(p.ram) + " in use" : ""].filter(Boolean).join(" · ") + (n > 1 && j.kind === "bake" && j.result.last ? `\nLast frame: ${bytes(j.result.last.bytes)}` : "")
+      : j.state === "done" ? [`Done in ${duration(j.seconds)}`, j.kind === "render" && j.result.frames > 1 ? `${j.result.frames} pictures` : "", j.kind === "bake" && j.result.done?.bytes ? bytes(j.result.done.bytes) + (j.result.done.frames > 1 ? ` in ${j.result.done.frames} files` : "") : ""].filter(Boolean).join(" · ") : j.state === "stopped" ? "Stopped. Start it again to carry on with the remaining frames." : j.result.error || "Failed.";
     c.stop.classList.toggle("hidden", !on); c.close.classList.toggle("hidden", on);
     c.show.classList.toggle("hidden", !(j.result.last?.file || j.result.done?.path || (j.state === "done" && j.info.path)));
+    c.view.classList.toggle("hidden", j.kind !== "render" || !j.result.last?.file); c.img.classList.toggle("large", !c.view.classList.contains("hidden"));
     c.log.textContent = j.log.join("\n");
     if (j.result.previews && j.result.previews !== c.shown) { c.shown = j.result.previews; showPreview(j.id, c.img); }
   }
@@ -38,7 +42,7 @@ export function drawJobs() {
   const now = list.find(j => j.state === "running"), chip = $("job_chip");
   chip.classList.toggle("hidden", !now);
   chip.dataset.page = (now && pageOf[now.kind]) || "";
-  if (now) chip.textContent = `${now.title}  ${percent(now)}`;
+  if (now) chip.textContent = `${now.title.replace(/_?#+(?=\.\w+$)/, "")}  ${percent(now)}`;
   drawSteps();
 }
 const percent = j => { const p = j.progress || {}; return Math.round(100 * clamp01((((p.index || 1) - 1) + (p.fraction || 0)) / (p.count || 1))) + "%"; };
@@ -62,4 +66,11 @@ async function showPreview(id, img) {
   img.classList.remove("hidden");
   if (old) URL.revokeObjectURL(old);
 }
+// Finished work of the project before doesn't belong to the one just opened.
+on("loaded", () => { for (const j of Object.values(S.jobs)) if (j.state !== "running" && pageOf[j.kind]) api("forget", { id: j.id }).catch(() => {}); });
+on("job-end", j => {
+  if (j.kind !== "video") return;
+  if (j.state === "done") toast(`The video is saved: ${baseName(j.result.done.path)}`, "good");
+  else if (j.state === "failed") toast(j.result.error || "The video failed.", "bad");
+});
 on("jobs", drawJobs); on("change", drawSteps);

@@ -1,5 +1,7 @@
 """Quaternion Julia set z*z + c, cut at w = 0. Uses Julia x, y, z as c; Power is ignored."""
 
+# suggested: iterations=9, julia_x=-0.2, julia_y=0.6, julia_z=0.2
+
 from quasivol_kernel import np, run, trap_value
 
 

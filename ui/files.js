@@ -38,6 +38,7 @@ export async function newProject(plain) {
   if (graph) S.doc.scene.volumes[0].graph = structuredClone(graph);
   clearUndo();
   S.dirty = false;
+  if (!plain) emit("page", pref("startPage"));
   refresh(true);
 }
 export async function mayLeave() {

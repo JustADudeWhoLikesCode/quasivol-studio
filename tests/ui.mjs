@@ -3,6 +3,7 @@
 //   node tests/ui.mjs values       reads [[formula, frame, start, end, fps], ...] and prints the values
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const ui = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "ui");
 const load = f => import(pathToFileURL(path.join(ui, f)));
@@ -19,8 +20,12 @@ if (process.argv[2] === "values") {
 let failed = 0;
 const check = (name, ok, more = "") => { if (process.argv[2] === "shortcuts") return; if (!ok) { failed++; console.log("FAILED  " + name + "  " + more); } };
 
-// ---- every imported name exists
+// ---- every file can be read at all, and every imported name exists
 const files = fs.readdirSync(ui).filter(f => f.endsWith(".js")), names = {};
+for (const f of files) {
+  const r = spawnSync(process.execPath, ["--check", "--input-type=module"], { input: fs.readFileSync(path.join(ui, f)), encoding: "utf8" });
+  check("syntax", r.status === 0, `${f}: ${r.stderr.split("\n").slice(0, 5).join(" ")}`);
+}
 for (const f of files) {
   const s = fs.readFileSync(path.join(ui, f), "utf8"), e = names[f] = new Set();
   for (const m of s.matchAll(/export (?:async )?(?:function|class) (\w+)/g)) e.add(m[1]);

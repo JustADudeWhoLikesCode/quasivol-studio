@@ -589,7 +589,7 @@ function refreshKeyPanel() {
   const eased = EASES.includes(k.mode), i = C()[A.ch].keys.indexOf(k), prev = C()[A.ch].keys[i - 1];
   const hl = !prev || prev.mode === "bezier", hr = k.mode === "bezier";
   p.innerHTML = `<b></b><label>Frame</label><input type="number" data-a="f" step="1" value="${tidy(k.f, 3)}"><label>Value</label><input type="number" data-a="v" step="${CHANNELS[A.ch].step}" value="${tidy(k.v)}">
-    <label>Next curve</label><select data-a="mode">${opt(MODES.map(m => [m, modeName(m)]), k.mode)}</select>
+    <label>Interpolation</label><select data-a="mode">${opt(MODES.map(m => [m, modeName(m)]), k.mode)}</select>
     ${eased ? `<label>Easing</label><select data-a="ease">${opt(EASE_OPTS, k.ease)}</select>` : ""}
     ${hl ? `<label>Left handle</label><select data-a="tl">${opt(HANDLE_OPTS, k.tl)}</select><label></label><span style="display:flex;gap:4px"><input type="number" step="any" data-a="l0" value="${tidy(k.l[0], 2)}"><input type="number" step="any" data-a="l1" value="${tidy(k.l[1], 4)}"></span>` : ""}
     ${hr ? `<label>Right handle</label><select data-a="tr">${opt(HANDLE_OPTS, k.tr)}</select><label></label><span style="display:flex;gap:4px"><input type="number" step="any" data-a="r0" value="${tidy(k.r[0], 2)}"><input type="number" step="any" data-a="r1" value="${tidy(k.r[1], 4)}"></span>` : ""}

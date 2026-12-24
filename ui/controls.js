@@ -1,6 +1,6 @@
 // Panels made of rows. Rows marked `adv` only show while the panel's "Advanced"
 // box is ticked; `when` hides rows that don't apply right now.
-import { S, h, tip, num, clamp, edit, pick, saveState, complain, baseName, bind } from "./core.js";
+import { S, h, tip, refresh, num, clamp, edit, pick, saveState, complain, baseName, bind } from "./core.js";
 import { pref } from "./prefs.js";
 import { HINTS } from "./hints.js";
 
@@ -113,9 +113,15 @@ export const toHex = c => "#" + c.slice(0, 3).map(x => { x = clamp(x, 0, 1); ret
 export const fromHex = t => [1, 3, 5].map(i => { const x = parseInt(t.slice(i, i + 2), 16) / 255; return +(x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4).toFixed(6); });
 export function color(o) {
   o = bind(o);
-  const b = h("input", { type: "color", "data-main": "" }), t = h("span", { class: "unit" });
+  const b = h("input", { type: "color", "data-main": "" }), t = h("input", { type: "text", class: "hex", spellcheck: false, "aria-label": o.label + " as a code", title: "The color as a code, such as #ff8800. You can also type three numbers from 0 to 1." });
   b.oninput = () => o.set(fromHex(b.value));
-  return row(o, h("div", { class: "colorrow" }, b, t), () => { b.value = toHex(o.get()); t.textContent = o.get().map(x => num(x, 2)).join("  "); });
+  t.onchange = () => {
+    const s = t.value.trim(), hex = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s), three = s.split(/[\s,]+/).map(Number);
+    if (hex) o.set(fromHex("#" + (hex[1].length === 3 ? [...hex[1]].map(c => c + c).join("") : hex[1]).toLowerCase()));
+    else if (three.length === 3 && three.every(x => Number.isFinite(x) && x >= 0)) o.set(three);
+    t.blur(); refresh();
+  };
+  return row(o, h("div", { class: "colorrow" }, b, t), () => { b.value = toHex(o.get()); if (idle(t)) t.value = o.get().every(x => x <= 1) ? b.value : o.get().map(x => num(x, 2)).join(" "); });
 }
 export const note = (t, o = {}) => { ({ t, ...o } = bind({ t, ...o })); const el = h("p", { class: "note" }); return { ...o, el, refresh: () => { el.textContent = typeof t === "function" ? t() : t; } }; };
 export const custom = (el, refresh, o = {}) => ({ ...bind({ ...o, refresh }), el });

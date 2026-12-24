@@ -3,10 +3,10 @@ import { home, pref, setPref } from "./prefs.js";
 import { S, $, h, api, raw, edit, refresh, toast, complain, dialog, num, bytes, duration, baseName, dirName, on, pick } from "./core.js";
 import { Panel, number, select, check, text, path, color, note, buttons, custom, field } from "./controls.js";
 import { T } from "./channels.js";
-import { liveScene, ensureDraft, isBaked, fractalVolume, View, frameSelected } from "./viewport.js";
+import { liveScene, ensureDraft, isBaked, fractalVolume, View, frameSelected, cameraToView, toggleCamera, fitCamera } from "./viewport.js";
 import { bake } from "./page_bake.js";
 import { jobBoxes } from "./jobs.js";
-import { fitNodes, resetMaterial, addMenu, materialVolume } from "./nodes.js";
+import { fitNodes, resetMaterial, useMaterial, materialChoices, addMenu, materialVolume } from "./nodes.js";
 
 const scene = () => S.doc.scene;
 const running = (...kinds) => Object.values(S.jobs).find(j => j.state === "running" && kinds.includes(j.kind));
@@ -43,16 +43,21 @@ on("job-end", j => {
 });
 
 const SIZES = [["", "Custom"], ["1280x720", "HD 1280 × 720"], ["1920x1080", "Full HD 1920 × 1080"], ["2560x1440", "2560 × 1440"], ["3840x2160", "4K 3840 × 2160"], ["7680x4320", "8K 7680 × 4320"], ["1080x1080", "Square 1080 × 1080"], ["1080x1920", "Upright 1080 × 1920"]];
+let customSize = false;
+on("loaded", () => { customSize = false; });
 // defaults: for the settings panel, without the parts that need a project.
 export function renderPanels(defaults) {
   const R = () => scene().render, O = () => scene().output, B = () => scene().bloom, r = (k, m, o) => field(R, k, m, o), o = (k, m, x) => field(O, k, m, x), b = (k, m, x) => field(B, k, m, x), glow = () => B().enabled;
+  const size = () => { const k = `${O().width}x${O().height}`; return !customSize && SIZES.some(x => x[0] === k) ? k : ""; };
   return [
     new Panel("Render", [
       !defaults && buttons([{ label: "Render", how: "primary", text: () => T().end > T().start ? `Render ${Math.floor((T().end - T().start) / Math.max(1, T().step)) + 1} frames` : "Render the image", off: () => !!running("render", "estimate"), do: () => render() }, { label: "Estimate the time", off: () => !!running("render", "estimate"), do: () => render({ estimate: true }) }]),
+      !defaults && note("You're looking from your own view. The picture is taken from the camera.", { when: () => !View.camera }),
+      !defaults && buttons([{ label: "Take it from here", when: () => !View.camera, do: cameraToView }, { label: "Show the camera's view", when: () => !View.camera, do: toggleCamera }, { label: "Fit the shape in", when: () => View.camera, do: fitCamera }]),
       !defaults && o("folder", path, { label: "Save images in", mode: "folder", placeholder: "Chosen when you render", start: () => S.path ? dirName(S.path) : home() }),
       !defaults && custom(jobBoxes.render),
-      select({ label: "Size", options: SIZES, get: () => { const k = `${O().width}x${O().height}`; return SIZES.some(x => x[0] === k) ? k : ""; }, set: v => { if (v) edit(null, () => { [O().width, O().height] = v.split("x").map(Number); }); } }),
-      o("width", number, { label: "Width", min: 16, hardMax: 32768, slider: false, step: 2, whole: true, unit: "px" }), o("height", number, { label: "Height", min: 16, hardMax: 32768, slider: false, step: 2, whole: true, unit: "px" }),
+      select({ label: "Size", options: SIZES, get: size, set: v => { customSize = !v; if (!v) refresh(); else edit(null, () => { [O().width, O().height] = v.split("x").map(Number); }); } }),
+      o("width", number, { label: "Width", min: 16, hardMax: 32768, slider: false, step: 2, whole: true, unit: "px", when: () => defaults || !size() }), o("height", number, { label: "Height", min: 16, hardMax: 32768, slider: false, step: 2, whole: true, unit: "px", when: () => defaults || !size() }),
       o("percent", number, { label: "Scale", min: 5, max: 200, step: 5, whole: true, unit: "%", adv: true }),
       o("format", select, { label: "Format", options: [["png8", "PNG 8-bit"], ["png16", "PNG 16-bit"], ["exrHalf", "OpenEXR 16-bit float"], ["exrFull", "OpenEXR 32-bit float"], ["tiff16", "TIFF 16-bit"], ["jpeg", "JPEG"]] }),
       o("transparent", check, { label: "Transparent background" }),
@@ -96,6 +101,7 @@ export function shadingPanels() {
   return [
     new Panel("Material", [
       select({ label: "Of volume", options: () => scene().volumes.map(x => [x.id, x.name]), when: () => scene().volumes.length > 0, get: () => v()?.id || "", set: id => { S.selection = id; refresh(true); requestAnimationFrame(() => requestAnimationFrame(fitNodes)); } }),
+      select({ label: "Ready-made", options: () => [["", "Choose one…"], ...materialChoices()], when: () => !!v(), get: () => "", set: id => id && useMaterial(id) }),
       buttons([{ label: "+ Add node", do: () => { const r = $("nodes").getBoundingClientRect(); addMenu(r.left + r.width / 2 - 100, r.top + 40); } }, { label: "Show all", do: fitNodes }, { label: "Start over", do: resetMaterial }]),
       note("Drag from a dot to another to connect them. Right-click adds a node, Delete removes it, M turns it off."),
     ]),

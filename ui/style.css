@@ -130,7 +130,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .ax0 { border-color: #e0565b !important; } .ax1 { border-color: #6cb84d !important; } .ax2 { border-color: #5b8cff !important; }
 .pathrow { display: flex; gap: 6px; }
 .pathrow input { flex: 1; direction: ltr; }
-.colorrow { display: flex; gap: 8px; align-items: center; }
+.colorrow { display: flex; gap: 8px; align-items: center; } .colorrow .hex { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
 .btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .checks { display: flex; gap: 4px 12px; flex-wrap: wrap; }
 .chan { grid-template-columns: minmax(0, 1fr); gap: 2px; }

@@ -49,7 +49,7 @@ def need(ok, message="check failed"):
 def run(*args, ok=True, timeout=300, env=None, text=None):
     p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=timeout, env=env or ENV, input=text)
     if ok and p.returncode != 0:
-        raise AssertionError(f"{os.path.basename(str(args[0]))} {' '.join(map(str, args[1:6]))}: exit {p.returncode}\n{(p.stdout + p.stderr)[-1500:]}")
+        raise AssertionError(f"{os.path.basename(str(args[0]))} {' '.join(map(str, args[1:6]))}: exit {p.returncode}\n{(p.stdout + p.stderr)[-5000:]}")
     return p
 
 

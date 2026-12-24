@@ -8,6 +8,7 @@
 #include "studio/project.h"
 #include "studio/render_job.h"
 #include "studio/studio.h"
+#include "studio/video.h"
 #include "version.h"
 
 int bakeMain(int argc, char** argv);
@@ -21,6 +22,7 @@ usage: quasivol [FILE.quasi]         open the app, with a project
        quasivol serve [options]      the same, with options
        quasivol bake [options]       calculate a fractal and save it as OpenVDB
        quasivol render FILE.quasi    render a project to images
+       quasivol video FOLDER OUT.mp4 make a video from rendered pictures
        quasivol project COMMAND      show, pack or unpack project files
        quasivol selftest FILE.vdb    compare the graphics card with the processor
 
@@ -28,6 +30,7 @@ Every command explains itself with --help.
 )";
 
 int main(int argc, char** argv) {
+  qv::reportCrashes();
   const std::string cmd = argc > 1 ? argv[1] : "serve";
   const std::vector<std::string> args(argv + std::min(argc, 2), argv + argc);
   try {
@@ -37,6 +40,7 @@ int main(int argc, char** argv) {
     if (cmd == "bake") return bakeMain(argc - 1, argv + 1);
     if (cmd == "render") return qv::renderMain(args);
     if (cmd == "project") return qv::projectMain(args);
+    if (cmd == "video") return qv::videoMain(args);
     if (cmd == "selftest") return qv::selfTest(args);
     if (cmd == "--version" || cmd == "version") return std::printf("%s\n", qv::kVersion), 0;
     const bool help = cmd == "--help" || cmd == "-h" || cmd == "help";
