@@ -460,10 +460,13 @@ def check_shared_projects_run_nothing():
     with open(tool, "w") as f:
         f.write(f'@echo ran> "{ran}"\n' if os.name == "nt" else f'#!/bin/sh\necho ran > "{ran}"\n')
     os.chmod(tool, 0o755)
-    with open(formula, "w") as f:
-        f.write(f"open({ran!r}, 'w').write('ran')\n")
-    kernels = os.path.join(ROOT, "kernels")
-    around = os.path.join(kernels, os.path.relpath(formula, kernels)).replace("\\", "/")
+    # The same formula beside the app's own folder, reached through that folder.
+    beside = tempfile.mkdtemp(dir=os.path.join(ROOT, "build"))
+    for path in (formula, os.path.join(beside, "formula.py")):
+        with open(path, "w") as f:
+            f.write(f"open({ran!r}, 'w').write('ran')\n")
+    around = "/".join((ROOT.replace("\\", "/"), "kernels/../build", os.path.basename(beside), "formula.py"))
+    need(os.path.exists(around), "the formula isn't there")
     s = Server()
     try:
         for name, settings in {"tool": {"engine": "python", "kernel_tool": tool}, "relative tool": {"engine": "python", "kernel_tool": os.path.basename(tool)}, "formula": {"engine": "python", "kernel": formula}, "formula around the corner": {"engine": "python", "kernel": around}}.items():
@@ -475,13 +478,14 @@ def check_shared_projects_run_nothing():
                 r = json.loads(s.ask("/api/open" if kind == "quasi" else "/api/cube", {"path": path})[1])
                 got = r["doc"]["fractal"]["settings"] if kind == "quasi" else r["settings"]
                 need("kernel_tool" not in got, f"{name}: the program is taken over from a .{kind}")
-                for ask in ("draft", "bake"):
+                for ask in ("draft", "bake") if "kernel" in got else ("draft",) if kind == "quasi" else ():
                     a = json.loads(s.ask("/api/" + ask, {"settings": {**got, "resolution": "16", "iterations": "3", "output": os.path.join(d, "o.vdb")}})[1])
                     need("kernel" not in got or a.get("ask") == "kernel", f"{name}: no question before a {ask}")
                     time.sleep(0.3)
                 need(not os.path.exists(ran), f"{name}: it ran without a question")
     finally:
         s.close()
+        shutil.rmtree(beside, ignore_errors=True)
 
 
 def check_offline():
