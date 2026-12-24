@@ -9,7 +9,7 @@ Set-Location $PSScriptRoot
 function Run { $exe, $rest = $args; & $exe @rest; if ($LASTEXITCODE -ne 0) { throw "$exe failed" } }
 
 Run cmake -S . -B build\cmake -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release "-DNATIVE=$(if ($Native) { 'ON' } else { 'OFF' })"
-Run cmake --build build\cmake
+Run cmake --build build\cmake -- -k 0
 Copy-Item build\cmake\quasivol.exe, "build\cmake\QuasiVol Studio.exe" build -Force
 Write-Host "Built build\quasivol.exe"
 

@@ -15,6 +15,7 @@
 #include <fstream>
 #include <mutex>
 #include <sstream>
+#include <system_error>
 #include <thread>
 
 #ifdef __APPLE__
@@ -821,6 +822,8 @@ int mkstemp(char* pattern) {
   return -1;
 }
 int close(int fd) { return _close(fd); }
+FILE* openFile(const char* path, const char* mode) { return _wfopen(pathOf(path).c_str(), pathOf(mode).c_str()); }
+int seekFile(FILE* f, int64_t at, int from) { return _fseeki64(f, at, from); }
 ssize_t read(int fd, void* p, size_t n) { return _read(fd, p, unsigned(n < (1u << 30) ? n : (1u << 30))); }
 ssize_t write(int fd, const void* p, size_t n) { return _write(fd, p, unsigned(n < (1u << 30) ? n : (1u << 30))); }
 int64_t seek(int fd, int64_t at) { return _lseeki64(fd, at, SEEK_SET); }
@@ -837,6 +840,8 @@ static void copyStat(const struct ::stat& a, Stat* s) {
 }
 int open(const char* path, int flags, int mode) { return ::open(path, flags | O_CLOEXEC, mode); }
 int close(int fd) { return ::close(fd); }
+FILE* openFile(const char* path, const char* mode) { return std::fopen(path, mode); }
+int seekFile(FILE* f, int64_t at, int from) { return ::fseeko(f, off_t(at), from); }
 ssize_t read(int fd, void* p, size_t n) { return ::read(fd, p, n); }
 ssize_t write(int fd, const void* p, size_t n) { return ::write(fd, p, n); }
 int64_t seek(int fd, int64_t at) { return ::lseek(fd, at, SEEK_SET); }

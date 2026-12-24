@@ -3,6 +3,7 @@
 
 #include <csignal>
 #include <filesystem>
+#include <system_error>
 
 #include <algorithm>
 #include <array>
@@ -526,6 +527,13 @@ void printEstimate(const RunEstimate& r, const FrameParams& fp, size_t frameCoun
                   fmtBytes(have).c_str()));
   else if (need > 200e9)
     con.warn("the animation will need about " + fmtBytes(need) + " of disk space");
+  event("estimate", qv::Json::object()
+                        .set("frames", int(frameCount)).set("different", int(rendered)).set("tried", r.sampled)
+                        .set("fileMin", r.fileMin).set("fileMax", r.fileMax).set("files", r.fileMean * double(rendered)).set("zips", zipBytes)
+                        .set("disk", need).set("free", double(have))
+                        .set("secondsMin", r.secMin).set("secondsMax", r.secMax).set("seconds", r.secMean * double(rendered))
+                        .set("ram", double(r.peakMax)).set("ramOpen", double(r.blenderMax)).set("ramHere", double(sys.ramBytes))
+                        .set("voxels", double(e.activeVoxels)));
 }
 
 struct FrameOutcome {
@@ -773,14 +781,14 @@ bool referenceDump(ThreadPool& pool, const FrameParams& fp, const VolumeGeometry
         }
       }
   });
-  FILE* f = std::fopen(path.c_str(), "wb");
+  FILE* f = px::openFile(path.c_str(), "wb");
   if (!f) {
     err = "cannot write " + path;
     return false;
   }
   std::fwrite(data.data(), 4, data.size(), f);
   std::fclose(f);
-  std::ofstream js(path + ".json");
+  std::ofstream js(px::pathOf(path + ".json"));
   js << "{\"imin\": [" << geo.imin[0] << ", " << geo.imin[1] << ", " << geo.imin[2] << "], \"dims\": [" << nx
      << ", " << ny << ", " << nz << "], \"voxel_size\": " << sfmt("%.17g", geo.h) << "}\n";
   double sum = 0;
@@ -807,7 +815,7 @@ class CsvReport {
     const std::string before = header_;  // reports from before rotation was added
     header_ += ",rotation_x,rotation_y,rotation_z";
     if (keepExisting) {
-      std::ifstream in(path);
+      std::ifstream in(px::pathOf(path));
       std::string line;
       if (in && std::getline(in, line) && (line == header_ || line == before)) {
         const std::string pad = line == before ? ",0,0,0" : "";
@@ -826,7 +834,7 @@ class CsvReport {
     rows_[frame] = row;
     const std::string tmp = path_ + ".part";
     {
-      std::ofstream out(tmp, std::ios::trunc);
+      std::ofstream out(px::pathOf(tmp), std::ios::trunc);
       out << header_ << "\n";
       for (const auto& [f, r] : rows_) out << r << "\n";
       if (!out) return;
@@ -1101,7 +1109,10 @@ int bakeMain(int argc, char** argv) {
       return stopped("interrupted");
     }
     if (est.sampled) printEstimate(est, first, frames.size(), distinct.size(), sys, params, groupOf);
-    else if (cli.estimateOnly) con.print(label("estimate") + "volume is small; it renders in moments, no estimate needed");
+    else if (cli.estimateOnly) {
+      con.print(label("estimate") + "volume is small; it renders in moments, no estimate needed");
+      event("estimate", qv::Json::object().set("small", true).set("frames", int(frames.size())));
+    }
   }
   if (cli.estimateOnly) return 0;
 

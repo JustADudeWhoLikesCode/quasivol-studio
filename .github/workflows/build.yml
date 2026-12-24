@@ -4,29 +4,36 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      only:
+        description: Systems to test, such as "linux lean". Empty tests all.
+        default: ""
 permissions:
   contents: read
 jobs:
   mac:
+    if: ${{ !inputs.only || contains(inputs.only, 'mac') }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m pip install --break-system-packages numpy
-      - run: make -j4 && make app
+      - run: make -j4 -k && make app
       - run: make test
       - run: ditto -c -k --keepParent "dist/QuasiVol Studio.app" QuasiVol-Studio-mac.zip
       - uses: actions/upload-artifact@v4
         with: { name: mac, path: QuasiVol-Studio-mac.zip, retention-days: 30 }
   linux:
+    if: ${{ !inputs.only || contains(inputs.only, 'linux') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev python3-numpy
-      - run: make -j4 && make app
+      - run: make -j4 -k && make app
       - run: make test
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: "dist/*.tar.gz", retention-days: 30 }
   windows:
+    if: ${{ !inputs.only || contains(inputs.only, 'windows') }}
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +44,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: "dist/*.zip", retention-days: 30 }
   lean:
+    if: ${{ !inputs.only || contains(inputs.only, 'lean') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -44,5 +52,5 @@ jobs:
       - run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.37.1
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: make -j4
+      - run: make -j4 -k
       - run: python3 tests/run.py languages

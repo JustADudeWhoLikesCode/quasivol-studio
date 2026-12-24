@@ -1,5 +1,7 @@
 #include "params.h"
 
+#include "../platform/posix.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -7,6 +9,7 @@
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <utility>
 
 #include "common.h"
 
@@ -427,7 +430,7 @@ bool ParamSet::addKey(double frame, const std::string& rawName, const std::strin
 }
 
 bool ParamSet::loadFile(const std::string& path, std::string& err) {
-  std::ifstream in(path);
+  std::ifstream in(px::pathOf(path));
   if (!in) {
     err = "cannot open config file '" + path + "'";
     return false;

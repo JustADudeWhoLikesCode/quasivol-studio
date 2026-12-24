@@ -1,6 +1,8 @@
 #include "scene.h"
 
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 namespace qv {
 

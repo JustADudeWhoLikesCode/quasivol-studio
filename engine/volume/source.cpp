@@ -1,7 +1,9 @@
 #include "source.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
+#include <system_error>
 
 #include "../platform/platform.h"
 

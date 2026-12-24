@@ -251,8 +251,8 @@ bool sameContents(const std::string& a, const std::string& b) {
   px::Stat sa, sb;
   if (px::stat(a.c_str(), &sa) != 0 || px::stat(b.c_str(), &sb) != 0 || sa.size != sb.size) return false;
   if (sa.dev == sb.dev && sa.ino == sb.ino) return true;
-  std::FILE* fa = std::fopen(a.c_str(), "rb");
-  std::FILE* fb = std::fopen(b.c_str(), "rb");
+  std::FILE* fa = px::openFile(a.c_str(), "rb");
+  std::FILE* fb = px::openFile(b.c_str(), "rb");
   bool same = fa && fb;
   std::vector<char> ba(1 << 20), bb(1 << 20);
   while (same) {

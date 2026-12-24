@@ -8,6 +8,7 @@
 #include <cstring>
 #include <map>
 #include <random>
+#include <utility>
 
 #include "builder.h"
 #include "common.h"
@@ -300,7 +301,7 @@ bool writeVdbFile(const std::string& path, std::vector<GridOutput>& grids, const
 
   if (!ensureParentDir(path, err)) return false;
   const std::string tmp = path + ".part";
-  FILE* f = std::fopen(tmp.c_str(), "wb");
+  FILE* f = px::openFile(tmp.c_str(), "wb");
   if (!f) {
     err = "cannot write '" + tmp + "': " + std::strerror(errno);
     return false;
@@ -399,8 +400,8 @@ bool writeVdbFile(const std::string& path, std::vector<GridOutput>& grids, const
     const uint64_t endPos = pos;
 
     const int64_t offs[3] = {int64_t(gridPos), int64_t(blockPos), int64_t(endPos)};
-    if (fseeko(f, off_t(offsetsAt), SEEK_SET) != 0 || std::fwrite(offs, 8, 3, f) != 3 ||
-        fseeko(f, 0, SEEK_END) != 0)
+    if (px::seekFile(f, int64_t(offsetsAt), SEEK_SET) != 0 || std::fwrite(offs, 8, 3, f) != 3 ||
+        px::seekFile(f, 0, SEEK_END) != 0)
       return fail(std::string("write failed: ") + std::strerror(errno));
     result.gridBytes[gi] = endPos - start;
   }

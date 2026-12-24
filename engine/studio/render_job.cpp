@@ -6,6 +6,7 @@
 #include <ctime>
 #include <filesystem>
 #include <set>
+#include <system_error>
 
 #include "../platform/platform.h"
 #include "../platform/posix.h"
@@ -332,7 +333,7 @@ class Job {
   }
   void saveCheckpoint(const std::string& path, const Film& f, const std::string& id) {
     const std::string tmp = path + ".partial", head = Json::object().set("key", id).set("samples", f.samples).set("active", f.active).dump();
-    FILE* o = std::fopen(tmp.c_str(), "wb");
+    FILE* o = px::openFile(tmp.c_str(), "wb");
     if (!o) return;
     const uint64_t n = head.size();
     bool ok = std::fwrite(&n, 8, 1, o) == 1 && std::fwrite(head.data(), 1, n, o) == n;
@@ -343,7 +344,7 @@ class Job {
     say("warning", "The checkpoint could not be saved; the disk may be full");
   }
   bool loadCheckpoint(const std::string& path, Film& f, const std::string& id) {
-    FILE* i = std::fopen(path.c_str(), "rb");
+    FILE* i = px::openFile(path.c_str(), "rb");
     if (!i) return false;
     uint64_t n = 0;
     bool ok = std::fread(&n, 8, 1, i) == 1 && n < 50000000;

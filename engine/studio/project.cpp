@@ -1,6 +1,7 @@
 #include "project.h"
 
 #include <cstdio>
+#include <initializer_list>
 #include <map>
 #include <set>
 
