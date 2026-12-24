@@ -77,7 +77,7 @@ const renumber = keep => {
   for (const c of Object.values(C())) for (const k of c.keys || []) { k.id = nextKeyId(); if (!keep) k.s = k.sl = k.sr = false; }
   syncCurves();
 };
-on("loaded", () => renumber(false));
+on("loaded", () => { renumber(false); A.ch = "power"; });
 on("restored", () => renumber(true));
 // A stored curve is used only if it is complete and says the same as the setting's own text.
 function good(c, text) {

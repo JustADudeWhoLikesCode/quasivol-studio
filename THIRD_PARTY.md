@@ -7,11 +7,9 @@ QuasiVol Studio is under the MIT license ([LICENSE](LICENSE)). It contains or us
 | What | Where | By | License |
 | --- | --- | --- | --- |
 | Fit of the ACES output transform | `engine/render/shaders/post.metal` | Stephen Hill (@self_shadow), from BakingLab | MIT |
-| Fit of the AgX transform | `engine/render/shaders/post.metal` | Benjamin Wrensch; AgX is by Troy Sobotka | MIT |
 | `hash12`, "Hash without Sine" | `engine/render/shaders/post.metal` | Dave Hoskins | MIT |
 
 Copyright (c) 2016 MJP (BakingLab, with the ACES fit by Stephen Hill)<br>
-Copyright (c) 2024 Missing Deadlines (Benjamin Wrensch)<br>
 Copyright (c) 2014 David Hoskins
 
 > Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
@@ -25,7 +23,8 @@ Copyright (c) 2014 David Hoskins
 > THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Methods from papers, written anew for this project: PCG random numbers (Melissa O'Neill; the 3D variant by Mark Jarzynski
-and Marc Olano), the Mandelbulb formula (Daniel White and Paul Nylander), delta and ratio tracking.
+and Marc Olano), the Mandelbulb formula (Daniel White and Paul Nylander), delta and ratio tracking. The AgX look follows Troy
+Sobotka's AgX; its curve was fitted to colors measured in Blender.
 
 ## Linked
 

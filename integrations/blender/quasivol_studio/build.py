@@ -289,6 +289,7 @@ def add_volume(collection, v, mode, fps, beside, notes):
     obj = bpy.data.objects.new(v["name"], data)
     collection.objects.link(obj)
     data.materials.append(material(v["name"], v["graph"], fps, notes))
+    data.render.space = "WORLD"  # density and glow are per unit of the scene, however large the volume is
     if hasattr(obj, "cycles") and hasattr(data, "cycles"):
         data.cycles.volume_interpolation = "CUBIC" if v.get("interpolation") == "cubic" else "LINEAR"
     origin = Vector(v.get("origin") or (0, 0, 0))

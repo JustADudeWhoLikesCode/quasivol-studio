@@ -34,11 +34,31 @@ void onStop(int) {
   stopping.cancel();
 }
 
+std::string imageName(const Scene& s, int f) {
+  char n[32];
+  std::snprintf(n, sizeof n, "%04d.", f);
+  return s.output.baseName + n + formatExtension(s.output.format);
+}
+// The session in the folder, or nothing if it belongs to another scene. Settings that don't change
+// the pictures may differ.
+Json sessionOf(const Scene& scene, const std::string& folder) {
+  Json s;
+  std::string err;
+  const std::string p = joinPath(folder, kSession);
+  if (!exists(p) || !Json::parse(readText(p), s, err)) return Json::object();
+  const auto look = [&](Scene x) {
+    x.timeline = scene.timeline;
+    x.output.overwrite = false, x.output.checkpointSeconds = 0, x.output.folder = "";
+    return x.json().dump();
+  };
+  return look(Scene::from(s["scene"])) == look(scene) ? s : Json::object();
+}
+
 class Job {
  public:
   Scene scene;
   std::string folder;
-  bool estimate = false, events = false;
+  bool estimate = false, events = false, again = false;
   std::string device = "auto", preview;
   int threads = 0;
 
@@ -59,6 +79,7 @@ class Job {
   std::unique_ptr<Renderer> r_;
   std::vector<int> frames_;
   Json live_ = Json::object(), completed_ = Json::object();
+  int kept_ = 0;
   double start_ = 0, frameStart_ = 0, lastReport_ = 0, before_ = 0;
   std::string phase_;
 
@@ -103,22 +124,12 @@ class Job {
     if (!writeText(joinPath(folder, kSession), s.dump(1) + "\n")) throw Error("Can't save the session file in the output folder.");
   }
   void loadSession() {
-    Json s;
-    std::string err;
-    const std::string p = joinPath(folder, kSession);
-    if (!exists(p) || !Json::parse(readText(p), s, err)) return;
-    // Frames of an older render count only if the scene is still the same.
-    Scene old = Scene::from(s["scene"]);
-    old.timeline = scene.timeline;
-    if (old.json().dump() != scene.json().dump()) return;
+    if (again) return;
+    const Json s = sessionOf(scene, folder);
     completed_ = s["completed"].isObject() ? s["completed"] : Json::object();
     before_ = s["seconds"].number();
   }
-  std::string outputName(int f) const {
-    char n[32];
-    std::snprintf(n, sizeof n, "%04d.", f);
-    return scene.output.baseName + n + formatExtension(scene.output.format);
-  }
+  std::string outputName(int f) const { return imageName(scene, f); }
 
   // Identical for frames that show exactly the same.
   std::string signature(int f) {
@@ -173,9 +184,12 @@ class Job {
       frameStart_ = now();
       live_.set("frame", f).set("index", int(i) + 1).set("samples", 0);
       live_.erase("frameEta");
-      if (exists(path) && (completed_.has(key.c_str()) || !o.overwrite)) {
+      if (!again && exists(path) && (completed_.has(key.c_str()) || !o.overwrite)) {
         made[sig[i]] = path;
-        if (!completed_.has(key.c_str())) say("log", "Frame " + key + ": " + name + " already exists, keeping it");
+        if (!completed_.has(key.c_str())) {
+          if (!kept_++) say("warning", "Pictures of an earlier render are kept. Use --again to replace them.");
+          say("log", "Frame " + key + ": " + name + " already exists, keeping it");
+        }
         finished(f, path, completed_[key]["seconds"].number(), true, false);
         continue;
       }
@@ -420,11 +434,25 @@ const char* kUsage = R"(usage: quasivol render PROJECT.quasi [options]
   --samples N          most samples per pixel
   --device auto|gpu|cpu
   --threads N          processor threads (default: all)
+  --again              replace pictures that are already there
   --estimate           measure how long it will take, without rendering
   --events             progress as JSON, for other programs
   --preview FILE.png   keep a small picture of the current state there
 )";
 }  // namespace
+
+EarlierRender earlierRender(const Scene& given, const std::string& folder) {
+  Scene scene = given;
+  scene.output.folder = "";
+  const Json done = sessionOf(scene, folder)["completed"];
+  EarlierRender r;
+  for (int f : scene.timeline.frames()) {
+    r.frames++;
+    if (!exists(joinPath(folder, imageName(scene, f)))) continue;
+    r.there++, r.same += done.has(std::to_string(f).c_str());
+  }
+  return r;
+}
 
 int renderMain(const std::vector<std::string>& args) {
   Job j;
@@ -435,6 +463,7 @@ int renderMain(const std::vector<std::string>& args) {
       const std::string& a = args[i];
       if (a == "--estimate") j.estimate = true;
       else if (a == "--events") j.events = true;
+      else if (a == "--again") j.again = true;
       else if (a == "--help" || a == "-h") return std::fputs(kUsage, stdout), 0;
       else if (a.rfind("--", 0) == 0 && i + 1 < args.size()) set.push_back({a, args[++i]});
       else if (input.empty() && a.rfind("-", 0) != 0) input = absolutePath(a);

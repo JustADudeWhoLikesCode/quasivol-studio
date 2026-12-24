@@ -133,6 +133,7 @@ export function applyCube(d) {
     syncCurves();
   }, true);
   emit("open-panel", "Rotation and cube");
+  if (moves) requestAnimationFrame(() => requestAnimationFrame(() => fitView()));
   frameSoon();
   toast(`Read “${p.object || "the cube"}”: its rotation is baked into the fractal, its position and scale place the volume in the scene.${moves ? " It moves, so these are keyframes now." : ""}`, "good");
   for (const n of d.notes || []) toast(n);

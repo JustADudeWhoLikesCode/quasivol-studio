@@ -157,7 +157,9 @@ export function look(x, z) { if (View.camera) leaveCamera(); View.angles = [x, 0
 export function toggleCamera() { if (View.camera) leaveCamera(); else View.camera = true; refresh(true); }
 // Moves the scene's camera back or closer, without turning it, until all volumes are in the picture.
 export function fitCamera() {
-  const s = selected("camera"), c = scene().camera, now = evaluate(c, S.frame, "focalLength"), p = boxes(), o = scene().output;
+  const s = selected("camera"), c = scene().camera, now = evaluate(c, S.frame, "focalLength"), o = scene().output;
+  // A volume that moves has to fit all the time.
+  const { start, end } = T(), p = boxes(null, end > start ? [...Array(25).keys()].map(i => start + (end - start) * i / 24) : undefined);
   if (!p.length) return;
   const fit = fitting(p, now.transform.rotation, extent({ ...c, focalLength: c.keys.length ? now.value : c.focalLength }, o.width, o.height), 0.86);
   edit(null, () => setTransform(s, { position: sub(fit.target, mul(forward(now.transform.rotation), fit.distance)) }), true);
@@ -183,8 +185,8 @@ export function cameraToView() {
   View.camera = true;
 }
 // Points around the visible volumes: their real outline, or the corners of their box.
-function boxes(only) {
-  return scene().volumes.filter(v => (only ? v === only : v.visible) && S.bounds[v.id]).flatMap(v => { const b = S.bounds[v.id]; return b.around?.length ? placed(v, b, S.frame, b.around) : corners(v, b, S.frame); });
+function boxes(only, frames = [S.frame]) {
+  return scene().volumes.filter(v => (only ? v === only : v.visible) && S.bounds[v.id]).flatMap(v => { const b = S.bounds[v.id]; return (v.keys.length ? frames : [S.frame]).flatMap(f => b.around?.length ? placed(v, b, f, b.around) : corners(v, b, f)); });
 }
 function center() {
   const p = boxes();

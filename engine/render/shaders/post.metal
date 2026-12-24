@@ -89,21 +89,15 @@ inline float3 toSRGB(float3 c) {
   return select(1.055f * pow(c, 1 / 2.4f) - 0.055f, 12.92f * c, c <= 0.0031308f);
 }
 inline float3 agx(float3 c) {
-  // Fit of the AgX transform by Benjamin Wrensch (MIT, see THIRD_PARTY.md).
-  // Rec.709 in, display-encoded out.
-  const float3x3 inM = float3x3(float3(0.842479062253094, 0.0423282422610123, 0.0423756549057051),
-                                float3(0.0784335999999992, 0.878468636469772, 0.0784336),
-                                float3(0.0792237451477643, 0.0791661274605434, 0.879142973793104));
-  const float3x3 outM = float3x3(float3(1.19687900512017, -0.0528968517574562, -0.0529716355144438),
-                                 float3(-0.0980208811401368, 1.15190312990417, -0.0980434501171241),
-                                 float3(-0.0990297440797205, -0.0989611768448433, 1.15107367264116));
-  c = inM * max(c, 0.0f);
-  c = clamp((log2(max(c, 1e-10f)) + 12.47393f) / (4.026069f + 12.47393f), 0.0f, 1.0f);
-  float3 x2 = c * c, x4 = x2 * x2;
-  c = 15.5f * x4 * x2 - 40.14f * x4 * c + 31.96f * x4 - 6.868f * x2 * c + 0.4298f * x2 + 0.1191f * c - 0.00232f;
-  c = outM * c;
-  // The fit is encoded for a 2.2 display; convert to sRGB encoding.
-  return toSRGB(pow(clamp(c, 0.0f, 1.0f), 2.2f));
+  // The AgX look of Blender: two color mixes and an S curve over 16.5 stops, fitted to 4,000 colors
+  // measured in Blender (0.005 off on average). Rec.709 in, encoded for the display out.
+  const float3x3 inM = float3x3(float3(0.64824f, 0.09147f, 0.07470f), float3(0.27470f, 0.79044f, 0.16504f), float3(0.07706f, 0.11810f, 0.76025f));
+  const float3x3 outM = float3x3(float3(1.53836f, -0.12410f, -0.12635f), float3(-0.43288f, 1.16870f, -0.22609f), float3(-0.10548f, -0.04461f, 1.35244f));
+  c = clamp((log2(max(inM * c, 1e-10f) / 0.18f) + 10.0f) / 16.5f, 0.0f, 1.0f) - 0.606061f;
+  const float3 toe = 2.34982f * c * pow(1 + pow(abs(c) * 4.91230f, 2.43047f), -0.411443f);
+  const float3 shoulder = 2.34982f * c * pow(1 + pow(abs(c) * 3.35013f, 1.76383f), -0.566949f);
+  c = 0.46513f + select(shoulder, toe, c < 0.0f);
+  return pow(clamp(outM * pow(max(c, 0.0f), 1.96709f), 0.0f, 1.0f), 0.508366f);
 }
 inline float3 filmic(float3 c) {
   // Fit of the ACES RRT and ODT by Stephen Hill (MIT, see THIRD_PARTY.md).

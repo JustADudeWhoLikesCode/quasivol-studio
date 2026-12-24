@@ -154,7 +154,7 @@ const char* formatExtension(ImageFormat f) {
 namespace {
 
 // Names used in files, in the order of the enum. VolTracer's older long names
-// (after the '|') are understood when reading.
+// (after a '|') are understood when reading.
 template <class E> struct Names;
 #define QV_NAMES(E, ...) \
   template <> struct Names<E> { static constexpr const char* list[] = {__VA_ARGS__}; };
@@ -168,7 +168,7 @@ QV_NAMES(Denoise, "off|Off", "color|Colour only", "albedo|Colour + albedo", "ful
 QV_NAMES(Prefilter, "none|None", "fast|Fast", "accurate|Accurate")
 QV_NAMES(Quality, "fast|Fast", "balanced|Balanced", "high|High")
 QV_NAMES(ViewTransform, "standard|Standard", "agx|AgX", "filmic|Filmic", "raw|Raw (linear)")
-QV_NAMES(ImageFormat, "png8|PNG 8-bit", "png16|PNG 16-bit", "exr16|OpenEXR 16-bit", "exr32|OpenEXR 32-bit", "tiff16|TIFF 16-bit", "jpeg|JPEG")
+QV_NAMES(ImageFormat, "png8|PNG 8-bit", "png16|PNG 16-bit", "exr16|OpenEXR 16-bit|exrHalf", "exr32|OpenEXR 32-bit|exrFull", "tiff16|TIFF 16-bit", "jpeg|JPEG")
 QV_NAMES(AlphaMode, "straight|Straight", "premultiplied|Premultiplied")
 QV_NAMES(KeyCurve, "smooth|Smooth", "linear|Linear", "constant|Hold")
 
@@ -191,8 +191,10 @@ struct Reader {
     if (!j[k].isString()) return;
     int i = 0;
     for (const std::string n : Names<E>::list) {
-      const size_t bar = n.find('|');
-      if (j[k].string() == n.substr(0, bar) || j[k].string() == n.substr(bar + 1)) v = E(i);
+      for (size_t a = 0, b; a <= n.size(); a = b + 1) {
+        b = std::min(n.find('|', a), n.size());
+        if (j[k].string() == n.substr(a, b - a)) v = E(i);
+      }
       i++;
     }
   }

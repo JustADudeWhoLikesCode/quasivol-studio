@@ -26,6 +26,7 @@
 #include "jobs.h"
 #include "live_view.h"
 #include "project.h"
+#include "render_job.h"
 #include "video.h"
 #include "../version.h"
 
@@ -358,6 +359,14 @@ class Studio {
     if (what == "draft") return draft(in);
     if (what == "render") return render(in);
     if (what == "video") return video(in);
+    if (what == "free-name") {
+      // "Pictures" becomes "Pictures 2", or whichever number isn't taken.
+      std::string base = in["path"].string("");
+      if (const size_t i = base.find_last_not_of("0123456789"); i != std::string::npos && i + 1 < base.size() && base[i] == ' ') base.resize(i);
+      int n = 2;
+      while (exists(base + " " + std::to_string(n))) n++;
+      return Json::object().set("path", base + " " + std::to_string(n));
+    }
     if (what == "pictures") {
       Json l = Json::array();
       for (int f : jobs_.pictures(in["id"].integer())) l.push(f);
@@ -625,12 +634,17 @@ class Studio {
     const std::string folder = in["scene"]["output"]["folder"].string("");
     if (!estimate && !isAbsolute(folder)) throw Error("Choose an output folder first.");
     const std::string file = joinPath(dir, "render-" + tag + ".json"), pic = joinPath(dir, "render-" + tag + ".png");
+    if (in["look"].boolean()) {
+      const EarlierRender e = earlierRender(Scene::from(in["scene"]), folder);
+      return Json::object().set("frames", e.frames).set("there", e.there).set("same", e.same);
+    }
     Json s = Json::object().set("app", "QuasiVol Studio").set("scene", in["scene"]).set("output", folder);
     if (!writeText(file, s.dump())) throw Error("Can't write to " + dataDir());
     std::vector<std::string> a{executablePath(), "render", file, "--events", "--preview", pic, "--device", settings_["device"].string("auto")};
     if (const int t = settings_["threads"].integer(); t > 0) a.push_back("--threads"), a.push_back(std::to_string(t));
     if (estimate) a.push_back("--estimate");
     else a.push_back("--output"), a.push_back(folder);
+    if (in["again"].boolean()) a.push_back("--again");
     std::string err;
     const int id = jobs_.run(estimate ? "estimate" : "render", in["title"].string("Rendering"), a, in["info"], err);
     if (!id) throw Error("The render could not be started: " + err);

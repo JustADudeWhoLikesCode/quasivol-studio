@@ -30,6 +30,8 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import browser  # noqa: E402
 
+for stream in (sys.stdout, sys.stderr):
+    stream.reconfigure(encoding="utf8", errors="replace")  # Windows would stop at the first unusual letter
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.environ.get("QUASIVOL", os.path.join(ROOT, "build", "quasivol" + (".exe" if os.name == "nt" else "")))
 WORK = tempfile.mkdtemp(prefix="quasivol-test-")
@@ -234,6 +236,24 @@ def check_first_start():
         if page:
             page.close()
         s.close()
+
+
+def check_choices():
+    # A name the engine doesn't know would silently leave the setting as it was.
+    read = lambda *p: open(os.path.join(ROOT, *p), encoding="utf8").read()
+    names = {m[1]: [n.split("|")[0] for n in re.findall(r'"([^"]+)"', m[2])] for m in re.finditer(r"^QV_NAMES\((\w+),(.*?)\)\n", read("engine", "studio", "scene.cpp"), re.S | re.M)}
+    kinds = {}
+    for m in re.finditer(r"\b(" + "|".join(names) + r") (\w+) = ", read("engine", "studio", "scene.h")):
+        kinds.setdefault(m[2], []).append(names[m[1]])
+    seen = 0
+    for f in ("page_render.js", "page_scene.js"):
+        for m in re.finditer(r'"(\w+)", select, \{(?:(?!options:).){0,200}options: (\[\[.*?\]\])', read("ui", f), re.S):
+            offered = set(re.findall(r'\["([^"]*)"', m[2]))
+            need(m[1] in kinds, f"{f}: the engine has no list for {m[1]}")
+            need(any(offered <= set(k) for k in kinds[m[1]]), f"{f}: {m[1]} offers {sorted(offered)}, the engine knows {kinds[m[1]]}")
+            seen += 1
+    need(seen > 10, "the page's lists weren't found")
+    return f"{seen} lists"
 
 
 def check_image_formats():

@@ -383,14 +383,16 @@ bool ZipWriter::finish(ThreadPool& pool, const std::string& finalPath, bool veri
     err = "cannot save '" + part_ + "': " + std::strerror(errno);
     return false;
   }
-  if (px::rename(part_.c_str(), finalPath.c_str()) != 0) {
-    err = "cannot rename '" + part_ + "' to '" + finalPath + "': " + std::strerror(errno);
-    return false;
-  }
+  // Closed first: Windows doesn't rename an open file.
   px::close(fd_);
   fd_ = -1;
   end_ = 0;
   entries_.clear();
+  if (px::rename(part_.c_str(), finalPath.c_str()) != 0) {
+    err = "cannot rename '" + part_ + "' to '" + finalPath + "': " + std::strerror(errno);
+    px::unlink(part_.c_str());
+    return false;
+  }
   return true;
 }
 

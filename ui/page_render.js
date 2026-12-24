@@ -26,7 +26,22 @@ export async function render({ estimate } = {}) {
     }
     await ensureDraft();
     const s = liveScene(), o = s.output;
-    await api("render", { scene: s, estimate, title: estimate ? "Measuring the render time" : `Rendering to ${baseName(o.folder)}`, info: { folder: o.folder } });
+    let again = false;
+    if (!estimate) {
+      // A stopped render goes on; pictures of something else are not taken for this one.
+      const e = await api("render", { scene: s, look: true });
+      if (e.there && (e.same < e.there || e.same === e.frames) && !(o.overwrite && e.same < e.there)) {
+        const many = e.there > 1, same = e.same === e.frames;
+        const go = await dialog(same ? "Already rendered" : "This folder already has pictures", h("p", {}, same
+          ? `${many ? `All ${e.there} pictures` : "This picture"} in “${baseName(o.folder)}” ${many ? "were" : "was"} made with exactly these settings.`
+          : `“${baseName(o.folder)}” has ${many ? `${e.there} pictures` : "a picture"} from an earlier render, with other settings. Replace ${many ? "them" : "it"}, or keep ${many ? "them" : "it"} and use a new folder?`),
+          [["Cancel", undefined], [same ? "Render again" : "Replace", "again"], ["New folder", "new", "primary"]]);
+        if (!go) return;
+        if (go === "again") again = true;
+        else { const folder = await api("free-name", { path: o.folder }); edit(null, () => { scene().output.folder = folder.path; }); o.folder = folder.path; }
+      }
+    }
+    await api("render", { scene: s, estimate, again, title: estimate ? "Measuring the render time" : `Rendering to ${baseName(o.folder)}`, info: { folder: o.folder } });
     if (!estimate) toast("Rendering started. The live view pauses until it is done.");
   } catch (e) { complain(e); }
 }
@@ -59,7 +74,7 @@ export function renderPanels(defaults) {
       select({ label: "Size", options: SIZES, get: size, set: v => { customSize = !v; if (!v) refresh(); else edit(null, () => { [O().width, O().height] = v.split("x").map(Number); }); } }),
       o("width", number, { label: "Width", min: 16, hardMax: 32768, slider: false, step: 2, whole: true, unit: "px", when: () => defaults || !size() }), o("height", number, { label: "Height", min: 16, hardMax: 32768, slider: false, step: 2, whole: true, unit: "px", when: () => defaults || !size() }),
       o("percent", number, { label: "Scale", min: 5, max: 200, step: 5, whole: true, unit: "%", adv: true }),
-      o("format", select, { label: "Format", options: [["png8", "PNG 8-bit"], ["png16", "PNG 16-bit"], ["exrHalf", "OpenEXR 16-bit float"], ["exrFull", "OpenEXR 32-bit float"], ["tiff16", "TIFF 16-bit"], ["jpeg", "JPEG"]] }),
+      o("format", select, { label: "Format", options: [["png8", "PNG 8-bit"], ["png16", "PNG 16-bit"], ["exr16", "OpenEXR 16-bit float"], ["exr32", "OpenEXR 32-bit float"], ["tiff16", "TIFF 16-bit"], ["jpeg", "JPEG"]] }),
       o("transparent", check, { label: "Transparent background" }),
       o("transparentGlow", check, { label: "Glow adds to transparency", adv: true, when: () => O().transparent }), o("alphaMode", select, { label: "Alpha", options: [["straight", "Straight"], ["premultiplied", "Premultiplied"]], adv: true, when: () => O().transparent }),
       o("baseName", text, { label: "File name", adv: true }),

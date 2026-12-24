@@ -1,6 +1,6 @@
 // Starts the page and ties its parts together.
 import { S, $, h, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast } from "./core.js";
-import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves, lastKeys, stretchKeys } from "./channels.js";
+import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves, lastKeys, stretchKeys, put } from "./channels.js";
 import { initGraph, refreshGraph, fitView, graphModal, graphReady } from "./graph.js";
 import { initSketch, drawSketch, lookFrom } from "./sketch.js";
 import { View, initViewport, update, frames, frameSelected, toggleCamera, overlay, viewModal, selected, isBaked } from "./viewport.js";
@@ -82,11 +82,11 @@ function liveText() {
   const problem = l.error || (S.draft.error && !S.draft.busy && !isBaked() ? S.draft.error : "") || (S.draft.ask && !isBaked() ? "This formula hasn't been allowed to run." : "");
   const waiting = l.paused ? "Paused while the final render runs" : "";
   // The first part of a long message says it; the rest is what a compiler wrote.
-  const say = (problem || waiting).split("\n\n")[0], fix = /^The formula /.test(say) && customFormula();
-  if (m.dataset.say !== say + fix) {
-    m.dataset.say = say + fix;
+  const say = (problem || waiting).split("\n\n")[0], fix = customFormula() && (/^The formula /.test(say) ? ["Edit the formula", "Opens the formula at the line with the mistake.", () => emit("edit-formula")] : /isn't installed/.test(say) ? ["Use C++ instead", "Calculates with the built-in C++ formula, which needs nothing else.", () => edit(null, () => { put("engine", "cpp"); put("kernel", ""); put("kernel_tool", ""); })] : null);
+  if (m.dataset.say !== say + !!fix) {
+    m.dataset.say = say + !!fix;
     const [first, ...rest] = say.split("\n");
-    m.replaceChildren(first, ...(rest.length ? [h("code", {}, rest.join("\n"))] : []), ...(fix ? [h("button", { type: "button", title: "Opens the formula at the line with the mistake.", onclick: () => emit("edit-formula") }, "Edit the formula")] : []));
+    m.replaceChildren(first, ...(rest.length ? [h("code", {}, rest.join("\n"))] : []), ...(fix ? [h("button", { type: "button", title: fix[1], onclick: fix[2] }, fix[0])] : []));
   }
   m.classList.toggle("hidden", !view || !(problem || waiting));
   if (!view) { t.textContent = ""; return; }
