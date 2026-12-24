@@ -224,6 +224,19 @@ bool isDir(const std::string& p) {
   std::error_code ec;
   return fs::is_directory(P(p), ec);
 }
+bool isInside(const std::string& p, const std::string& folder) {
+  if (p.empty() || folder.empty()) return false;
+  std::error_code a, b;
+  const fs::path in = fs::weakly_canonical(P(folder), a), at = fs::weakly_canonical(P(p), b);
+  if (a || b) return false;
+  auto i = at.begin();
+  for (const auto& part : in) {
+    if (part.empty()) continue;
+    if (i == at.end() || *i != part) return false;
+    ++i;
+  }
+  return i != at.end();
+}
 uint64_t fileSize(const std::string& p) {
   std::error_code ec;
   const auto n = fs::file_size(P(p), ec);

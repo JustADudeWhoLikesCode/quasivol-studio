@@ -8,7 +8,7 @@ export const HINTS = {
   "Angle formula": "How the angles are measured. Standard gives the well-known Mandelbulb; Latitude is the older form, with other poles.",
   "Language": "The language the formula is calculated in. C++ is built in and by far the fastest. Python and Lean run formulas from files.",
   "Calculated with/Formula": "The formula to calculate. Your own files can be opened below and then appear here too.",
-  "Program to use": "The Python, Lean or C++ program that runs the formula. Leave it empty to use the one that is found by itself.",
+  "Program to use": "The Python, Lean or C++ program that runs the formula. Leave it empty to use the one that is found by itself. It isn't kept in the project, because a project from someone else could start any program that way; to keep it, set it under Edit > Settings > Programs.",
   "Edit formula…": "Read and change the formula's program code, or save it as your own.",
   "Open a file…": "Use a formula from a file of yours.",
   "Read a cube from Blender or Maya…": "Takes the rotation, position and scale of a cube in a .blend, .ma or .config file. Only the rotation is baked.",

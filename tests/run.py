@@ -453,6 +453,37 @@ def check_only_this_computer_and_this_page():
         s.close()
 
 
+def check_shared_projects_run_nothing():
+    """A project from someone else must not start a program, or a formula, without a question."""
+    d, ran = folder("shared"), os.path.join(folder("shared"), "ran.txt")
+    tool, formula = os.path.join(d, "tool.bat" if os.name == "nt" else "tool.sh"), os.path.join(d, "formula.py")
+    with open(tool, "w") as f:
+        f.write(f'@echo ran> "{ran}"\n' if os.name == "nt" else f'#!/bin/sh\necho ran > "{ran}"\n')
+    os.chmod(tool, 0o755)
+    with open(formula, "w") as f:
+        f.write(f"open({ran!r}, 'w').write('ran')\n")
+    kernels = os.path.join(ROOT, "kernels")
+    around = os.path.join(kernels, os.path.relpath(formula, kernels)).replace("\\", "/")
+    s = Server()
+    try:
+        for name, settings in {"tool": {"engine": "python", "kernel_tool": tool}, "relative tool": {"engine": "python", "kernel_tool": os.path.basename(tool)}, "formula": {"engine": "python", "kernel": formula}, "formula around the corner": {"engine": "python", "kernel": around}}.items():
+            for kind in ("quasi", "config"):
+                path = os.path.join(d, "p." + kind)
+                doc = {"app": "QuasiVol Studio", "format": 1, "fractal": {"settings": settings}} if kind == "quasi" else {"settings": settings, "placement": {}}
+                with open(path, "w") as f:
+                    json.dump(doc, f)
+                r = json.loads(s.ask("/api/open" if kind == "quasi" else "/api/cube", {"path": path})[1])
+                got = r["doc"]["fractal"]["settings"] if kind == "quasi" else r["settings"]
+                need("kernel_tool" not in got, f"{name}: the program is taken over from a .{kind}")
+                for ask in ("draft", "bake"):
+                    a = json.loads(s.ask("/api/" + ask, {"settings": {**got, "resolution": "16", "iterations": "3", "output": os.path.join(d, "o.vdb")}})[1])
+                    need("kernel" not in got or a.get("ask") == "kernel", f"{name}: no question before a {ask}")
+                    time.sleep(0.3)
+                need(not os.path.exists(ran), f"{name}: it ran without a question")
+    finally:
+        s.close()
+
+
 def check_offline():
     """Runs everything with the network switched off by the system."""
     if platform.system() == "Darwin" and os.path.exists("/usr/bin/sandbox-exec"):

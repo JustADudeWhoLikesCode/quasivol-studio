@@ -495,7 +495,7 @@ class Studio {
 
   // ---- formulas in other languages are programs, so they need the user's word
   bool trusted(const std::string& path, const std::string& text) {
-    if (path.rfind(resource("kernels") + "/", 0) == 0) return true;
+    if (isInside(path, resource("kernels"))) return true;
     const std::string h = hashText(text);
     std::lock_guard<std::mutex> l(m_);
     for (const auto& t : settings_["trusted"].items())
@@ -610,10 +610,10 @@ class Studio {
       bool ok = false;
       const std::string t = readText(path, &ok);
       if (!ok) throw Error("The file " + fileName(path) + " can't be opened.");
-      return Json::object().set("text", t).set("path", path).set("bundled", path.rfind(resource("kernels") + "/", 0) == 0);
+      return Json::object().set("text", t).set("path", path).set("bundled", isInside(path, resource("kernels")));
     }
     if (act == "save") {
-      if (path.rfind(resource("kernels") + "/", 0) == 0) throw Error("This is one of the included formulas. Save your version under another name.");
+      if (isInside(path, resource("kernels"))) throw Error("This is one of the included formulas. Save your version under another name.");
       if (!makeDirs(parentPath(path)) || !writeText(path, in["text"].string())) throw Error("Can't write " + path);
       trust(in["text"].string());  // typed by the user in the app
       return Json::object().set("path", path);
@@ -678,6 +678,7 @@ class Studio {
     std::string err;
     if (ext == "config" || ext == "json") {
       if (!Json::parse(readText(path), r, err) || !r["placement"].isObject()) throw Error(fileName(path) + " has no cube in it.");
+      if (r["settings"].isObject()) r.at("settings").erase("kernel_tool");  // see openProject()
       return r;
     }
     std::vector<std::string> a;
@@ -688,7 +689,7 @@ class Studio {
     if (ext == "blend") {
       const std::string b = blenderPath();
       if (b.empty()) throw Error("Reading a .blend file needs Blender, which wasn't found. Install it, or choose its program under Settings.");
-      a = {b, "--background", "--factory-startup", "--python", resource("integrations/blender/read_cube.py"), "--", path, "--result-file", result};
+      a = {b, "--background", "--factory-startup", "--disable-autoexec", "--python", resource("integrations/blender/read_cube.py"), "--", path, "--result-file", result};
     } else if (ext == "ma") {
       const std::string py = !findProgram("python3").empty() ? findProgram("python3") : findProgram("python");
       if (py.empty()) throw Error("Reading a Maya file needs Python 3, which wasn't found.");
@@ -726,7 +727,7 @@ class Studio {
     }
     const std::string path = in["path"].string("");
     OpenedProject p = openProject(path);
-    const bool example = path.rfind(resource("examples") + "/", 0) == 0;
+    const bool example = isInside(path, resource("examples"));
     if (example || fileExt(path) != "quasi") p.doc.erase("path");
     else remember(path);
     return Json::object().set("doc", p.doc).set("notes", strings(p.notes)).set("example", example);
@@ -735,7 +736,7 @@ class Studio {
     std::string path = in["path"].string("");
     if (!isAbsolute(path)) throw Error("Choose where to save the project.");
     if (fileExt(path) != "quasi") path += ".quasi";
-    if (path.rfind(resource("examples") + "/", 0) == 0 && env("QUASIVOL_DEVELOP").empty()) throw Error("Save your version of an example in a folder of your own.");
+    if (isInside(path, resource("examples")) && env("QUASIVOL_DEVELOP").empty()) throw Error("Save your version of an example in a folder of your own.");
     const PackOptions o = PackOptions::from(in["pack"]);
     const std::string thumb = decode64(in["thumbnail"].string(""));
     const Json doc = in["doc"];

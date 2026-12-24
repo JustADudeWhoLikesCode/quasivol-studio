@@ -48,6 +48,7 @@ std::string expandHome(const std::string& p);  // "~" at the start is the home f
 std::string relativeTo(const std::string& p, const std::string& base);  // unchanged when it can't be expressed
 bool exists(const std::string& p);
 bool isDir(const std::string& p);
+bool isInside(const std::string& p, const std::string& folder);  // really, also with ".." and links on the way
 uint64_t fileSize(const std::string& p);
 bool makeDirs(const std::string& p);
 bool removeFile(const std::string& p);

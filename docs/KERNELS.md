@@ -6,6 +6,7 @@ Kernels can be written in **Python**, **C++** or **Lean 4**.
 
 > A kernel is a program that runs with your permissions. Only use kernels of people you trust. QuasiVol Studio asks before
 > it runs one for the first time, and again when the file has changed.
+> A project or `.config` file can't choose the program that runs a formula: that comes from your own settings.
 
 ## Begin
 

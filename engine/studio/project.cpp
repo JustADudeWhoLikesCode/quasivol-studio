@@ -103,6 +103,9 @@ OpenedProject openProject(const std::string& path) {
   // confirms ever runs it.
   if (r.doc["fractal"].isObject()) {
     Json& f = r.doc.at("fractal");
+    // Which program runs a formula is a matter of this computer. A project that
+    // names one could start anything as soon as it is opened.
+    if (f["settings"].isObject()) f.at("settings").erase("kernel_tool");
     if (const std::string b = f["baked"]["path"].string(""); !b.empty() && !isAbsolute(b)) f.at("baked").set("path", absolutePath(joinPath(folder, b)));
     const Json& k = f["kernelSource"];
     if (const std::string at = f["settings"]["kernel"].string(""); k.isNull() && at.rfind("kernels/", 0) == 0 && at.find("..") == std::string::npos && exists(resource(at))) f.at("settings").set("kernel", resource(at));
@@ -144,6 +147,7 @@ Json saveProject(const std::string& path, Json doc, const std::string& thumbnail
     }
     f.erase("kernelSource");
     f.erase("kernelFromProject");
+    if (f["settings"].isObject()) f.at("settings").erase("kernel_tool");
     const std::string k = f["settings"]["kernel"].string("");
     bool ok = false;
     const std::string text = k.empty() ? "" : readText(k, &ok);
@@ -161,8 +165,7 @@ Json saveProject(const std::string& path, Json doc, const std::string& thumbnail
     if (doc["scene"]["output"].isObject()) doc.at("scene").at("output").set("folder", "");
     if (doc["fractal"]["settings"].isObject()) {
       Json& s = doc.at("fractal").at("settings");
-      for (const char* k : {"kernel", "kernel_tool"})
-        if (const std::string v = s[k].string(""); isAbsolute(v)) s.set(k, std::string(k) == "kernel_tool" ? "" : fileName(v));
+      if (const std::string v = s["kernel"].string(""); isAbsolute(v)) s.set("kernel", fileName(v));
     }
     if (isAbsolute(doc["fractal"]["output"].string(""))) doc.at("fractal").set("output", "");
     if (doc["fractal"]["cube"].isObject()) {
