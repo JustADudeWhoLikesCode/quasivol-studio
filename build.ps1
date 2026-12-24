@@ -6,7 +6,7 @@
 param([switch]$Package, [switch]$Test, [switch]$Native)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
-function Run { $exe, $rest = $args; & $exe @rest; if ($LASTEXITCODE -ne 0) { throw "$exe failed" } }
+function Run { $exe = $args[0]; $rest = @($args | Select-Object -Skip 1); & $exe @rest; if ($LASTEXITCODE -ne 0) { throw "$exe failed" } }
 
 Run cmake -S . -B build\cmake -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release "-DNATIVE=$(if ($Native) { 'ON' } else { 'OFF' })"
 Run ninja -C build\cmake -k 0
