@@ -23,6 +23,14 @@ struct Evaluator::Lanes {
   alignas(64) double sth[kBatch], cth[kBatch], sph[kBatch], cph[kBatch];
 };
 
+struct Evaluator::MeshAsk {
+  std::unique_ptr<Evaluator> formula;
+  double x[kBatch], y[kBatch], z[kBatch], safe[kBatch], seen[kBatch];
+  int id[kBatch];
+  Sample s[kBatch];
+  float d[kBatch];
+};
+
 namespace {
 
 // ---------------------------------------------------------------------------
@@ -219,6 +227,32 @@ Evaluator::StepFn selectIntStep(int p, bool std, bool phase) {
 
 }  // namespace
 
+namespace {
+// The same calculation is asked for by trials, bounds and the bake itself.
+std::shared_ptr<const Fractalizer> fractalizer(const FrameParams& fp, double voxelSize) {
+  FractalizeSetup m;
+  m.shape = MeshShape::get(fp.mesh);
+  m.style = fp.meshStyle;
+  m.limit = meshReach(fp);
+  m.levels = fp.meshLevels, m.roughness = fp.roughness, m.growth = fp.growth, m.detail = fp.detailSize, m.spiral = fp.spiral, m.protect = fp.protectThin, m.even = fp.meshEven;
+  m.turnA = fp.thetaPhase * M_PI / 180, m.turnB = fp.phiPhase * M_PI / 180;
+  // The Mandelbulb's surface lies between these radii: outside the first every orbit escapes, inside the second none does.
+  const double n = std::max(fp.power, 1.5), outer = std::pow(2.0, 1 / (n - 1)), inner = (n - 1) * std::pow(n, -n / (n - 1));
+  m.shell[1] = outer + 0.15 * std::clamp(fp.juliaMix, 0.0, 1.0);
+  m.shell[0] = inner + 0.3 * (outer - inner);
+  if (!fp.meshFit) {
+    m.toMesh = double(m.shape->scale);
+    for (int a = 0; a < 3; ++a) m.offset[a] = double(m.shape->centre[a]);
+  }
+  m.voxel = voxelSize * m.toMesh;
+  const float cell = float(std::clamp(1.3 * m.voxel, 2.0 / 400, 2.0 / 40));
+  m.frame = m.shape->frame(fp.meshAt, cell, float(m.limit) + 2 * cell);
+  return std::make_shared<Fractalizer>(m);
+}
+}  // namespace
+
+double meshReach(const FrameParams& fp) { return fp.meshLimit > 0 ? fp.meshLimit / 50 : 0.3 * std::pow(fp.freedom, 1.4); }
+
 FractalSetup FractalSetup::from(const FrameParams& fp, double voxelSize) {
   FractalSetup s;
   s.power = fp.power;
@@ -235,6 +269,7 @@ FractalSetup FractalSetup::from(const FrameParams& fp, double voxelSize) {
   s.trapRadius = fp.trapRadius;
   s.edgeWidth = fp.edge * voxelSize;
   s.glowRadius = fp.glowRadius;
+  if (!fp.mesh.path.empty()) s.mesh = fractalizer(fp, voxelSize);
   s.rotated = fp.rotX != 0.0 || fp.rotY != 0.0 || fp.rotZ != 0.0;
   if (s.rotated) {
     // R = Rz * Ry * Rx turns the fractal; its transpose takes a voxel back to the unturned fractal.
@@ -261,7 +296,13 @@ double influenceDistance(const FrameParams& fp, double voxelSize) {
 
 Evaluator::Evaluator(const FractalSetup& setup) : s_(setup), lanes_(std::make_unique<Lanes>()) {
   double p = s_.power;
-  if (kernelActive()) kernel_ = KernelClient::connect(s_, p);
+  if (s_.mesh) {
+    FractalSetup inner = s_;  // the formula alone, which "wrap" asks
+    inner.mesh.reset(), inner.rotated = false, inner.edgeWidth = 0;
+    ask_ = std::make_unique<MeshAsk>();
+    ask_->formula = std::make_unique<Evaluator>(inner);
+  }
+  if (kernelActive() && !s_.mesh) kernel_ = KernelClient::connect(s_, p);
   maxIter_ = std::clamp(int(std::ceil(s_.iterations - 1e-9)), 1, 500);
   bailout2_ = s_.bailout * s_.bailout;
   lnB_ = std::log(s_.bailout);
@@ -344,6 +385,43 @@ void Evaluator::evalExternal(int n, Sample* out, float* dist) {
   samples_ += uint64_t(n);
 }
 
+// Fractalize. The points are already in lanes_.
+void Evaluator::evalMesh(int n, Sample* out, float* dist) {
+  const Lanes& L = *lanes_;
+  auto put = [&](int k, double safe, double seen, float level, float trap) {
+    Sample& s = out[k];
+    if (safe <= 0) s.density = s.glow = 1.0f;
+    else {
+      s.density = s_.edgeWidth > 0.0 ? float(std::max(0.0, 1.0 - seen / s_.edgeWidth)) : 0.0f;
+      s.glow = float(std::exp(-seen / s_.glowRadius));
+    }
+    s.trap = trap, s.iter = level;
+    if (dist) dist[k] = float(std::max(safe, 0.0));
+  };
+  MeshAsk& A = *ask_;
+  int m = 0;
+  for (int k = 0; k < n; ++k) {
+    const FractalizeResult r = s_.mesh->at(L.x[k], L.y[k], L.z[k]);
+    iters_ += uint64_t(r.work);
+    if (!r.ask) {
+      put(k, r.distance, r.seen, r.level, r.trap);
+      continue;
+    }
+    A.x[m] = r.x, A.y[m] = r.y, A.z[m] = r.z, A.safe[m] = r.safeScale, A.seen[m] = r.seenScale, A.id[m++] = k;
+  }
+  if (m) {
+    const uint64_t before = A.formula->iterations();
+    A.formula->eval(A.x, A.y, A.z, m, A.s, A.d);
+    iters_ += A.formula->iterations() - before;
+    for (int i = 0; i < m; ++i) {
+      const bool inside = A.s[i].density >= 1.0f;
+      const double d = std::max(double(A.d[i]), 1e-9);
+      put(A.id[i], inside ? -1 : d * A.safe[i], inside ? -1 : d * A.seen[i], A.s[i].iter, A.s[i].trap);
+    }
+  }
+  samples_ += uint64_t(n);
+}
+
 void Evaluator::evalChunk(const double* px, const double* py, const double* pz, int n, Sample* out, float* dist) {
   Lanes& L = *lanes_;
   const double t = s_.juliaMix, omt = 1.0 - t;
@@ -371,6 +449,10 @@ void Evaluator::evalChunk(const double* px, const double* py, const double* pz, 
     L.id[k] = k;
   }
 
+  if (s_.mesh) {
+    evalMesh(n, out, dist);
+    return;
+  }
   if (kernelActive()) {
     evalExternal(n, out, dist);
     return;

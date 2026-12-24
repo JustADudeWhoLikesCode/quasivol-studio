@@ -79,6 +79,33 @@ const std::vector<ParamSpec> kSpecs = {
     {"rotation_y", "rot_y", PType::Number, true, "0", "", "Fractal", "Rotation around the Y axis, in degrees."},
     {"rotation_z", "rot_z", PType::Number, true, "0", "", "Fractal", "Rotation around the Z axis, in degrees."},
 
+    // ---------------------------------------------------------------- Mesh
+    {"mesh", "", PType::Text, false, "", "", "Mesh",
+     "Fractalize: turns this mesh into a fractal instead of calculating a formula. OBJ, STL, PLY, glTF (numbered files are an "
+     "animation), or a .qvmesh made from .blend, FBX, Alembic, USD or Collada with: quasivol mesh"},
+    {"mesh_style", "", PType::Choice, false, "wrap", "wrap|copies|sponge", "Mesh",
+     "wrap: the fractal of the formula, wrapped around the mesh; power, iterations, the phases and Julia mode all count. copies: small copies of the mesh on its own "
+     "surface. sponge: the holes of a Menger sponge."},
+    {"freedom", "", PType::Number, true, "0.35", "", "Mesh",
+     "How far the fractal may stray from the mesh: 0 is the mesh itself, 1 reshapes it heavily."},
+    {"mesh_layout", "", PType::Choice, false, "even", "even|around", "Mesh",
+     "wrap: even repeats the fractal all over the surface, so that the mesh stays easy to recognise. around lays it once around the middle of the mesh."},
+    {"mesh_levels", "", PType::Number, true, "3", "", "Mesh", "copies, sponge: how many times the pattern repeats at smaller sizes. Fractional values blend smoothly."},
+    {"roughness", "", PType::Number, true, "0.5", "", "Mesh", "copies, sponge: how strong the smaller details are compared with the large ones."},
+    {"growth", "", PType::Number, true, "0", "", "Mesh", "-1 carves into the mesh, 1 grows out of it, 0 does both."},
+    {"detail_size", "", PType::Number, true, "0.5", "", "Mesh", "Size of the largest details, where the mesh is 2 long. wrap: 1 lays the fractal around the mesh once, 0.5 twice, and so on."},
+    {"spiral", "", PType::Number, true, "0.5", "", "Mesh", "wrap: winds the pattern into spirals along long parts."},
+    {"mesh_limit", "", PType::Number, true, "0", "", "Mesh", "The farthest the surface may move, in % of the mesh's size. 0 = follow freedom."},
+    {"protect_thin", "", PType::Bool, false, "on", "", "Mesh", "Thin parts change less, so that they aren't eaten away."},
+    {"mesh_frame", "", PType::Number, true, "frame", "", "Mesh", "Which frame of the mesh's animation is used; 1 is its first. 'frame*2' plays it twice as fast."},
+    {"mesh_after", "", PType::Choice, false, "hold", "hold|repeat", "Mesh", "What happens after the last frame of the mesh."},
+    {"mesh_rest", "", PType::Number, false, "1", "", "Mesh", "The frame of the mesh the pattern is made for. In all others it follows the surface."},
+    {"mesh_up", "", PType::Choice, false, "auto", "auto|y|z", "Mesh", "Which way is up in the file. auto: Y for OBJ and glTF, Z for the others."},
+    {"mesh_fill", "", PType::Choice, false, "auto", "auto|solid|sheet", "Mesh", "solid: fill the inside, also of a mesh with holes. sheet: only the surface, with a thickness."},
+    {"mesh_thickness", "", PType::Number, false, "2", "", "Mesh", "Thickness of a sheet, in % of the mesh's size."},
+    {"mesh_fit", "", PType::Bool, false, "on", "", "Mesh",
+     "on: the mesh is centred and made 2 units long. off: the volume has the mesh's own size and place, so that it covers the mesh in Blender."},
+
     // ---------------------------------------------------------------- Density
     {"edge", "softness", PType::Number, true, "1", "", "Density",
      "Width in voxels of the anti-aliased density falloff just outside the surface (0 = hard edge)."},
@@ -152,7 +179,7 @@ const std::vector<ParamSpec> kSpecs = {
      "GB of finished voxel data kept in RAM before it is spilled to a temp file next to the output."},
 };
 
-const char* kGroups[] = {"Fractal", "Density", "Volume", "Output", "Animation", "Performance"};
+const char* kGroups[] = {"Fractal", "Mesh", "Density", "Volume", "Output", "Animation", "Performance"};
 
 struct InterpAlias {
   const char* name;
@@ -590,6 +617,27 @@ FrameParams ParamSet::evaluate(int frame) const {
                               : TrapMode::Origin;
   p.trapRadius = number("trap_radius", ctx);
 
+  p.mesh.path = text("mesh");
+  if (!p.mesh.path.empty()) {
+    const std::string style = text("mesh_style"), up = text("mesh_up"), fill = text("mesh_fill");
+    p.meshStyle = style == "copies" ? MeshStyle::Copies : style == "sponge" ? MeshStyle::Sponge : MeshStyle::Wrap;
+    p.mesh.sharp = p.meshStyle == MeshStyle::Copies;
+    p.mesh.up = up == "y" ? 1 : up == "z" ? 2 : 0;
+    p.mesh.fill = fill == "solid" ? 1 : fill == "sheet" ? 2 : 0;
+    p.mesh.thickness = number("mesh_thickness", ctx) / 100;
+    p.mesh.rest = number("mesh_rest", ctx) - 1;
+    p.freedom = number("freedom", ctx), p.meshLimit = number("mesh_limit", ctx);
+    p.meshLevels = number("mesh_levels", ctx), p.roughness = number("roughness", ctx);
+    p.growth = number("growth", ctx), p.detailSize = number("detail_size", ctx), p.spiral = number("spiral", ctx);
+    p.protectThin = boolean("protect_thin"), p.meshFit = boolean("mesh_fit"), p.meshEven = text("mesh_layout") != "around";
+    p.meshAt = number("mesh_frame", ctx) - 1;
+    if (meshFrames > 0) {
+      if (text("mesh_after") == "repeat") p.meshAt -= std::floor(p.meshAt / meshFrames) * meshFrames;
+      p.meshAt = std::clamp(p.meshAt, 0.0, double(meshFrames - 1));
+      p.mesh.rest = std::clamp(p.mesh.rest, 0.0, double(meshFrames - 1));
+    }
+  }
+
   p.edge = number("edge", ctx);
   p.glowRadius = number("glow_radius", ctx);
   p.densityScale = number("density_scale", ctx);
@@ -652,6 +700,17 @@ bool ParamSet::finalize(std::string& err) {
       return bad("julia values must be finite");
     if (!finite(p.rotX) || !finite(p.rotY) || !finite(p.rotZ)) return bad("rotation values must be finite");
     if (!finite(p.trapRadius)) return bad("trap_radius must be finite");
+    if (!p.mesh.path.empty()) {
+      if (!finite(p.freedom) || p.freedom < 0 || p.freedom > 1) return bad("freedom must be in [0, 1]");
+      if (!finite(p.meshLimit) || p.meshLimit < 0 || p.meshLimit > 50) return bad("mesh_limit must be in [0, 50] %");
+      if (!finite(p.meshLevels) || p.meshLevels < 0 || p.meshLevels > 12) return bad("mesh_levels must be in [0, 12]");
+      if (!finite(p.roughness) || p.roughness < 0 || p.roughness > 1) return bad("roughness must be in [0, 1]");
+      if (!finite(p.growth) || std::fabs(p.growth) > 1) return bad("growth must be in [-1, 1]");
+      if (!finite(p.detailSize) || p.detailSize < 0.01 || p.detailSize > 2) return bad("detail_size must be in [0.01, 2]");
+      if (!finite(p.spiral) || std::fabs(p.spiral) > 10) return bad("spiral must be in [-10, 10]");
+      if (!finite(p.meshAt) || !finite(p.mesh.rest)) return bad("mesh_frame must be finite");
+      if (!finite(p.mesh.thickness) || p.mesh.thickness <= 0 || p.mesh.thickness > 0.5) return bad("mesh_thickness must be in (0, 50] %");
+    }
     if (!finite(p.edge) || p.edge < 0 || p.edge > 64) return bad("edge must be in [0, 64] voxels");
     if (!finite(p.glowRadius) || p.glowRadius <= 0) return bad("glow_radius must be > 0");
     if (!finite(p.densityScale) || p.densityScale < 0) return bad("density_scale must be >= 0");
@@ -730,6 +789,8 @@ std::string ParamSet::zipPath(int firstFrame, int lastFrame) const {
 bool ParamSet::isAnimated(const std::string& name) const {
   const State& st = state(name);
   if (!st.spec->animatable) return false;
+  if (std::string(st.spec->group) == "Mesh" && text("mesh").empty()) return false;
+  if (name == "mesh_frame" && meshFrames == 1) return false;
   if (!st.keys.empty()) {
     const double v0 = st.keys.front().value->eval(contextFor(st.keys.front().frame));
     for (const auto& k : st.keys)
@@ -799,7 +860,7 @@ void ParamSet::printHelp(bool full) {
       "  expo circ back bounce elastic with -in, -out or -in-out; last entry 'extend linear|cycle' is optional\n\n",
       kVersion);
   for (const char* g : kGroups) {
-    std::printf("%s\n", toLower(g) == "fractal" ? "FRACTAL" : toLower(g) == "density" ? "DENSITY & EXTRA GRIDS"
+    std::printf("%s\n", toLower(g) == "fractal" ? "FRACTAL" : toLower(g) == "mesh" ? "FRACTALIZE A MESH" : toLower(g) == "density" ? "DENSITY & EXTRA GRIDS"
                                                          : toLower(g) == "volume"    ? "VOLUME"
                                                          : toLower(g) == "output"    ? "OUTPUT"
                                                          : toLower(g) == "animation" ? "ANIMATION"

@@ -2,7 +2,7 @@
 import { home, pref, setPref } from "./prefs.js";
 import { S, $, h, api, edit, touch, refresh, remember, tip, dialog, toast, complain, pick, num, bytes, duration, baseName, dirName, on, emit, bind, quietly } from "./core.js";
 import { Panel, number, select, check, text, path, note, buttons, custom } from "./controls.js";
-import { F, C, T, A, CHANNELS, SPEC, get, put, chanText, valueAt, isMoving, isAnim, errorOf, keyAt, toggleKey, bakeChannel, setValue, setText, setAnimated, round4, syncCurves, within, limitText, leavesLimits } from "./channels.js";
+import { F, C, T, A, CHANNELS, SPEC, get, put, chanText, valueAt, isMoving, isAnim, errorOf, keyAt, toggleKey, bakeChannel, setValue, setText, setAnimated, round4, syncCurves, within, limitText, leavesLimits, hasMesh } from "./channels.js";
 import { fractalSettings, contentKey, isBaked, fractalVolume, frameSoon, retryDraft } from "./viewport.js";
 import { bakeCurve, curveText, tidy } from "./curves.js";
 import { lookFrom } from "./sketch.js";
@@ -182,29 +182,116 @@ export async function importCube(file) {
   } catch (e) { complain(e); }
 }
 
+// ---------- Fractalize: a mesh as the shape ----------
+const DIRECT = ["obj", "stl", "ply", "gltf", "glb"], BLENDER = ["blend", "fbx", "abc", "usd", "usda", "usdc", "usdz", "dae"];
+const readers = new Map();
+on("job-end", j => {
+  if (j.kind !== "mesh") return;
+  const f = readers.get(j.id);
+  readers.delete(j.id);
+  if (j.state === "done") api("forget", { id: j.id }).catch(() => {});
+  f?.(j);
+});
+// Reads a file or a folder of numbered files; asks which object if there are several.
+export async function importMesh({ file, folder, again } = {}) {
+  try {
+    const at = S.project, old = F().mesh || {}, start = old.file ? dirName(old.file) : S.path ? dirName(S.path) : home();
+    file ||= again ? old.file : folder ? await pick({ mode: "folder", title: "Choose the folder with one mesh file for every frame", start }) : await pick({ title: "Choose a mesh, or a .blend file", types: [...DIRECT, ...BLENDER, "qvmesh"], start });
+    if (!file) return;
+    if (BLENDER.includes(file.split(".").pop().toLowerCase())) toast("Looking inside with Blender…");
+    let d = await api("mesh", { path: file }), object = "";
+    if (d.objects) {
+      const seen = d.objects.filter(o => !o.hidden), names = d.objects.map(o => o.name);
+      object = names.includes(old.object) && old.file === file ? old.object : (seen.find(o => o.name === d.active) || seen[0] || d.objects[0]).name;
+      if (names.length > 1 && !again) {
+        const s = h("select", { "aria-label": "Object" }, [...d.objects.map(o => [o.name, o.name + (o.hidden ? " (hidden in renders)" : "")]), ...(seen.length > 1 ? [["", "All that are shown in renders"]] : [])].map(([v, t]) => new Option(t, v, false, v === object)));
+        const yes = await dialog("Which object?", [h("p", { class: "note" }, `${baseName(file)} has ${names.length} objects. Its modifiers and its movement are included.`), s], [["Cancel", undefined], ["Fractalize it", true, "primary"]]);
+        if (!yes) return;
+        object = s.value;
+      }
+      d = await api("mesh", { path: file, object });
+      if (d.job) {
+        const j = await new Promise(done => readers.set(d.job, done));
+        if (j.state !== "done") return;  // its card says why
+        d = j.result;
+      }
+    }
+    if (at === S.project) applyMesh(d, file, object);
+  } catch (e) { complain(e); }
+}
+function applyMesh(d, file, object) {
+  const before = F().mesh, same = hasMesh() && before?.file === file && before.object === object, moves = d.frames > 1;
+  // The range follows the mesh, unless it was set by hand.
+  const follow = !isAnim() || (before && T().start === 1 && T().end === before.frames);
+  edit(null, () => {
+    put("mesh", d.mesh);
+    F().mesh = { file, object, frames: d.frames, triangles: d.triangles, follows: d.follows };
+    if (moves && follow) { F().animated = true; T().start = 1; T().end = d.frames; if (d.fps > 0) T().fps = Math.max(1, Math.round(d.fps)); S.frame = 1; }
+    else if (!moves && follow && before?.frames > 1) setAnimated(false);
+    syncCurves();
+  }, true);
+  emit("open-panel", "Fractalize a mesh");
+  if (!same) frameSoon(moves ? d.room : null);
+  retryDraft();
+  toast(same ? "Read the mesh again." : moves ? `The mesh has ${d.frames} frames, and the fractal moves with it. Press Space to play.` : "The mesh is now the shape of the fractal. Freedom says how far it may change.", "good");
+}
+const removeMesh = () => edit(null, () => { put("mesh", ""); delete F().mesh; syncCurves(); }, true);
+const used = () => !!S.scope || wraps();
+const style = () => get("mesh_style"), wraps = () => !hasMesh() || style() === "wrap";
+function meshPanel(defaults) {
+  const channel = channelRow(defaults), on_ = () => defaults || hasMesh(), wrap = () => on_() && style() === "wrap", other = () => on_() && style() !== "wrap";
+  const about = () => { const m = F().mesh || {}; return [m.object || "", baseName(m.file || get("mesh")), m.frames > 1 ? `${m.frames} frames` : "", m.triangles ? `${m.triangles.toLocaleString()} triangles` : ""].filter(Boolean).join(" · "); };
+  return new Panel("Fractalize a mesh", [
+    !defaults && note("Turns a mesh into a fractal that keeps its form. If the mesh moves, the fractal moves with it.", { when: () => !hasMesh() }),
+    !defaults && note(about, { when: hasMesh }),
+    !defaults && buttons([{ label: "Choose a mesh…", do: () => importMesh() }, { label: "Choose a folder of frames…", do: () => importMesh({ folder: true }) }]),
+    !defaults && buttons([{ label: "Read it again", when: () => !!F().mesh?.file && /[\\/]/.test(F().mesh.file), do: () => importMesh({ again: true }) }, { label: "Remove the mesh", do: removeMesh }], { when: hasMesh }),
+    channel("freedom", { when: on_ }),
+    select({ label: "Style", when: on_, options: [["wrap", "Fractal skin"], ["copies", "Small copies of itself"], ["sponge", "Sponge (square holes)"]], ...P("mesh_style") }),
+    select({ label: "Pattern", when: wrap, options: [["even", "All over the surface"], ["around", "Once around the middle"]], ...P("mesh_layout") }),
+    channel("detail_size", { when: on_ }),
+    channel("mesh_levels", { when: other }),
+    channel("growth", { adv: true, when: on_ }),
+    channel("roughness", { adv: true, when: other }),
+    channel("spiral", { adv: true, when: () => wrap() && get("mesh_layout") === "around" }),
+    channel("mesh_limit", { when: on_ }),
+    check({ label: "Protect thin parts", adv: true, when: on_, ...P("protect_thin") }),
+    !defaults && text({ label: "Frame of the mesh", adv: true, when: () => hasMesh() && F().mesh?.frames > 1, placeholder: "frame", ...P("mesh_frame") }),
+    !defaults && select({ label: "After its last frame", adv: true, when: () => hasMesh() && F().mesh?.frames > 1, options: [["hold", "Stay there"], ["repeat", "Start again"]], ...P("mesh_after") }),
+    !defaults && number({ label: "Pattern made for frame", min: 1, slider: false, step: 1, whole: true, adv: true, when: () => hasMesh() && F().mesh?.frames > 1, ...P("mesh_rest") }),
+    select({ label: "Inside", adv: true, when: on_, options: [["auto", "Automatic"], ["solid", "Filled, also with holes"], ["sheet", "Only the surface"]], ...P("mesh_fill") }),
+    number({ label: "Thickness of the surface", min: 0.1, max: 10, hardMax: 50, step: 0.1, unit: "%", adv: true, when: () => on_() && get("mesh_fill") !== "solid", ...P("mesh_thickness") }),
+    select({ label: "Up in the file", adv: true, when: on_, options: [["auto", "Automatic"], ["y", "Y"], ["z", "Z"]], ...P("mesh_up") }),
+    check({ label: "Fit to the usual size", adv: true, when: on_, ...P("mesh_fit") }),
+  ]);
+}
+
 // defaults: for the settings panel, without the parts that need a project.
 export function fractalPanels(defaults) {
   const channel = channelRow(defaults);
   const julia = () => get("julia") || (chanText("julia_mix") !== "0" && F().settings.julia_mix);
   return [
     new Panel("Shape", [
-      select({ label: "Fractal", options: [["bulb", "Mandelbulb"], ["julia", "Julia set"]], when: () => !custom_(), get: () => julia() ? "julia" : "bulb", set: v => edit(null, () => { put("julia", v === "julia"); put("julia_mix", ""); syncCurves(); }) }),
-      channel("power", { when: () => reads("power") }), channel("iterations", { when: () => reads("iterations") }),
-      channel("julia_mix", { adv: () => !custom_(), when: () => reads("julia_mix") }),
-      ...["julia_x", "julia_y", "julia_z"].map(k => channel(k, { when: () => custom_() ? reads(k) : julia() })),
-      channel("phi_phase", { when: () => reads("phi_phase") }), channel("theta_phase", { when: () => reads("theta_phase") }), channel("bailout", { when: () => reads("bailout") }),
-      note(() => `This formula doesn't use ${unread().join(", ")}.`, { when: () => custom_() && unread().length }),
-      select({ label: "Angle formula", options: [["standard", "Standard (from the pole)"], ["latitude", "Latitude (from the equator)"]], adv: true, ...P("formula") }),
+      select({ label: "Fractal", options: [["bulb", "Mandelbulb"], ["julia", "Julia set"]], when: () => !custom_() && wraps(), get: () => julia() ? "julia" : "bulb", set: v => edit(null, () => { put("julia", v === "julia"); put("julia_mix", ""); syncCurves(); }) }),
+      note("The style of the mesh is a fractal of its own and doesn't use these numbers. Twist and Fold turn every smaller level.", { when: () => !defaults && !wraps() }),
+      channel("power", { when: () => wraps() && reads("power") }), channel("iterations", { when: () => wraps() && reads("iterations") }),
+      channel("julia_mix", { adv: () => !custom_(), when: () => wraps() && reads("julia_mix") }),
+      ...["julia_x", "julia_y", "julia_z"].map(k => channel(k, { when: () => wraps() && (custom_() ? reads(k) : julia()) })),
+      channel("phi_phase", { when: () => reads("phi_phase") }), channel("theta_phase", { when: () => reads("theta_phase") }), channel("bailout", { when: () => wraps() && reads("bailout") }),
+      note(() => `This formula doesn't use ${unread().join(", ")}.`, { when: () => custom_() && wraps() && unread().length }),
+      select({ label: "Angle formula", options: [["standard", "Standard (from the pole)"], ["latitude", "Latitude (from the equator)"]], adv: true, when: wraps, ...P("formula") }),
     ]),
+    meshPanel(defaults),
     new Panel("Calculated with", [
-      select({ label: "Language", options: [["cpp", "C++ (built in, fastest)"], ["python", "Python"], ["lean", "Lean 4"]], get: () => get("engine"), set: v => edit(null, () => { put("engine", v); put("kernel", ""); put("kernel_tool", ""); suggest(""); }) }),
-      select({ label: "Formula", options: () => [...(get("engine") === "cpp" ? [["", "Built in"]] : []), ...own().map(k => [get("engine") !== "cpp" && /^mandelbulb\./i.test(k.name) ? "" : k.path, k.name.replace(/\.\w+$/, "").replace(/_/g, " ") + (get("engine") === "cpp" ? " (compiled from a file)" : "")]), ...(get("kernel") && !own().some(k => k.path === get("kernel")) ? [[get("kernel"), baseName(get("kernel"))]] : [])], get: () => get("kernel"), set: v => edit(null, () => {
+      note("The style of the mesh is built in, so there is no formula to choose.", { when: () => !defaults && !wraps() }),
+      select({ label: "Language", options: [["cpp", "C++ (built in, fastest)"], ["python", "Python"], ["lean", "Lean 4"]], when: used, get: () => get("engine"), set: v => edit(null, () => { put("engine", v); put("kernel", ""); put("kernel_tool", ""); suggest(""); }) }),
+      select({ label: "Formula", when: used, options: () => [...(get("engine") === "cpp" ? [["", "Built in"]] : []), ...own().map(k => [get("engine") !== "cpp" && /^mandelbulb\./i.test(k.name) ? "" : k.path, k.name.replace(/\.\w+$/, "").replace(/_/g, " ") + (get("engine") === "cpp" ? " (compiled from a file)" : "")]), ...(get("kernel") && !own().some(k => k.path === get("kernel")) ? [[get("kernel"), baseName(get("kernel"))]] : [])], get: () => get("kernel"), set: v => edit(null, () => {
         put("kernel", v); suggest(v);
       }) }),
       !defaults && buttons([{ label: "Edit formula…", when: custom_, do: editFormula },
-        { label: "Open a file…", do: async () => { const e = { python: "py", cpp: "cpp", lean: "lean" }[get("engine")], p = await pick({ title: "Choose a formula", types: [e], start: get("kernel") ? dirName(get("kernel")) : home() }); if (p) edit(null, () => put("kernel", p)); } }]),
-      note(() => { const e = get("engine"), t = S.hello.tools[e]; return !custom_() ? "" : t ? `Uses ${t}. ${e === "python" ? "Python needs NumPy and is slower than C++." : e === "lean" ? "Compiled the first time, then reused." : "Compiled the first time, then reused."}` : { python: "Python 3 wasn't found. Install it from python.org, with NumPy.", cpp: "No C++ compiler was found. Install Clang or GCC.", lean: "Lean wasn't found. Install it with elan (see lean-lang.org)." }[e]; }, { when: custom_ }),
-      !defaults && path({ label: "Program to use", adv: true, when: custom_, placeholder: "Found automatically", ...P("kernel_tool") }),
+        { label: "Open a file…", do: async () => { const e = { python: "py", cpp: "cpp", lean: "lean" }[get("engine")], p = await pick({ title: "Choose a formula", types: [e], start: get("kernel") ? dirName(get("kernel")) : home() }); if (p) edit(null, () => put("kernel", p)); } }], { when: used }),
+      note(() => { const e = get("engine"), t = S.hello.tools[e]; return !custom_() ? "" : t ? `Uses ${t}. ${e === "python" ? "Python needs NumPy and is slower than C++." : e === "lean" ? "Compiled the first time, then reused." : "Compiled the first time, then reused."}` : { python: "Python 3 wasn't found. Install it from python.org, with NumPy.", cpp: "No C++ compiler was found. Install Clang or GCC.", lean: "Lean wasn't found. Install it with elan (see lean-lang.org)." }[e]; }, { when: () => custom_() && used() }),
+      !defaults && path({ label: "Program to use", adv: true, when: () => custom_() && used(), placeholder: "Found automatically", ...P("kernel_tool") }),
     ]),
     !defaults && new Panel("Rotation and cube", [
       channel("rotation_x"), channel("rotation_y"), channel("rotation_z"),

@@ -7,6 +7,7 @@ serves to this computer only. On a Mac a small Swift app wraps that page; elsewh
 | --- | --- |
 | `engine/platform` | Files, memory, processes and file windows on macOS, Linux and Windows |
 | `engine/bake` | Fractal → OpenVDB: formula, culling, writing, animations, zips |
+| `engine/mesh` | Fractalize: reading meshes, their distance field, and the three styles |
 | `engine/volume` | Reading OpenVDB files and zip archives |
 | `engine/render` | Path tracer. `shaders/` is compiled twice: as Metal for the GPU and as C++ for the CPU |
 | `engine/studio` | Project files, scene, web server, jobs |

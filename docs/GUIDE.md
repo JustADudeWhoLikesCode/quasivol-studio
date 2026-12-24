@@ -1,7 +1,7 @@
 # The guide
 
 [Install](#install) · [First steps](#first-steps) · [The window](#the-window) · [Fractal](#the-fractal-page) ·
-[Animation](#animation) · [Rotation and the cube](#rotation-and-the-cube) · [Baking](#baking) · [Scene](#the-scene-page) ·
+[Fractalize a mesh](#fractalize-a-mesh) · [Animation](#animation) · [Rotation and the cube](#rotation-and-the-cube) · [Baking](#baking) · [Scene](#the-scene-page) ·
 [Shading](#the-shading-page) · [Rendering](#the-render-page) · [Files](#projects-and-files) ·
 [Blender and Maya](#blender-and-maya) · [Settings and undo](#settings-shortcuts-and-undo) ·
 [Commands](#without-the-window) · [Offline](#offline-and-private) · [Problems](#when-something-goes-wrong)
@@ -30,7 +30,7 @@ The five pages at the top are the steps, from left to right.
 
 **File > Save** keeps everything as a `.quasi` project. You can go back to any page at any time.
 
-The **Examples** menu has seven projects to play with. They are opened as copies, so you can't break them.
+The **Examples** menu has eight projects to play with. They are opened as copies, so you can't break them.
 
 ## The window
 
@@ -58,6 +58,41 @@ and **Render** (images). A check mark on **Bake** means that the file is up to d
 [your own](KERNELS.md). Only the settings that a formula reads are shown.
 
 A Julia set can fall apart into dust. If it looks thin or full of holes, use fewer iterations, or other Julia numbers.
+
+## Fractalize a mesh
+
+![Above: a waving starfish at two moments, the pattern moves with it. Below: small copies of a ring on a ring, and a ball as a sponge](images/fractalize.jpg)
+
+Turns a mesh into a fractal that keeps its form. If the mesh moves, the fractal moves with it: the pattern sticks to the surface.
+On the **Fractal** page, open *Fractalize a mesh* and press
+
+* **Choose a mesh…** for a single file. If it is a `.blend` with several objects, you choose one. Every frame is taken with all
+  modifiers. Your file is only read, never changed.
+* **Choose a folder of frames…** for one file per frame, numbered like `mesh_001.obj`, `mesh_002.obj`.
+
+| Files | |
+| --- | --- |
+| OBJ, STL, PLY, glTF (`.gltf`, `.glb`) | are read directly. glTF with its skeletons, shape keys and moving objects |
+| `.blend`, FBX, Alembic, USD, Collada | are read by Blender, which must be installed. Newer versions of Blender no longer read Collada |
+
+| Setting | |
+| --- | --- |
+| **Freedom** | how far the surface may move away from the mesh. 0 is the mesh itself, 0.2 gives it a fractal skin, 1 reshapes it strongly. It never goes beyond that, in any frame |
+| **Style** | *Fractal skin* wraps the fractal of the Shape panel around the mesh, also a formula of your own. *Small copies of itself* covers it with little versions of itself, which carry even smaller ones. *Sponge* cuts square holes of many sizes |
+| **Pattern** | *All over the surface* keeps the mesh easy to recognize. *Once around the middle* lays one large fractal around it |
+| **Size of details** | larger or finer details |
+| **Levels** | how often the pattern repeats at smaller sizes. More levels need a higher resolution |
+
+**Advanced** has more, among them: carve into the mesh or grow out of it, the farthest move in percent, protection for thin parts,
+the speed of the mesh's animation (*Frame of the mesh*: `frame/2` is half as fast), and what to do with meshes that aren't closed.
+Settings with a ◇ can be animated, so a mesh can slowly turn into a fractal: animate Freedom from 0 to 1.
+
+**How the pattern follows.** Mostly the mesh has the same points in every frame, and the pattern follows each of them. Some
+modifiers, such as Boolean, make other points in every frame. Then the pattern follows the object as it is before these
+modifiers. In a folder of files whose points change there is no such help: the pattern then only follows the mesh as a whole.
+
+A project carries a mesh that came out of a Blender file, so it also opens on a computer without Blender. After changing the
+file, press **Read it again**.
 
 ## Animation
 

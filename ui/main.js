@@ -19,7 +19,7 @@ import { initTips } from "./tips.js";
 import { initOverlay } from "./overlay.js";
 
 let panels = [], shape = "", playing = false, preview = "sketch";
-const customFormula = () => (F().settings.engine || "cpp") !== "cpp" || !!F().settings.kernel;
+const customFormula = () => (F().settings.engine || "cpp") !== "cpp" || !!F().settings.kernel || !!F().settings.mesh;  // the sketch only knows the built-in formula
 const showsSketch = () => S.page === "fractal" && preview === "sketch" && !customFormula();
 // On these pages the picture is only for looking: there is nothing to select or move.
 const onShape = () => S.page === "fractal" || S.page === "bake";
@@ -94,7 +94,7 @@ function liveText() {
   const problem = l.error || (S.draft.error && !S.draft.busy && !isBaked() ? S.draft.error : "") || (S.draft.ask && !isBaked() ? "This formula hasn't been allowed to run." : "");
   const waiting = l.paused ? "Paused while the final render runs" : "";
   // The first part of a long message says it; the rest is what a compiler wrote.
-  const say = (problem || waiting).split("\n\n")[0], fix = customFormula() && (/^The formula /.test(say) ? ["Edit the formula", "Opens the formula at the line with the mistake.", () => emit("edit-formula")] : /isn't installed/.test(say) ? ["Use C++ instead", "Calculates with the built-in C++ formula, which needs nothing else.", () => edit(null, () => { put("engine", "cpp"); put("kernel", ""); put("kernel_tool", ""); })] : null);
+  const say = (problem || waiting).split("\n\n")[0], fix = (F().settings.engine !== undefined || F().settings.kernel) && (/^The formula /.test(say) ? ["Edit the formula", "Opens the formula at the line with the mistake.", () => emit("edit-formula")] : /isn't installed/.test(say) ? ["Use C++ instead", "Calculates with the built-in C++ formula, which needs nothing else.", () => edit(null, () => { put("engine", "cpp"); put("kernel", ""); put("kernel_tool", ""); })] : null);
   if (m.dataset.say !== say + !!fix) {
     m.dataset.say = say + !!fix;
     const [first, ...rest] = say.split("\n");

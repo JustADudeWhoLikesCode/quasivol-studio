@@ -37,6 +37,8 @@ struct FractalSetup {
   bool rotated = false;
   double toLocal[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};  // volume axes -> the fractal's own axes
 
+  std::shared_ptr<const Fractalizer> mesh;  // Fractalize: used instead of the formula
+
   static FractalSetup from(const FrameParams& fp, double voxelSize);
 };
 
@@ -67,12 +69,15 @@ class Evaluator {
   using StepFn = void (*)(Lanes&, const StepConst&, int);
 
  private:
+  void evalMesh(int n, Sample* out, float* dist);
   void evalExternal(int n, Sample* out, float* dist);
   void finish(int step, double r2, double dr, double trap, Sample& s, float* dist) const;
   void evalChunk(const double* px, const double* py, const double* pz, int n, Sample* out, float* dist);
 
   FractalSetup s_;
+  struct MeshAsk;
   std::unique_ptr<Lanes> lanes_;
+  std::unique_ptr<MeshAsk> ask_;  // Fractalize
   std::unique_ptr<KernelClient> kernel_;  // set when the formula runs in Python, Lean or a custom file
   StepConst k_{};
   StepFn step_ = nullptr;
@@ -83,6 +88,9 @@ class Evaluator {
   double pe_[512];  // pow(power, e - iterations) for every escape iteration e
   uint64_t iters_ = 0, samples_ = 0;
 };
+
+// Fractalize: how far the surface may move, where the mesh is 2 long.
+double meshReach(const FrameParams& fp);
 
 // Distance beyond which a voxel can no longer be active in any requested grid.
 double influenceDistance(const FrameParams& fp, double voxelSize);

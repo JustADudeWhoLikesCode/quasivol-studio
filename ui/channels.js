@@ -28,11 +28,18 @@ export const CHANNELS = {
   density_scale: { label: "Density scale", color: "#b6a1ff", min: 0, max: 4, step: 0.01, adv: true, hint: "Multiplies the stored density. 1 means the inside of the fractal has the density 1." },
   trap_radius: { label: "Pattern sphere size", color: "#9fb35f", min: 0, max: 2, step: 0.01, adv: true, hint: "The size of the sphere that the color pattern is measured from." },
   glow_radius: { label: "Halo size", color: "#f0d264", min: 0.005, max: 0.5, step: 0.005, hint: "How far the halo reaches out from the surface, in fractal units." },
+  freedom: { label: "Freedom", color: "#ff6f91", min: 0, max: 1, step: 0.01, mesh: true, hint: "How far the fractal may move away from the mesh. 0 is the mesh itself, small values only give it a fractal skin, and 1 reshapes it strongly." },
+  detail_size: { label: "Size of details", color: "#7fd6ff", min: 0.1, max: 2, step: 0.01, mesh: true, hint: "How large the largest details are. The longest side of the mesh is 2. For small copies it is the distance between them." },
+  growth: { label: "Carve or grow", color: "#a5e07a", min: -1, max: 1, step: 0.01, mesh: true, hint: "-1 only cuts into the mesh, 1 only grows out of it, 0 does both." },
+  mesh_levels: { label: "Levels", color: "#f2e2a0", min: 0, max: 6, step: 0.1, mesh: true, hint: "How many times the pattern is repeated at a smaller size. More levels need a higher resolution to be seen." },
+  roughness: { label: "Strength of small details", color: "#c9a0ff", min: 0, max: 1, step: 0.01, mesh: true, hint: "How strong the small details are compared with the large ones. Low values look smoother." },
+  spiral: { label: "Spiral", color: "#ffbf80", min: -3, max: 3, step: 0.05, mesh: true, hint: "Winds the pattern around the middle of the mesh." },
+  mesh_limit: { label: "Farthest move", unit: "%", color: "#8fb8b0", min: 0, max: 50, step: 0.5, mesh: true, adv: true, hint: "The most that the surface may move, in percent of the mesh's size. 0 lets Freedom decide." },
 };
 // What the grids of a file hold. Their names in the file stay as other programs know them.
 export const GRIDS = { density: "density", trap: "color pattern (trap)", iteration: "steps (iteration)", glow: "halo (glow)" };
 // What the engine accepts, which can be more than the slider shows.
-const LIMITS = { power: [1, 32], iterations: [1, 500], bailout: [1.05, 1000], edge: [0, 64], density_scale: [0, Infinity], glow_radius: [0.0001, Infinity] };
+const LIMITS = { power: [1, 32], iterations: [1, 500], bailout: [1.05, 1000], edge: [0, 64], density_scale: [0, Infinity], glow_radius: [0.0001, Infinity], freedom: [0, 1], detail_size: [0.02, 4], growth: [-1, 1], mesh_levels: [0, 8], roughness: [0, 1], spiral: [-20, 20], mesh_limit: [0, 100] };
 export const limitsOf = key => LIMITS[key] || [-Infinity, Infinity];
 export const within = (key, v) => Math.min(limitsOf(key)[1], Math.max(limitsOf(key)[0], v));
 export const limitText = key => { const [a, b] = limitsOf(key), n = CHANNELS[key].label; return b === Infinity ? `${n} can't be less than ${a}.` : `${n} goes from ${a} to ${b}.`; };
@@ -59,6 +66,10 @@ export function put(key, v) {
   else F().settings[key] = v;
 }
 export const chanText = key => String(F().settings[key] ?? (key === "julia_mix" ? (get("julia") ? "1" : "0") : SPEC[key].default));
+// Fractalize: is there a mesh, and does it move by itself?
+export const hasMesh = () => !!get("mesh");
+export const meshMoves = () => hasMesh() && (F().mesh?.frames || 1) > 1;
+export const anyMoves = () => meshMoves() || CHANS.some(isMoving);
 export const isAnim = () => !!F().animated;
 export const frameRange = () => [T().start, Math.max(T().start, T().end)];
 export function ctxAt(f) {

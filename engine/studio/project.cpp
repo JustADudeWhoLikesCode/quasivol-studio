@@ -1,11 +1,14 @@
 #include "project.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <initializer_list>
 #include <map>
 #include <set>
 
 #include "../bake/zipper.h"
+#include "../mesh/mesh.h"
 #include "../platform/platform.h"
 #include "../platform/posix.h"
 #include "../volume/source.h"
@@ -97,6 +100,36 @@ OpenedProject openProject(const std::string& path) {
     h.set(key, p);
   });
   for (const auto& m : missing) r.notes.push_back("The file " + m + " wasn't found. Choose it again in the Scene page.");
+
+  // The mesh of Fractalize. One that travels inside the project is put into the data folder.
+  if (r.doc["fractal"]["settings"]["mesh"].isString()) {
+    Json& s = r.doc.at("fractal").at("settings");
+    std::string m = s["mesh"].string();
+    if (m.rfind(kPacked, 0) == 0) {
+      try {
+        const BlobRef b = openBytes(path + "::" + m.substr(kPacked.size()));
+        uint64_t h = 1469598103934665603ull;
+        for (size_t i = 0; i < b->size(); i++) h = (h ^ b->data()[i]) * 1099511628211ull;
+        char hex[24];
+        std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(h));
+        const std::string at = joinPath(dataDir(), std::string("meshes/") + hex + "-" + safeName(fileName(m)));
+        if (fileSize(at) != b->size() && (!makeDirs(parentPath(at)) || !writeText(at, std::string(reinterpret_cast<const char*>(b->data()), b->size())))) throw Error("");
+        m = at;
+      } catch (Error&) {
+        r.notes.push_back("The mesh in this project could not be unpacked. Choose it again on the Fractal page.");
+      }
+    } else if (!m.empty()) {
+      if (!isAbsolute(m)) m = absolutePath(joinPath(folder, m));
+      if (const std::string beside = joinPath(folder, fileName(m)); !exists(m)) {
+        if (exists(beside)) m = beside;
+        else r.notes.push_back("The mesh " + fileName(m) + " wasn't found. Choose it again on the Fractal page.");
+      }
+    }
+    s.set("mesh", m);
+    if (Json& f = r.doc.at("fractal"); f["mesh"].isObject())
+      if (const std::string from = f["mesh"]["file"].string(""); !from.empty() && !isAbsolute(from))
+        if (const std::string at = absolutePath(joinPath(folder, from)); exists(at)) f.at("mesh").set("file", at);
+  }
 
   // A formula in Python, C++ or Lean travels inside the project as text. It is
   // put into the data folder here, but only a bake that the user starts and
@@ -197,7 +230,41 @@ Json saveProject(const std::string& path, Json doc, const std::string& thumbnail
     }
     h.set(key, kPacked + placed[p]);
   });
-  std::string live2;
+  // The mesh of Fractalize goes along with a packed project, and also when it only exists in the
+  // data folder, because it came out of a .blend or another project.
+  struct Temporary {
+    std::string path;
+    ~Temporary() { if (!path.empty()) removeFile(path); }
+  } meshCopy;
+  if (const std::string m = doc["fractal"]["settings"]["mesh"].string(""); !m.empty()) {
+    Json& s = doc.at("fractal").at("settings");
+    if ((o.volumes || isInside(m, dataDir()) || isInside(m, resource("examples"))) && exists(m)) {
+      std::string from = m;
+      if (fileExt(m) != "qvmesh") {
+        from = meshCopy.path = path + ".mesh";
+        try {
+          mb::writeMesh(*mb::MeshSource::open(m), from, s["mesh_up"].string("auto") == "auto");
+        } catch (std::exception& e) {
+          throw Error(std::string("The mesh could not be packed: ") + e.what());
+        }
+      }
+      // Without the marks that the data folder puts around the name.
+      std::string name = fileStem(m);
+      auto hex = [&](size_t at) { return name.size() > at + 16 && std::all_of(name.begin() + long(at), name.begin() + long(at) + 16, [](char c) { return std::isxdigit(static_cast<unsigned char>(c)); }); };
+      if (hex(0) && name[16] == '-') name = name.substr(17);
+      if (name.size() > 17 && name[name.size() - 17] == '-' && std::all_of(name.end() - 16, name.end(), [](char c) { return std::isxdigit(static_cast<unsigned char>(c)); })) name.resize(name.size() - 17);
+      const std::string where = "meshes/" + safeName(name) + ".qvmesh";
+      items.push_back({from, where, false});
+      s.set("mesh", kPacked + where);
+    } else {
+      s.set("mesh", relativeTo(m, folder));
+    }
+    if (doc["fractal"]["mesh"].isObject()) {  // where it came from
+      Json& about = doc.at("fractal").at("mesh");
+      const std::string f = about["file"].string("");
+      about.set("file", o.volumes || f.empty() ? fileName(f) : relativeTo(f, folder));
+    }
+  }
   eachPath(live, [&](Json& h, const char* key, bool) {
     if (const auto i = placed.find(h[key].string("")); i != placed.end()) h.set(key, path + "::" + i->second);
   });

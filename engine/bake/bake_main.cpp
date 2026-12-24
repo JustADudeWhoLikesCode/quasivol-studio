@@ -83,6 +83,7 @@ struct Cli {
   bool help = false, helpParams = false, version = false, estimateOnly = false;
   bool quiet = false, verbose = false, noColor = false;
   bool hasFrame = false;
+  bool ownBox = false;
   int frame = 0;
   std::string referenceDump;
 };
@@ -123,6 +124,7 @@ bool parseCli(int argc, char** argv, Cli& cli, std::string& err) {
       continue;
     }
     if (a == "--estimate" || a == "--estimate-only" || a == "--dry-run") { cli.estimateOnly = true; continue; }
+    if (a == "--own-box") { cli.ownBox = true; continue; }  // drafts: only as much space as this frame needs
     if (a == "--events") { gEvents = true; continue; }
     if (a == "-q" || a == "--quiet") { cli.quiet = true; continue; }
     if (a == "-v" || a == "--verbose") { cli.verbose = true; continue; }
@@ -996,9 +998,21 @@ class FrameZips {
   uint64_t bytes_ = 0;
 };
 
+int runBake(int argc, char** argv);
+
 }  // namespace
 
 int bakeMain(int argc, char** argv) {
+  try {
+    return runBake(argc, argv);
+  } catch (const std::exception& e) {  // such as a mesh file that is missing in the middle of an animation
+    con.endLive();
+    return failed(e.what());
+  }
+}
+
+namespace {
+int runBake(int argc, char** argv) {
   qv::onStopRequest(onSignal);
 
   Cli cli;
@@ -1049,26 +1063,41 @@ int bakeMain(int argc, char** argv) {
                     params.frameStart(), params.frameEnd()));
     frames = {cli.frame};
   }
-  const FrameParams first = params.evaluate(frames.front());
+  FrameParams first = params.evaluate(frames.front());
   const SystemInfo sys = querySystem();
   const int threads = first.threads > 0 ? first.threads : sys.logicalCores;
   ThreadPool pool(threads);
   const double runStart = nowSeconds();
 
+  MeshShape::setPool(&pool);
   KernelChoice kernel{params.text("engine"), params.text("kernel"), params.text("kernel_tool")};
+  std::shared_ptr<const MeshShape> mesh;
+  if (!first.mesh.path.empty()) {
+    if (first.meshStyle != MeshStyle::Wrap) kernel = {};
+    try {
+      params.meshFrames = MeshSource::open(first.mesh.path)->frames;
+      mesh = MeshShape::get(params.evaluate(frames.front()).mesh);
+    } catch (const std::exception& e) {
+      return failed(e.what());
+    }
+  }
   std::string kernelName;
   if (!prepareKernel(kernel, kernelName, err)) return failed(err);
 
+  if (mesh) first = params.evaluate(frames.front());
   printBanner(sys, threads);
   printSettings(params, first, frames);
   if (kernelActive()) con.print(label("formula") + kernelName);
+  if (mesh)
+    con.print(label("mesh") + joinDot({baseName(first.mesh.path), fmtCount(double(mesh->triangles)) + " triangles", mesh->source->frames > 1 ? sfmt("%d frames", mesh->source->frames) : "still",
+                                       mesh->sheet ? "a sheet" : mesh->open ? "has holes, filled" : "closed"}));
   event("start", qv::Json::object().set("frames", int(frames.size())).set("first", frames.front()).set("last", frames.back()).set("kernel", kernelName));
 
   // Frames with exactly the same settings (a paused shape, a loop) give exactly
   // the same volume, so only the first of them is rendered; the rest are linked.
   std::vector<int> distinct;                // first frame of each group of identical frames
   std::vector<size_t> groupOf;              // per entry of `frames`: index into `distinct`
-  const std::vector<int> boundFrames = params.isAnimation() ? params.frameList() : frames;
+  const std::vector<int> boundFrames = params.isAnimation() && !cli.ownBox ? params.frameList() : frames;
   std::vector<int> boundDistinct;
   auto findDistinct = [&](const std::vector<int>& list, std::vector<int>& firsts, std::vector<size_t>* group) {
     std::vector<FrameParams> seen;
@@ -1232,3 +1261,4 @@ int bakeMain(int argc, char** argv) {
   con.quiet = wasQuiet;
   return 0;
 }
+}  // namespace

@@ -5,7 +5,7 @@ import { entry, provide, hintFor } from "./shortcuts.js";
 import { pref, setPref } from "./prefs.js";
 import { HINTS, PARTS } from "./hints.js";
 import { hidden, toggle } from "./layout.js";
-import { A, C, CHANS, CHANNELS, isAnim, editable, bakeChannel, frameRange, ctxAt, chanText, valueAt, isMoving, shownChans, eachSel, changed, commitCurve, selectNone, putKey, startCurve, setAnimated, insertKeys, deleteSelected, setFrame, round4 } from "./channels.js";
+import { A, C, hasMesh, CHANS, CHANNELS, isAnim, editable, bakeChannel, frameRange, ctxAt, chanText, valueAt, isMoving, shownChans, eachSel, changed, commitCurve, selectNone, putKey, startCurve, setAnimated, insertKeys, deleteSelected, setFrame, round4 } from "./channels.js";
 
 function setMode(mode) { remember(); eachSel(k => { k.mode = mode; }); changed(); }
 function setEase(e) { remember(); eachSel(k => { k.ease = e; }); changed(); }
@@ -266,13 +266,13 @@ function goal(key) {
   return +(Math.round((v + far <= c.max ? v + far : v - far) / step) * step).toFixed(4);
 }
 function drawStart() {
-  const box = $("g_start"), off = CHANS.some(isMoving), key = CHANNELS[A.ch] ? A.ch : "power", state = [off, key, off ? "" : round4(valueAt(key)), S.project].join();
+  const box = $("g_start"), off = CHANS.some(isMoving), key = CHANNELS[A.ch] ? A.ch : "power", state = [off, key, off ? "" : round4(valueAt(key)), S.project, hasMesh()].join();
   if (start.kind === state || (!off && box.contains(document.activeElement) && start.key === key)) return;
   start.kind = state; start.key = key;
   if (off) return box.replaceChildren(h("b", {}, "The animation is switched off"), h("p", { class: "note" }, "The curves are still there."),
     h("button", { type: "button", class: "primary", onclick: () => { edit(null, () => setAnimated(true), true); requestAnimationFrame(() => fitView()); } }, "Switch it on"));
   const field = (label, value) => h("input", { type: "number", step: "any", value, title: label === "First value" ? "The value at the first frame" : "The value at the last frame", "aria-label": label }), from = field("First value", round4(valueAt(key))), to = field("Last value", goal(key));
-  const which = h("select", { "aria-label": "Setting", title: "The setting that should move", onchange: e => { A.ch = e.target.value; start.kind = ""; e.target.blur(); refresh(); } }, CHANS.map(k => new Option(CHANNELS[k].label, k, false, k === key)));
+  const which = h("select", { "aria-label": "Setting", title: "The setting that should move", onchange: e => { A.ch = e.target.value; start.kind = ""; e.target.blur(); refresh(); } }, CHANS.filter(k => !CHANNELS[k].mesh || hasMesh()).map(k => new Option(CHANNELS[k].label, k, false, k === key)));
   const go = () => {
     if (from.value === "" || to.value === "") return;
     startCurve(key, +from.value, +to.value);
@@ -477,6 +477,7 @@ export function initGraph() {
   new ResizeObserver(() => {
     const d = window.devicePixelRatio || 1; G.w = g.clientWidth; G.h = g.clientHeight;
     for (const c of [cv, G.layer]) { c.width = Math.round(G.w * d); c.height = Math.round(G.h * d); }
+    if (!S.doc) return;
     if (!G.fitted && G.w) { G.fitted = true; fitView(); } else refreshGraph();
   }).observe(g);
   cv.oncontextmenu = e => e.preventDefault();

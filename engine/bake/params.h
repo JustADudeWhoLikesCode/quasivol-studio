@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "../mesh/fractalize.h"
 #include "expr.h"
 
 namespace mb {
@@ -33,6 +34,14 @@ struct FrameParams {
   Formula formula = Formula::Standard;
   TrapMode trap = TrapMode::Origin;
   double trapRadius = 0.5;
+
+  // Fractalize: used instead of the formula when mesh.path isn't empty
+  MeshSettings mesh;
+  MeshStyle meshStyle = MeshStyle::Wrap;
+  double meshAt = 0;     // frame of the mesh, from 0
+  double freedom = 0.35, meshLimit = 0;
+  double meshLevels = 3, roughness = 0.5, growth = 0, detailSize = 0.5, spiral = 0.5;
+  bool protectThin = true, meshFit = true, meshEven = true;
 
   // Density / extra grids
   double edge = 1.0;  // voxels
@@ -122,6 +131,7 @@ class ParamSet {
   static void printHelp(bool full);
 
   std::vector<std::string> warnings;
+  int meshFrames = 0;  // of the mesh, once it is known: frames after its last one hold or repeat
 
  private:
   struct Keyframe {

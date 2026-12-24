@@ -26,6 +26,8 @@
 #include "http.h"
 #include "jobs.h"
 #include "live_view.h"
+#include "../mesh/mesh.h"
+#include "meshes.h"
 #include "project.h"
 #include "render_job.h"
 #include "video.h"
@@ -379,6 +381,7 @@ class Studio {
     if (what == "list") return list(in);
     if (what == "reveal") return showInFileManager(in["path"].string()), Json::object();
     if (what == "cube") return cube(in);
+    if (what == "mesh") return mesh(in);
     if (what == "kernel") return kernel(in);
     if (what == "open") return open(in);
     if (what == "save") return save(in);
@@ -570,9 +573,12 @@ class Studio {
     const std::string file = joinPath(dir, "draft-" + std::to_string(previewNumber_++ % 6) + ".vdb");
     removeFile(file);
     for (const char* k : {"voxel_size", "zip_every", "zip_every_gb", "zip_delete", "resume"}) s.erase(k);
-    s.set("resolution", std::clamp(in["resolution"].integer(128), 24, 512)).set("report", false).set("preflight", false).set("output", file);
+    // The box of a mesh is often long and thin, and its drafts are quick.
+    const int size = int(in["resolution"].integer(128)) * (s["mesh"].string("").empty() ? 2 : 3) / 2;
+    s.set("resolution", std::clamp(size, 24, 512)).set("report", false).set("preflight", false).set("output", file);
     if (s["bounds"].string("auto").empty()) s.set("bounds", "auto");
     auto a = bakeArgs(s, "draft");
+    if (!s["mesh"].string("").empty()) a.push_back("--own-box");  // a mesh can move far, and the draft would be coarse
     if (in.has("frame")) a.push_back("--frame"), a.push_back(std::to_string(in["frame"].integer()));
     std::string err;
     Process::Options o;
@@ -706,6 +712,23 @@ class Studio {
     const size_t at = t.find(mark);
     if (at == std::string::npos || !Json::parse(t.substr(at + mark.size(), t.find('\n', at) - at - mark.size()), r, err)) throw Error("The cube could not be read from " + fileName(path) + ".");
     return r;
+  }
+
+  // ---- meshes for Fractalize: {path} is a file or a folder. For a file of Blender's, first its
+  // objects come back; with {object} it is converted, by a job if that wasn't done before.
+  Json mesh(const Json& in) {
+    std::string path = in["path"].string("");
+    if (!exists(path)) throw Error("The file " + fileName(path) + " can't be found.");
+    if (isDir(path)) path = meshInFolder(path);
+    if (!mb::readsWithBlender(path)) return describeMesh(path);
+    const std::string b = blenderPath();
+    if (b.empty()) throw Error("Reading a ." + fileExt(path) + " file needs Blender, which wasn't found. Install it, or choose its program under Settings. OBJ, STL, PLY and glTF files work without it.");
+    if (!in.has("object")) return listMeshes(b, path);
+    const std::string object = in["object"].string("");
+    if (exists(convertedMesh(path, object))) return convertMesh(b, path, object, nullptr, {});
+    if (jobs_.busy("mesh")) throw Error("Another mesh is still being read.");
+    const int id = jobs_.work("mesh", "Reading " + (object.empty() ? fileName(path) : object), Json::object().set("source", path), [=](const CancelFlag& c, const std::function<void(const std::string&, double)>& p) { return convertMesh(b, path, object, &c, p); });
+    return Json::object().set("job", id);
   }
 
   // ---- projects

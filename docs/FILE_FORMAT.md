@@ -9,6 +9,7 @@ A project file, in the way a `.blend` file is one. It is a **ZIP archive**, so a
 | `thumbnail.png` | optional small picture |
 | `volumes/…` | optional: the packed volumes, OpenVDB files |
 | `images/…` | optional: the packed HDRI picture |
+| `meshes/…` | optional: the mesh of Fractalize, as one `.qvmesh` file |
 
 A bare `project.json` with the extension `.quasi` is valid too. The examples are such files, so that Git shows their changes.
 
@@ -36,6 +37,7 @@ A bare `project.json` with the extension `.quasi` is valid too. The examples are
 * **`fractal.curves`** keeps the handles of the graph editor. Everything needed to bake is in `settings`.
 * **`scene`** is what is rendered. Z is up, angles are in degrees, colors are linear. The fractal is the volume with the id `fractal`.
 * **A formula of your own** is in `fractal.kernelSource`, as text, so it travels with the project.
+* **The mesh of Fractalize** is `fractal.settings.mesh`. `fractal.mesh` says which file and object it was made from.
 * **Paths** are written relative to the project. `packed:NAME` is a file inside the archive. `####` stands for the frame number.
 * **Missing values** get their defaults, and **unknown ones** are ignored. So a short file made by a script is fine.
 * **`format`** goes up only when older versions could not read a file properly.
@@ -60,6 +62,21 @@ quasivol project info FILE.quasi
 quasivol project pack FILE.quasi PACKED.quasi --compression smallest --precision high
 quasivol project unpack PACKED.quasi FOLDER
 ```
+
+## .qvmesh
+
+An animated mesh in one file, little-endian. `quasivol mesh` makes them from Blender's files.
+
+| | |
+| --- | --- |
+| `QVMESH1\n` | 8 bytes |
+| frames per second | 64-bit float |
+| number of frames, kind | two 32-bit whole numbers |
+| for every frame | number of points and of triangles (32-bit); the points (three 32-bit floats each, Z up); the corners of the triangles (32-bit) |
+
+Kind 1: the same points and triangles in every frame, and only the first frame has its corners. Kind 0: every frame has its own.
+Kind 2: like 0, followed by a *guide*, a simpler mesh with the same points in every frame, which tells how the object moves:
+number of points and triangles, the corners, and the points of every frame. A frame with 0 triangles has those of the frame before.
 
 ## Other files
 

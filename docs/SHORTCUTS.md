@@ -13,6 +13,7 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `Ctrl/⌘ + S` | Save |
 | `Shift + Ctrl/⌘ + S` | Save as |
 | `Alt/⌥ + U` | Unpack the volumes |
+| `Alt/⌥ + I` | Fractalize a mesh |
 | `Alt/⌥ + V` | Add a volume file |
 | `Alt/⌥ + C` | Read a cube from Blender or Maya |
 | `Alt/⌥ + B` | Open in Blender |

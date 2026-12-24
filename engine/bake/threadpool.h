@@ -7,9 +7,11 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <exception>
 #include <functional>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "../platform/platform.h"
@@ -36,6 +38,7 @@ class ThreadPool {
   int size() const { return int(workers_.size()); }
 
   // Runs job(workerIndex) once on every worker and blocks until all return.
+  // The first error of a worker is thrown again here.
   void run(const std::function<void(int)>& job, const std::function<void()>& tick = {},
            double tickSeconds = 0.1) {
     std::unique_lock<std::mutex> lk(m_);
@@ -57,6 +60,7 @@ class ThreadPool {
       }
     }
     job_ = nullptr;
+    if (error_) std::rethrow_exception(std::exchange(error_, nullptr));
   }
 
  private:
@@ -72,9 +76,15 @@ class ThreadPool {
         seen = generation_;
         job = job_;
       }
-      (*job)(index);
+      std::exception_ptr error;
+      try {
+        (*job)(index);
+      } catch (...) {
+        error = std::current_exception();
+      }
       {
         std::lock_guard<std::mutex> lk(m_);
+        if (error && !error_) error_ = error;
         if (--pending_ == 0) cvDone_.notify_all();
       }
     }
@@ -86,6 +96,7 @@ class ThreadPool {
   const std::function<void(int)>* job_ = nullptr;
   uint64_t generation_ = 0;
   int pending_ = 0;
+  std::exception_ptr error_;
   bool stop_ = false;
 };
 

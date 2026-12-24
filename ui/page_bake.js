@@ -3,7 +3,7 @@
 import { home, pref, setPref } from "./prefs.js";
 import { S, h, api, edit, touch, refresh, toast, complain, pick, num, bytes, duration, baseName, dirName, on, emit, bind, quietly } from "./core.js";
 import { Panel, number, select, check, text, path, note, buttons, custom } from "./controls.js";
-import { F, T, GRIDS, get, put, isAnim, isMoving, CHANS, setAnimated } from "./channels.js";
+import { F, T, GRIDS, get, put, isAnim, isMoving, CHANS, anyMoves, meshMoves, setAnimated } from "./channels.js";
 import { fractalSettings, contentKey, isBaked, retryDraft } from "./viewport.js";
 import { P, channelRow, askKernel } from "./page_fractal.js";
 import { jobBoxes } from "./jobs.js";
@@ -128,9 +128,9 @@ export function bakePanels(defaults) {
     ]),
     new Panel("Frames", [
       note(() => isAnim() ? `Frames ${T().start} to ${Math.max(T().start, T().end)} are baked, one file for each.` : "One file is baked. Animate the fractal on the Fractal page to bake a sequence.", { when: () => !defaults }),
-      note("Nothing moves yet, so all of them will be the same.", { when: () => !defaults && isAnim() && !CHANS.some(isMoving) }),
-      !defaults && buttons([{ label: "Bake one file instead", do: () => edit(null, () => setAnimated(false)) }], { when: () => isAnim() && !CHANS.some(isMoving) }),
-      !defaults && note("Only the rotation moves. The same can be had with one file: bake without animation, then turn the volume with keyframes on the Scene page.", { when: () => { const m = isAnim() ? CHANS.filter(isMoving) : []; return m.length && m.every(k => k.startsWith("rotation_")); } }),
+      note("Nothing moves yet, so all of them will be the same.", { when: () => !defaults && isAnim() && !anyMoves() }),
+      !defaults && buttons([{ label: "Bake one file instead", do: () => edit(null, () => setAnimated(false)) }], { when: () => isAnim() && !anyMoves() }),
+      !defaults && note("Only the rotation moves. The same can be had with one file: bake without animation, then turn the volume with keyframes on the Scene page.", { when: () => { const m = isAnim() ? CHANS.filter(isMoving) : []; return m.length && !meshMoves() && m.every(k => k.startsWith("rotation_")); } }),
       number({ label: "Every Nth frame", min: 1, slider: false, step: 1, whole: true, when: animated, ...P("step") }),
       check({ label: "Skip frames that are already there", when: animated, ...P("resume") }),
       check({ label: "Write a table of the results (.csv)", adv: true, when: animated, ...P("report") }),

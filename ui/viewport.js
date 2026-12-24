@@ -2,7 +2,7 @@
 import { pref } from "./prefs.js";
 import { provide } from "./shortcuts.js";
 import { S, $, api, raw, edit, remember, touch, refresh, emit, on, num, clamp, complain } from "./core.js";
-import { F, T, isAnim, isMoving, CHANS, CHANNELS, get } from "./channels.js";
+import { F, T, isAnim, anyMoves, CHANNELS, get } from "./channels.js";
 import { add, sub, mul, dot, cross, unit, len, rotation, apply, transpose, times, column, angles, evaluate, corners, placed, extent, Projection } from "./scene_math.js";
 
 export const View = { target: [0, 0, 0], distance: 6, angles: [68, 0, 35], focal: 50, camera: false, lock: false, tool: "select", overlays: true, pass: "beauty" };
@@ -77,7 +77,7 @@ export function isBaked() {
 const draftSize = () => pref("draft");
 function draftKey() {
   const s = Object.entries(fractalSettings()).filter(([k]) => !NOT_CONTENT.has(k) && !["resolution", "voxel_size", "frames", "fps"].includes(k)).sort();
-  const moves = isAnim() && CHANS.some(isMoving);
+  const moves = isAnim() && anyMoves();
   return JSON.stringify([s, draftSize(), moves ? [S.frame, T().start, T().end, T().fps] : 0]);
 }
 let draftTimer = 0;
@@ -223,13 +223,19 @@ export function frameSelected() {
   let p = s && s.kind === "volume" ? boxes(s.o) : s && s.kind === "light" ? [-1, 1].map(k => add(transformOf(s).position, [k, k, k])) : [];
   if (!p.length) p = boxes();
   if (!p.length) return;
+  if (room) {
+    const lo = [0, 1, 2].map(k => Math.min(...p.map(q => q[k]))), hi = [0, 1, 2].map(k => Math.max(...p.map(q => q[k])));
+    p = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [0, 1, 2].map(k => lo[k] + (hi[k] - lo[k]) * room[i >> k & 1 ? 1 : 0][k]));
+    room = null;
+  }
   if (View.camera) leaveCamera();
   const box = $("view"), fit = fitting(p, View.angles, extent(activeCamera(), box.clientWidth, box.clientHeight), 0.8);
   View.target = fit.target; View.distance = fit.distance;
   refresh();
 }
 let frameWhenReady = 1;  // the time it was asked for
-export const frameSoon = () => { frameWhenReady = Date.now(); };
+let room = null;  // the space of a whole animation, measured by the box of its first frame
+export const frameSoon = whole => { frameWhenReady = Date.now(); room = whole || null; };
 on("bounds", () => {
   // Once the size of everything is known; a file that can't be read doesn't hold it up for long.
   if (frameWhenReady && boxes().length && (Date.now() - frameWhenReady > 4000 || scene().volumes.every(v => !v.visible || S.bounds[v.id]))) { frameWhenReady = 0; const s = S.selection, cam = View.camera; View.camera = false; S.selection = ""; frameSelected(); S.selection = s; View.camera = cam; }

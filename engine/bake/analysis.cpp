@@ -41,6 +41,27 @@ struct InlineRunner final : BoundsRunner {
 };
 
 bool fitBoundsWith(BoundsRunner& run, const FrameParams& fp, double outMin[3], double outMax[3]) {
+  if (!fp.mesh.path.empty()) {
+    // The mesh's own box, as far as the surface may move, turned with the volume.
+    const auto shape = MeshShape::get(fp.mesh);
+    Vec3f a, b;
+    shape->bounds(fp.meshAt, a, b);
+    const double unit = fp.meshFit ? 1 : 1 / double(shape->scale), reach = meshReach(fp);
+    double glow = fp.hasGrid(GRID_GLOW) ? fp.glowRadius * std::log(1.0 / std::max(fp.threshold, 1e-6)) : 0.0;
+    FrameParams turn = fp;
+    turn.mesh.path.clear();
+    const FractalSetup s = FractalSetup::from(turn, 1);
+    for (int k = 0; k < 3; ++k) outMin[k] = 1e300, outMax[k] = -1e300;
+    for (int c = 0; c < 8; ++c) {
+      double q[3];
+      for (int k = 0; k < 3; ++k) q[k] = ((c >> k & 1 ? double(b[k]) + reach : double(a[k]) - reach)) * unit + (fp.meshFit ? 0 : double(shape->centre[k]));
+      for (int k = 0; k < 3; ++k) {
+        const double v = s.toLocal[0][k] * q[0] + s.toLocal[1][k] * q[1] + s.toLocal[2][k] * q[2];
+        outMin[k] = std::min(outMin[k], v - glow), outMax[k] = std::max(outMax[k], v + glow);
+      }
+    }
+    return true;
+  }
   const double p = fp.power;
   const double escape = p > 1.05 ? std::pow(2.0, 1.0 / (p - 1.0)) : 64.0;
   const double jmag = std::fabs(fp.juliaMix) * std::sqrt(fp.juliaX * fp.juliaX + fp.juliaY * fp.juliaY +

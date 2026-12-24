@@ -7,6 +7,7 @@ and Node are used when they are there.
 Nothing outside a temporary folder is written, and nothing is downloaded.
 """
 
+import array
 import concurrent.futures
 import copy
 import csv
@@ -418,8 +419,8 @@ def check_surroundings_picture():
 
 
 class Server:
-    def __init__(self, *before):
-        self.p = subprocess.Popen([*before, EXE, "serve", "--no-open", "--stay"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(ENV, QUASIVOL_DATA=tempfile.mkdtemp(dir=WORK)))
+    def __init__(self, *before, env=ENV):
+        self.p = subprocess.Popen([*before, EXE, "serve", "--no-open", "--stay"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(env, QUASIVOL_DATA=tempfile.mkdtemp(dir=WORK)))
         line = ""
         while "http://" not in line:
             line = self.p.stdout.readline()
@@ -513,9 +514,154 @@ def check_offline():
     need(os.path.exists(os.path.join(d, "r", "frame_0001.png")), "no picture")
 
 
+def write_obj(path, points, faces):
+    with open(path, "w") as f:
+        f.writelines(f"v {x:.7f} {y:.7f} {z:.7f}\n" for x, y, z in points)
+        f.writelines("f " + " ".join(str(i + 1) for i in p) + "\n" for p in faces)
+
+
+BOX = [(x, y, z) for x in (-0.5, 0.5) for y in (-0.7, 0.7) for z in (-0.4, 0.4)]
+BOX_FACES = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+
+
+def dump(name, *options):
+    """Bakes, and returns the density as rows along X, with their number and length."""
+    raw = os.path.join(folder("mesh"), name + ".f32")
+    run(EXE, "bake", "-q", "--preflight=off", "--report=off", "-o", raw[:-4] + ".vdb", "--reference-dump", raw, *options)
+    d = array.array("f")
+    with open(raw, "rb") as f:
+        d.frombytes(f.read())
+    about = json.load(open(raw + ".json"))
+    return d, about["dims"], about["imin"]
+
+
+def solid_box(d, dims):
+    """Lowest and highest solid voxel on each axis."""
+    nx, ny, nz = dims
+    lo, hi, n = [10**9] * 3, [-1] * 3, 0
+    for i, v in enumerate(d):
+        if v > 0.5:
+            n += 1
+            for a, k in enumerate((i // (ny * nz), i // nz % ny, i % nz)):
+                lo[a], hi[a] = min(lo[a], k), max(hi[a], k)
+    return lo, hi, n
+
+
+def check_fractalize():
+    """A mesh as the shape: it keeps its form, and the pattern moves with it."""
+    d = folder("mesh")
+    box = os.path.join(d, "box.obj")
+    write_obj(box, BOX, BOX_FACES)
+    fixed = ["--mesh_fit=off", "--mesh_up=z", "--voxel_size=0.04", "--bounds=-1.2,-1.2,-1.2,1.2,1.2,1.2", "--edge=0"]
+    plain, dims, _ = dump("plain", "--mesh=" + box, "--freedom=0", *fixed)
+    lo, hi, full = solid_box(plain, dims)
+    size = [(hi[a] - lo[a] + 1) * 0.04 for a in range(3)]
+    need(all(abs(s - w) < 0.09 for s, w in zip(size, (1.0, 1.4, 0.8))), f"without freedom the box is {size}")
+    # However large the freedom, the surface stays within the promised distance.
+    for style in ("wrap", "copies", "sponge"):
+        shape, _, _ = dump(style, "--mesh=" + box, "--mesh_style=" + style, "--mesh_limit=5", *fixed)
+        a, b, n = solid_box(shape, dims)
+        need(sum(x != y for x, y in zip(shape, plain)) > full * 0.01, style + " changes nothing")
+        need(all(a[k] >= lo[k] - 3 and b[k] <= hi[k] + 3 for k in range(3)), f"{style} leaves its limits")
+        need(n > full * 0.6, f"{style} leaves only {n} of {full} voxels")
+    # Numbered files are an animation. Five voxels to the side: the same fractal, five voxels to the side.
+    for i in range(3):
+        write_obj(os.path.join(folder("mesh/seq"), f"box_{i + 1:03d}.obj"), [(x, y, z + 0.2 * i) for x, y, z in BOX], BOX_FACES)
+    seq = ["--mesh=" + os.path.join(d, "seq", "box_001.obj"), "--freedom=0.6", "--frames=1-3", *fixed]
+    first, dims, _ = dump("f1", *seq, "--frame", "1")
+    third, _, _ = dump("f3", *seq, "--frame", "3")
+    nz, off, total = dims[2], 0, 0
+    for i in range(0, len(first), nz):
+        p, q = first[i:i + nz - 10], third[i + 10:i + nz]
+        off += sum((x > 0.5) != (y > 0.5) for x, y in zip(p, q))
+        total += sum(x > 0.5 for x in p)
+    need(total > 1000 and off < total * 0.02, f"the pattern doesn't move with the mesh: {off} of {total} voxels differ")
+    # The example's glTF, with shape keys.
+    star = os.path.join(ROOT, "examples", "starfish.glb")
+    a, dims, _ = dump("s1", "--mesh=" + star, "-r", "40", "--frames=1-49", "--frame", "1")
+    b, _, _ = dump("s20", "--mesh=" + star, "-r", "40", "--frames=1-49", "--frame", "20")
+    need(a != b and max(a) > 0.99, "the starfish doesn't move")
+    # Damaged and foreign files end in a sentence, not in a crash.
+    data = open(star, "rb").read()
+    bad = {"cut.glb": data[:len(data) // 2], "holes.glb": data[:3000] + bytes(4000) + data[7000:], "noise.glb": b"glTF" + os.urandom(3000), "empty.obj": b"", "text.stl": b"hello", "wrong.obj": b"v 0 0 0\nf 1 2 9999999\n",
+           "nan.obj": b"v nan 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", "short.qvmesh": b"QVMESH1\n" + bytes(16), "huge.qvmesh": b"QVMESH1\n" + struct.pack("<dIIII", 24.0, 1, 1, 0xFFFFFFFF, 0xFFFFFFFF), "x.ply": b"ply\nformat binary_little_endian 1.0\nelement vertex 4000000000\nproperty float x\nend_header\n", "a.blend": b"BLENDER"}
+    for name, content in bad.items():
+        p = os.path.join(folder("mesh/bad"), name)
+        with open(p, "wb") as f:
+            f.write(content)
+        r = run(EXE, "bake", "-q", "-r", "24", "--mesh", p, "-o", os.path.join(d, "bad.vdb"), ok=False, timeout=60)
+        need(r.returncode in (1, 2) and "error" in r.stdout + r.stderr or (name == "holes.glb" and r.returncode == 0), f"{name}: exit {r.returncode} {(r.stdout + r.stderr)[-300:]}")
+    # The same for a bad file in the middle of an animation.
+    gap = folder("mesh/late")
+    for i in range(4):
+        write_obj(os.path.join(gap, f"b_{i + 1:03d}.obj"), BOX, BOX_FACES)
+    with open(os.path.join(gap, "b_002.obj"), "w") as f:
+        f.write("v 0 0 0\nf 1 2 3\n")
+    r = run(EXE, "bake", "-q", "-r", "24", "--frames=1-4", "--mesh", os.path.join(gap, "b_001.obj"), "-o", os.path.join(d, "late_####.vdb"), ok=False)
+    need(r.returncode == 1 and "b_002.obj" in r.stdout + r.stderr, f"a bad frame: exit {r.returncode} {(r.stdout + r.stderr)[-300:]}")
+    # A project takes its mesh along; the frames become one file inside.
+    p = os.path.join(d, "p.quasi")
+    with open(p, "w") as f:
+        json.dump({"app": "QuasiVol Studio", "format": 1, "fractal": {"settings": {"mesh": "seq/box_001.obj"}, "mesh": {"file": "seq/box_001.obj"}}}, f)
+    run(EXE, "project", "pack", p, os.path.join(folder("mesh/away"), "p.quasi"))
+    text = zipfile.ZipFile(os.path.join(d, "away", "p.quasi")).read("project.json").decode()
+    need(WORK not in text and "packed:meshes/" in text, "the mesh isn't in the project")
+    got = json.loads(run(EXE, "project", "info", os.path.join(d, "away", "p.quasi")).stdout)["fractal"]["settings"]["mesh"]
+    moved, _, _ = dump("moved", "--mesh=" + got, "--freedom=0.6", "--frames=1-3", "--frame", "3", *[x for x in fixed if "mesh_up" not in x])
+    other, _, _ = dump("other", *[x for x in seq if "mesh_up" not in x], "--frame", "3")
+    need(sum((x > 0.5) != (y > 0.5) for x, y in zip(moved, other)) < total * 0.01, "the packed mesh is another one")
+    # Opening a project that names a .blend starts nothing.
+    ran, tool = os.path.join(d, "ran.txt"), os.path.join(d, "blender.bat" if os.name == "nt" else "blender.sh")
+    with open(tool, "w") as f:
+        f.write(f'@echo ran> "{ran}"\n' if os.name == "nt" else f'#!/bin/sh\necho ran > "{ran}"\n')
+    os.chmod(tool, 0o755)
+    s = Server(env=dict(ENV, BLENDER=tool))
+    try:
+        blend = os.path.join(d, "bad", "a.blend")
+        with open(p, "w") as f:
+            json.dump({"app": "QuasiVol Studio", "format": 1, "fractal": {"settings": {"mesh": blend}, "mesh": {"file": blend}}}, f)
+        doc = json.loads(s.ask("/api/open", {"path": p})[1])["doc"]
+        s.ask("/api/draft", {"settings": doc["fractal"]["settings"]})
+        time.sleep(0.3)
+        need(not os.path.exists(ran), "a project started Blender")
+        r = json.loads(s.ask("/api/mesh", {"path": os.path.join(d, "seq")})[1])
+        need(r["frames"] == 3 and r["follows"] == "points", str(r))
+    finally:
+        s.close()
+
+
+def check_meshes_from_blender():
+    blender = os.environ.get("BLENDER") or shutil.which("blender") or "/Applications/Blender.app/Contents/MacOS/Blender"
+    if not os.path.exists(blender):
+        raise Skip("no Blender here")
+    d = folder("blender-mesh")
+    file, script = os.path.join(d, "a.blend"), os.path.join(d, "make.py")
+    with open(script, "w") as f:  # a moving cube with a hole that moves through it: other points in every frame
+        f.write(f"""import bpy
+bpy.ops.wm.read_factory_settings(use_empty=True)
+s = bpy.context.scene; s.frame_end = 5
+bpy.ops.mesh.primitive_cylinder_add(radius=.3, depth=4); c = bpy.context.object; c.name = "Cutter"; c.hide_render = True
+bpy.ops.mesh.primitive_cube_add(); o = bpy.context.object; o.name = "Box é"
+m = o.modifiers.new("Cut", "BOOLEAN"); m.object = c; m.operation = "DIFFERENCE"
+for f, x in ((1, 0), (5, 2)):
+    o.location.x = x; o.keyframe_insert("location", frame=f); c.location.x = x * 1.4; c.keyframe_insert("location", frame=f)
+bpy.ops.wm.save_as_mainfile(filepath={file!r})
+""")
+    run(blender, "--background", "--factory-startup", "--python", script)
+    before = open(file, "rb").read()
+    names = run(EXE, "mesh", file, "--list").stdout.split("\n")
+    need({"Box é", "Cutter"} <= set(names), str(names))
+    out = os.path.join(d, "box.qvmesh")
+    run(EXE, "mesh", file, "--object", "Box é", "-o", out)
+    kind = struct.unpack("<dII", open(out, "rb").read()[8:24])
+    need(kind[1:] == (5, 2), f"frames and kind are {kind[1:]}")
+    need(open(file, "rb").read() == before, "the .blend was changed")
+    bake(os.path.join(d, "b_####.vdb"), "--mesh", out, "-f", "1-5", "-r", "40", "--report=off")
+
+
 def check_examples():
     names = sorted(f for f in os.listdir(os.path.join(ROOT, "examples")) if f.endswith(".quasi"))
-    need(len(names) >= 5, "examples are missing")
+    need(len(names) >= 8, "examples are missing")
     for n in names:
         p = os.path.join(ROOT, "examples", n)
         run(EXE, "project", "info", p)
