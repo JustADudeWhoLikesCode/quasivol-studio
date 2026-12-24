@@ -1,0 +1,37 @@
+# How QuasiVol Studio is built
+
+One portable C++20 program, `quasivol`, does all the work. Its window is a web page (`ui/`) that the program
+serves to this computer only. On a Mac a small Swift app wraps that page; elsewhere it opens in the browser.
+
+| Folder | What it holds |
+| --- | --- |
+| `engine/platform` | Files, memory, processes and file windows on macOS, Linux and Windows |
+| `engine/bake` | Fractal → OpenVDB: formula, culling, writing, animations, zips |
+| `engine/volume` | Reading OpenVDB files and zip archives |
+| `engine/render` | Path tracer. `shaders/` is compiled twice: as Metal for the GPU and as C++ for the CPU |
+| `engine/studio` | Project files, scene, web server, jobs |
+| `kernels` | The formula in Python, Lean and C++ ([KERNELS.md](KERNELS.md)) |
+| `ui` | The page: plain JavaScript modules, nothing to compile |
+| `integrations` | Blender add-on and Maya script |
+| `examples` | Built-in projects |
+| `app`, `tools` | The Mac app, launchers and installers, packaging |
+| `tests` | `run.py` checks everything from the outside, `ui.mjs` the page's code, `test_maya.py` the Maya script |
+
+* **Bakes and final renders** run as separate `quasivol` processes, so stopping one can't harm the window.
+* **Kernels** are child processes that only iterate the formula; the engine makes the volume from their answers.
+* **Projects** are `.quasi` files ([FILE_FORMAT.md](FILE_FORMAT.md)): zip archives with a JSON project inside.
+* **The live view** renders in a thread of the server. Every change gets a number, and each picture says which change it shows,
+  so an old picture never appears for a new scene.
+* **Undo** (`ui/history.js`) compares the project before and after an edit and keeps only the differences, both ways. The server
+  stores them compressed in the data folder, one file per project, up to a limit.
+* **Settings** are one JSON file in the data folder. "Save defaults" writes to it; until then changes only live in memory.
+  "New projects start with" is a list of differences from the built-in defaults.
+* **Shortcuts** are one table (`ui/shortcuts.js`). Menus, help, settings, key handling and [SHORTCUTS.md](SHORTCUTS.md) all come from it.
+* **Stopping**: jobs get an interrupt (on Windows an event with their process number), save where they are, and end with 130.
+
+## Rules that the design keeps
+
+* The program listens on `127.0.0.1` only, answers only with the key of this start, and checks `Host` and `Origin`.
+* It never contacts another computer.
+* Programs that come with a project (kernels) run only after the person has agreed, each version once.
+* The same settings give the same file, whatever the number of threads. A stopped and resumed render equals an uninterrupted one.

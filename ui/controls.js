@@ -1,0 +1,122 @@
+// Panels made of rows. Rows marked `adv` only show while the panel's "Advanced"
+// box is ticked; `when` hides rows that don't apply right now.
+import { S, h, num, clamp, edit, pick, saveState, complain, baseName, bind } from "./core.js";
+import { pref } from "./prefs.js";
+
+let count = 0;
+const advanced = title => pref("allAdvanced") || !!(S.settings.advanced || {})[title];
+
+export class Panel {
+  constructor(title, rows, { open = true, help, id, key = title } = {}) {
+    this.title = title; this.key = key;
+    this.rows = rows.filter(Boolean);
+    this.body = h("div", { class: "rows" }, this.rows.map(r => r.el));
+    const hasAdv = this.rows.some(r => r.adv);
+    this.tick = hasAdv ? h("input", { type: "checkbox", checked: advanced(key), onchange: () => { saveState({ advanced: { ...S.settings.advanced, [key]: this.tick.checked } }); this.refresh(); } }) : null;
+    this.el = h("details", { class: "panel", open, id }, h("summary", {}, h("span", {}, title)),
+      hasAdv ? h("label", { class: "advtick", title: "Show every setting of this panel" }, this.tick, " Advanced") : null,
+      help ? h("p", { class: "note" }, help) : null, this.body);
+  }
+  refresh() {
+    const all = this.tick ? this.tick.checked = advanced(this.key) : true;
+    if (this.tick) this.tick.disabled = pref("allAdvanced");
+    for (const r of this.rows) {
+      const show = (all || !r.adv) && (!r.when || r.when());
+      r.el.classList.toggle("hidden", !show);
+      if (show && r.refresh) r.refresh();
+    }
+  }
+}
+const row = (o, control, refresh) => {
+  const id = "c" + ++count, label = h("label", { for: id, title: o.hint || "" }, o.label);
+  const input = control.matches?.("input, select, textarea") ? control : control.querySelector?.("[data-main]") || control;
+  input.id = id;
+  return { ...o, el: h("div", { class: "row" + (o.wide ? " wide" : "") }, label, control, o.hint && o.show ? h("p", { class: "hint" }, o.hint) : null), refresh };
+};
+const idle = e => e !== document.activeElement;
+const same = (el, v) => { if (idle(el) && el.value !== v) el.value = v; };
+
+// A number, with a slider when it has a usual range. Typed values may go past the slider.
+export function number(o) {
+  o = bind(o);
+  const step = o.step || 0.01, digits = o.digits ?? (step >= 1 ? 0 : 4);
+  const box = h("input", { type: "number", step: "any", "data-main": "" });
+  const bar = o.max !== undefined && o.slider !== false ? h("input", { type: "range", min: o.min ?? 0, max: o.max, step, "aria-label": o.label + " slider" }) : null;
+  const apply = v => {
+    if (!Number.isFinite(v)) return;
+    if (o.whole) v = Math.round(v);
+    o.set(clamp(v, o.hardMin ?? o.min ?? -Infinity, o.hardMax ?? Infinity));
+  };
+  box.oninput = () => box.value !== "" && apply(+box.value);
+  box.onchange = () => { box.value = num(o.get(), digits); };
+  box.onkeydown = e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); apply(+(o.get() + (e.key === "ArrowUp" ? 1 : -1) * step * (e.shiftKey ? 10 : 1)).toFixed(6)); box.value = num(o.get(), digits); } };
+  if (bar) bar.oninput = () => apply(+bar.value);
+  return row(o, h("div", { class: "numrow" + (bar ? "" : " nobar") }, bar, box, o.unit ? h("span", { class: "unit" }, o.unit) : null), () => {
+    const v = o.get();
+    same(box, num(v, digits));
+    if (bar && idle(bar)) bar.value = v;
+    box.disabled = !!(o.off && o.off());
+    if (bar) bar.disabled = box.disabled;
+  });
+}
+export function vector(o) {
+  o = bind(o);
+  const boxes = ["X", "Y", "Z"].map((a, i) => {
+    const b = h("input", { type: "number", step: "any", "aria-label": o.label + " " + a });
+    b.oninput = () => { if (b.value !== "" && Number.isFinite(+b.value)) { const v = [...o.get()]; v[i] = +b.value; o.set(v, i); } };
+    b.onkeydown = e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); const v = [...o.get()]; v[i] = +(v[i] + (e.key === "ArrowUp" ? 1 : -1) * (o.step || 0.1) * (e.shiftKey ? 10 : 1)).toFixed(6); o.set(v, i); b.value = num(v[i], 4); } };
+    return b;
+  });
+  return row(o, h("div", { class: "vec", role: "group", "aria-label": o.label }, boxes.map((b, i) => h("span", { class: "ax" + i }, b))), () => o.get().forEach((v, i) => same(boxes[i], num(v, 4))));
+}
+export function select(o) {
+  o = bind(o);
+  const s = h("select", {}), fill = () => {
+    const list = typeof o.options === "function" ? o.options() : o.options, key = JSON.stringify(list);
+    if (s.dataset.key !== key) { s.dataset.key = key; s.replaceChildren(...list.map(([v, t]) => new Option(t, v))); }
+  };
+  s.onchange = () => o.set(s.value);
+  return row(o, s, () => { fill(); s.value = String(o.get()); });
+}
+export function check(o) {
+  o = bind(o);
+  const b = h("input", { type: "checkbox" }), id = "c" + ++count;
+  b.id = id;
+  b.onchange = () => o.set(b.checked);
+  return { ...o, el: h("div", { class: "row check" }, b, h("label", { for: id, title: o.hint || "" }, o.label), o.hint && o.show ? h("p", { class: "hint" }, o.hint) : null), refresh: () => { b.checked = !!o.get(); } };
+}
+export function text(o) {
+  o = bind(o);
+  const b = h("input", { type: "text", placeholder: o.placeholder || "", spellcheck: false });
+  b.onchange = () => o.set(b.value.trim());
+  return row(o, b, () => { same(b, o.get() || ""); if (o.ghost) b.placeholder = o.ghost(); });
+}
+// A file or folder: the button opens the system's file window.
+export function path(o) {
+  o = bind(o);
+  const b = h("input", { type: "text", placeholder: o.placeholder || "Not chosen", spellcheck: false, "data-main": "" });
+  b.onchange = () => o.set(b.value.trim());
+  const go = h("button", { type: "button", onclick: async () => { try { const p = await pick({ mode: o.mode || "open", title: o.label, types: o.types || [], start: o.get() || (o.start ? o.start() : ""), name: o.name ? o.name() : "" }); if (p) o.set(p); } catch (e) { complain(e); } } }, "Choose…");
+  return row({ ...o, wide: true }, h("div", { class: "pathrow" }, b, go), () => { same(b, o.get() || ""); b.title = o.get() || ""; b.scrollLeft = 1e6; });
+}
+// Colors are linear in the project and sRGB on screen.
+export const toHex = c => "#" + c.slice(0, 3).map(x => { x = clamp(x, 0, 1); return Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)).toString(16).padStart(2, "0"); }).join("");
+export const fromHex = t => [1, 3, 5].map(i => { const x = parseInt(t.slice(i, i + 2), 16) / 255; return +(x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4).toFixed(6); });
+export function color(o) {
+  o = bind(o);
+  const b = h("input", { type: "color", "data-main": "" }), t = h("span", { class: "unit" });
+  b.oninput = () => o.set(fromHex(b.value));
+  return row(o, h("div", { class: "colorrow" }, b, t), () => { b.value = toHex(o.get()); t.textContent = o.get().map(x => num(x, 2)).join("  "); });
+}
+export const note = (t, o = {}) => { ({ t, ...o } = bind({ t, ...o })); const el = h("p", { class: "note" }); return { ...o, el, refresh: () => { el.textContent = typeof t === "function" ? t() : t; } }; };
+export const custom = (el, refresh, o = {}) => ({ ...bind({ ...o, refresh }), el });
+export const buttons = (list, o = {}) => {
+  list = list.map(bind); o = bind(o);
+  const els = list.map(b => h("button", { type: "button", class: b.how || "", title: b.hint || "", onclick: () => Promise.resolve(b.do()).catch(complain) }, b.label));
+  return { ...o, el: h("div", { class: "btns" }, els), refresh: () => list.forEach((b, i) => { if (b.when) els[i].classList.toggle("hidden", !b.when()); if (b.off) els[i].disabled = b.off(); if (b.text) els[i].textContent = b.text(); }) };
+};
+// Shortcut for a field of an object in the project: field(() => doc.scene.render, "samples", number, {...})
+export function field(object, key, make, o) {
+  return make({ ...o, get: () => { const v = object(); return v ? v[key] : 0; }, set: v => edit(o.label + key, () => { object()[key] = v; if (o.after) o.after(v); }, o.structure) });
+}
+export { baseName };

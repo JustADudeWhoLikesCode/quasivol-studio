@@ -1,0 +1,150 @@
+// Parameters: defaults, config-file parsing, command-line overrides, keyframes
+// and per-frame evaluation into a concrete FrameParams.
+#pragma once
+
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "expr.h"
+
+namespace mb {
+
+enum class Formula { Standard, Latitude };
+enum class TrapMode { Origin, PlaneX, PlaneY, PlaneZ, Sphere };
+
+enum GridKind : int { GRID_DENSITY = 0, GRID_TRAP = 1, GRID_ITERATION = 2, GRID_GLOW = 3, GRID_COUNT = 4 };
+const char* gridName(GridKind k);
+
+// Everything needed to compute and write one frame.
+struct FrameParams {
+  int frame = 1;
+
+  // Fractal
+  double power = 8;
+  double iterations = 12;
+  double bailout = 2;
+  double thetaPhase = 0;  // degrees
+  double phiPhase = 0;    // degrees
+  double juliaMix = 0;
+  double juliaX = 0, juliaY = 0, juliaZ = 0;
+  double rotX = 0, rotY = 0, rotZ = 0;  // degrees, XYZ order as in Blender, within ±180
+  Formula formula = Formula::Standard;
+  TrapMode trap = TrapMode::Origin;
+  double trapRadius = 0.5;
+
+  // Density / extra grids
+  double edge = 1.0;  // voxels
+  double glowRadius = 0.05;
+  double densityScale = 1.0;
+  double threshold = 0.001;
+
+  // Volume
+  int resolution = 512;
+  double voxelSize = 0;  // 0 = derived from resolution
+  bool autoBounds = true;
+  double bmin[3] = {-1.5, -1.5, -1.5};
+  double bmax[3] = {1.5, 1.5, 1.5};
+  bool cube = true;    // same cube in every frame, with its corners marked
+  double padding = 2;  // voxels
+  double scale = 1.0;  // Blender units per fractal unit
+
+  // Output
+  std::vector<GridKind> grids{GRID_DENSITY};
+  bool half = true;
+  bool zip = true;
+  int zipLevel = 6;
+
+  // Performance
+  int threads = 0;
+  bool exactInterior = false;
+  double deSafety = 0.5;
+  double memoryLimitGB = 2.0;
+
+  bool hasGrid(GridKind k) const;
+  bool operator==(const FrameParams&) const = default;
+};
+
+enum class PType { Number, Integer, Bool, Choice, Text };
+
+struct ParamSpec {
+  const char* name;
+  const char* aliases;  // space separated
+  PType type;
+  bool animatable;
+  const char* def;
+  const char* choices;  // '|' separated, for Choice
+  const char* group;
+  const char* help;
+};
+
+enum class Interp { Constant, Linear, EaseIn, EaseOut, EaseInOut, Smooth, Smoother, Sine, Spline };
+const char* interpName(Interp i);
+
+class ParamSet {
+ public:
+  enum Source { kDefault = 0, kConfig = 1, kCommandLine = 2 };
+
+  ParamSet();
+
+  bool set(const std::string& name, const std::string& value, Source src, std::string& err);
+  bool addKey(double frame, const std::string& name, const std::string& value,
+              const std::string& interp, std::string& err);
+  bool loadFile(const std::string& path, std::string& err);
+
+  // Resolves frame range, validates every frame. Call after all set()/loadFile().
+  bool finalize(std::string& err);
+
+  FrameParams evaluate(int frame) const;
+  std::vector<int> frameList() const;
+  bool isAnimation() const { return end_ > start_; }
+  int frameStart() const { return start_; }
+  int frameEnd() const { return end_; }
+  double fps() const { return fps_; }
+  bool boolean(const std::string& name) const;
+  double constant(const std::string& name) const;  // a number that isn't animated
+  std::string text(const std::string& name) const;
+
+  std::string outputPath(int frame) const;
+  std::string outputPattern() const;
+  std::string reportPath() const;
+  // Output folder and name without the frame number, e.g. "renders/a/bulb".
+  std::string outputStem() const;
+  std::string zipPath(int firstFrame, int lastFrame) const;  // <stem>_0001-0050.zip
+
+  bool isAnimated(const std::string& name) const;
+  std::vector<std::string> animatedNames() const;
+  std::string describe(const std::string& name) const;
+
+  static const std::vector<ParamSpec>& specs();
+  static const ParamSpec* findSpec(const std::string& name);
+  static void printHelp(bool full);
+
+  std::vector<std::string> warnings;
+
+ private:
+  struct Keyframe {
+    double frame;
+    std::shared_ptr<const Expr> value;
+    Interp interp;
+  };
+  struct State {
+    const ParamSpec* spec = nullptr;
+    std::string raw;
+    std::shared_ptr<const Expr> expr;
+    std::vector<Keyframe> keys;
+    Source source = kDefault;
+  };
+
+  ExprContext contextFor(double frame) const;
+  double number(const std::string& name, const ExprContext& ctx) const;
+  double interpolate(const State& st, const ExprContext& ctx) const;
+  const State& state(const std::string& name) const;
+
+  std::map<std::string, State> states_;
+  int start_ = 1, end_ = 1, step_ = 1;
+  double fps_ = 24;
+};
+
+}  // namespace mb

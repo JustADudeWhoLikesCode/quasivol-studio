@@ -1,0 +1,225 @@
+// State shared by every page: the open project, undo, talking to the program.
+import { History } from "./history.js";
+
+export const $ = id => document.getElementById(id);
+// h("div", { class: "a", onclick }, child, "text")
+export function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "style" && typeof v === "object") Object.assign(e.style, v);
+    else if (k in e && k !== "list" && k !== "form") e[k] = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false));
+  return e;
+}
+export const clone = x => structuredClone(x);
+export const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
+export const num = (x, d = 3) => Number.isFinite(+x) ? String(+(+x).toFixed(d)) : "";
+export function bytes(n) {
+  if (!(n > 0)) return "0 MB";
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (n >= 1000 && i < 4) { n /= 1000; i++; }
+  return (n < 10 && i > 1 ? n.toFixed(1) : Math.round(n)) + " " + u[i];
+}
+export function duration(s) {
+  if (!Number.isFinite(s) || s < 0) return "";
+  if (s < 60) return (s < 10 ? s.toFixed(1) : Math.round(s)) + " s";
+  if (s < 3600) return `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
+  return `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`;
+}
+export const baseName = p => (p || "").replace(/.*[\\/]/, "");
+export const dirName = p => (p || "").replace(/[\\/][^\\/]*$/, "");
+
+// ---------- the program ----------
+const url = new URL(location.href);
+if (url.searchParams.get("k")) sessionStorage.setItem("k", url.searchParams.get("k"));
+const token = sessionStorage.getItem("k") || "";
+export async function raw(path, body, signal) {
+  return fetch("/api/" + path, { method: body === undefined ? "GET" : "POST", headers: { "X-Token": token }, body: body === undefined ? undefined : JSON.stringify(body), signal });
+}
+export async function api(path, body = {}) {
+  const r = await raw(path, body);
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+
+// ---------- state ----------
+export const S = {
+  hello: null,        // what the program told us at the start
+  settings: {},       // of the app, not of the project (see prefs.js)
+  saved: {},          // the settings kept as defaults
+  scope: null,        // see within()
+  doc: null,          // { fractal: {...}, scene: {...} }
+  path: "",           // where the project is saved
+  name: "Untitled",
+  dirty: false,
+  page: "fractal",
+  selection: "fractal",  // id of a volume or light, "camera" or "environment"
+  frame: 1,
+  live: {}, bounds: {}, jobs: {},
+  draft: { path: "", key: "", busy: false, error: "" },
+};
+const listeners = {};
+// Returns a function that stops listening.
+export const on = (what, fn) => { (listeners[what] ||= []).push(fn); return () => { listeners[what] = listeners[what].filter(f => f !== fn); }; };
+export const emit = (what, x) => { for (const f of listeners[what] || []) f(x); };
+
+let queued = null;
+// Something in the project changed: refresh the page once, soon.
+export function touch(structure = false) {
+  if (S.scope) return S.scope.changed();
+  S.dirty = true;
+  refresh(structure);
+}
+export function refresh(structure = false) {
+  if (queued) { queued.structure ||= structure; return; }
+  queued = { structure };
+  requestAnimationFrame(() => { const q = queued; queued = null; if (!S.doc) return; if (q.structure) emit("structure"); emit("change"); });
+}
+
+// ---------- undo ----------
+// The steps are in history.js. The limits come from the settings.
+export const limits = { bytes: 5e6, steps: 500 };
+export const history = new History(() => limits);
+let lastEdit = { key: null, at: 0 };
+export const snapshot = () => structuredClone(S.doc);
+export function remember(before) { if (!S.scope) history.begin(S.doc, before); }
+// Changes the project. Edits with the same key in quick succession, such as a
+// slider being dragged, become one undo step.
+export function edit(key, fn, structure = false) {
+  if (S.scope) { fn(S.doc); S.scope.changed(); return; }
+  const t = performance.now();
+  if (key === null || key !== lastEdit.key || t - lastEdit.at > 900) remember();
+  lastEdit = { key, at: t };
+  fn(S.doc);
+  touch(structure);
+}
+export function restore(doc) {
+  history.flush(doc);  // going back to before an edit that was cancelled must not lose the one before it
+  S.doc = structuredClone(doc);
+  lastEdit.key = null;
+  const v = S.doc.scene;
+  if (!["camera", "environment", ""].includes(S.selection) && ![...v.volumes, ...v.lights].some(o => o.id === S.selection)) S.selection = v.volumes[0]?.id || "camera";
+  emit("restored");
+  history.adopt(S.doc);
+  touch(true);
+}
+export const canUndo = () => history.pending || history.past.length > 0, canRedo = () => history.future.length > 0;
+const go = back => { try { const d = history.step(S.doc, back); if (d) restore(d); } catch (e) { complain(e); history.clear(S.doc); } };
+export const undo = () => go(true), redo = () => go(false);
+export function clearUndo() { history.clear(S.doc); lastEdit.key = null; }
+// For changes that aren't edits, such as a finished bake: undo leaves them alone.
+export function quietly(fn) { history.flush(S.doc); fn(); history.adopt(S.doc); }
+
+// The settings panel uses the same controls for the defaults of new projects.
+// While one of those is read or changed, S.doc is that set of defaults.
+let building = null;
+export function scoped(scope, fn) { const was = building; building = scope; try { return fn(); } finally { building = was; } }
+export function within(scope, fn) {
+  const doc = S.doc, was = S.scope;
+  S.doc = scope.doc; S.scope = scope;
+  try { return fn(); } finally { S.doc = doc; S.scope = was; }
+}
+// Makes every function of a control's description work on the scope it was built for.
+export function bind(o) {
+  if (!building) return o;
+  const scope = building, r = { ...o };
+  for (const [k, v] of Object.entries(o)) if (typeof v === "function") r[k] = (...a) => within(scope, () => v(...a));
+  return r;
+}
+
+// ---------- messages and small windows ----------
+export function toast(text, how = "") {
+  const t = h("div", { class: "toast " + how, role: how === "bad" ? "alert" : "status" }, h("span", {}, text), h("button", { type: "button", "aria-label": "Dismiss", onclick: () => t.remove() }, "✕"));
+  const box = $("toasts");
+  box.append(t);
+  // Opened again each time, so that it is also above a dialog.
+  if (box.showPopover) { if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); }
+  setTimeout(() => t.remove(), how === "bad" ? 12000 : 5000);
+}
+export const complain = e => { if (e && e.message !== "stopped") toast(e.message || String(e), "bad"); };
+// buttons: [["Label", value, "primary"]]. Resolves to the value, or undefined when dismissed.
+export function dialog(title, content, buttons, { wide } = {}) {
+  return new Promise(done => {
+    const end = v => { d.close(); d.remove(); done(v); };
+    const d = h("dialog", { class: wide ? "wide" : "", "aria-label": title }, h("h2", {}, title), h("div", { class: "content" }, content),
+      h("div", { class: "actions" }, buttons.map(([label, value, how]) => h("button", { type: "button", class: how || "", onclick: () => end(typeof value === "function" ? value() : value) }, label))));
+    d.addEventListener("cancel", e => { e.preventDefault(); end(undefined); });
+    document.body.append(d);
+    d.showModal();
+    const first = d.querySelector("input, .primary");
+    if (first) first.focus();
+  });
+}
+
+// ---------- choosing files ----------
+// The Mac app shows its own window; otherwise the program asks the system, and
+// if there is no file window at all, the page shows a simple list.
+export async function pick({ mode = "open", title = "", types = [], start = "", name = "" }) {
+  const native = window.webkit?.messageHandlers?.quasivol;
+  let r;
+  if (native) r = await native.postMessage({ mode, title, types, start, name });
+  else r = await api("pick", { mode, title, types, start, name });
+  if (r && r.none) r = { path: await browse({ mode, title, types, start, name }) };
+  return r && r.path ? r.path.replace(/\/$/, "") || "/" : "";
+}
+async function browse({ mode, title, types, start, name }) {
+  const where = h("input", { type: "text", "aria-label": "Folder" }), list = h("div", { class: "files" });
+  const file = h("input", { type: "text", value: name, "aria-label": "File name" });
+  let folder = "", chosen = "";
+  const go = async path => {
+    const d = await api("list", { path });
+    folder = d.path; where.value = d.path;
+    const fits = d.files.filter(f => mode !== "folder" && (!types.length || types.includes(f.split(".").pop().toLowerCase())));
+    list.replaceChildren(
+      d.parent !== d.path ? h("button", { type: "button", onclick: () => go(d.parent) }, "↑ Up") : "",
+      ...d.dirs.map(n => h("button", { type: "button", class: "dir", onclick: () => go(folder.replace(/\/$/, "") + "/" + n) }, "📁 " + n)),
+      ...fits.map(n => h("button", { type: "button", onclick: e => { chosen = n; file.value = n; list.querySelectorAll(".on").forEach(x => x.classList.remove("on")); e.currentTarget.classList.add("on"); } }, n)));
+  };
+  where.onchange = () => go(where.value).catch(complain);
+  await go(start);
+  const ok = await dialog(title || "Choose", [where, list, mode === "save" ? h("label", {}, "Name ", file) : null], [["Cancel", undefined], [mode === "folder" ? "Choose this folder" : mode === "save" ? "Save" : "Open", () => true, "primary"]], { wide: true });
+  if (!ok) return "";
+  const base = folder.replace(/\/$/, "");
+  return mode === "folder" ? folder : mode === "save" ? (file.value ? base + "/" + file.value : "") : chosen ? base + "/" + chosen : "";
+}
+
+// ---------- what the app remembers by itself: sizes, ticked boxes, recent files ----------
+let saving = 0;
+export function saveState(change) {
+  Object.assign(S.settings, change);
+  clearTimeout(saving);
+  saving = setTimeout(() => api("settings", { change: { advanced: S.settings.advanced || {}, layout: S.settings.layout || {} } }).catch(complain), 250);
+}
+
+// ---------- news from the program ----------
+export async function listen() {
+  let after = 0;
+  for (;;) {
+    try {
+      const r = await raw("events?after=" + after);
+      if (r.status === 403) return document.body.classList.add("gone");
+      const e = await r.json();
+      document.body.classList.remove("gone");
+      after = e.seq;
+      for (const [k, v] of Object.entries(e.items)) {
+        if (k === "live") { S.live = v || {}; emit("live"); }
+        else if (k === "bounds") { S.bounds = v || {}; emit("bounds"); }
+        else if (k.startsWith("job:")) {
+          const id = +k.slice(4), was = S.jobs[id];
+          if (v) S.jobs[id] = v; else delete S.jobs[id];
+          emit("jobs");
+          if (v && v.state !== "running" && (!was || was.state === "running")) emit("job-end", v);
+        }
+      }
+    } catch (e) {
+      document.body.classList.add("gone");
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  }
+}

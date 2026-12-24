@@ -1,0 +1,248 @@
+# The guide
+
+[Install](#install) · [First steps](#first-steps) · [The window](#the-window) · [Fractal](#the-fractal-page) ·
+[Animation](#animation) · [Rotation and the cube](#rotation-and-the-cube) · [Baking](#baking) · [Scene](#the-scene-page) ·
+[Shading](#the-shading-page) · [Rendering](#the-render-page) · [Files](#projects-and-files) ·
+[Blender and Maya](#blender-and-maya) · [Settings and undo](#settings-shortcuts-and-undo) ·
+[Commands](#without-the-window) · [Offline](#offline-and-private) · [Problems](#when-something-goes-wrong)
+
+## Install
+
+The [README](../README.md#build) says how to build the app.
+
+* **Mac**: drag `QuasiVol Studio.app` into Applications. An app that you got from somebody else, and that isn't signed by a
+  registered developer, is stopped by macOS the first time. If you trust it, allow it under System Settings > Privacy & Security.
+* **Linux**: run `install.sh` in the folder. `install.sh --remove` removes it again.
+* **Windows**: start `QuasiVol Studio.exe`, or run `install.ps1` to have it in the Start menu.
+
+On Linux and Windows the window is a page in your browser. Closing the page ends the program.
+
+## First steps
+
+1. The app starts with a Mandelbulb. Move **Power** and watch the sketch.
+2. Press **Volume** above the picture to see the real thing at low resolution, with light.
+3. On the right, under *Bake*, press **Bake** and choose where to save. This makes the volume in full detail.
+4. Open the **Render** page, choose a folder, and press **Render**.
+5. **File > Save** keeps everything as a `.quasi` project.
+
+The **Examples** menu has seven projects to play with. They are opened as copies, so you can't break them.
+
+## The window
+
+Four pages: **Fractal** (the shape), **Scene** (objects, lights, camera), **Shading** (the material) and **Render** (images).
+
+* Tick **Advanced** in a panel to see all of its settings. `Alt + A` does it for all panels.
+* Drag the lines between the parts to resize them; the sizes are remembered. **View > Reset the panel sizes** undoes that.
+* Rest the pointer on a setting to read what it does.
+* Drag in the picture to turn it, scroll to zoom, and drag with `Shift` or the right button to move it.
+
+## The Fractal page
+
+| Setting | |
+| --- | --- |
+| **Fractal** | the Mandelbulb, or a Julia set. *Julia blend* (Advanced) goes smoothly from one to the other |
+| **Power** | the exponent; 8 is the classic. Whole numbers from 2 to 16 are fastest |
+| **Detail (iterations)** | more gives finer detail, and needs a higher resolution to show it. Fractions blend smoothly |
+| **Phi twist, theta twist** | turn the shape into itself; good for animation |
+| **Resolution** | voxels along the longest side |
+| **Edge softness** | how many voxels the surface takes to fade out. 0 gives a hard edge |
+| **Grids** | what is stored: `density`, and for coloring `trap`, `iteration` and `glow` |
+
+*Calculated with* chooses the language of the formula: C++ (built in), Python or Lean 4, and lets you write
+[your own](KERNELS.md).
+
+A Julia set can fall apart into dust. If it looks thin or full of holes, use fewer iterations, or other Julia numbers.
+
+## Animation
+
+Tick **Animate the fractal** and set the frames in the timeline. Then either
+
+* go to a frame, change a value, and press its **◇** to make a keyframe; or
+* press **ƒ** and type a formula, such as `2 + 10*t` or `30*sin(tau*t)`. `t` runs from 0 to 1, `time` is in seconds, `frame` is the
+  frame number. Usual functions such as `sin`, `abs`, `min`, `max` and `clamp` work.
+
+Objects, lights and the camera are animated the same way on the Scene page.
+
+### The graph editor
+
+It works like the one in Blender. The keys apply while the pointer is over it.
+
+| | |
+| --- | --- |
+| `Home`, `.` | fit everything, or the selection, into view |
+| middle button, wheel | move the view, zoom |
+| click, `B`, `C`, `A` | select: one, box, circle, all |
+| `G`, `S`, `R` | move, scale, rotate. Then `X` or `Y` for one direction, or type a number; `Esc` cancels |
+| `I`, `Shift + D`, `X` | insert, duplicate, delete |
+| `T` | interpolation: constant, linear, bezier, or an effect such as bounce or elastic |
+| `Ctrl/⌘ + E` | easing: at the start, at the end, or both |
+| `V` | handles: automatic, vector, aligned, free |
+| `Shift + E` | what happens before the first and after the last keyframe: hold, go on straight, repeat |
+| `O` | proportional editing: neighbors follow |
+| `Shift + S`, `Shift + M` | snap, mirror |
+
+The list on the left hides and locks curves. **Key** in its header has smoothing, cleaning, simplifying, and *Turn a formula
+into keyframes*. [All shortcuts](SHORTCUTS.md)
+
+## Rotation and the cube
+
+The fractal can be turned **in the file** (page Fractal, *Rotation and cube*) or **in the scene** (page Scene).
+
+You can also place it with a cube in Blender or Maya: move, turn, scale and animate a cube there, save the file, and choose
+**File > Read a cube**. It reads
+
+* `.blend` files (Blender must be installed, it reads the file for you),
+* `.ma` files from Maya, and
+* `.config` files, which the add-ons for both programs write.
+
+Only the cube's **rotation** changes the bake. Position, size and motion are given to the fractal in the scene.
+`examples/cube.ma` is a cube to try.
+
+## Baking
+
+Baking calculates the volume and saves it as an OpenVDB file, which other programs read too.
+**Estimate size and time** says beforehand what you get.
+
+| Resolution | Size of the file | Time on an Apple M4 |
+| --- | --- | --- |
+| 512 | 21 MB | 0.6 s |
+| 1024 | 117 MB | 3.6 s |
+
+(The classic bulb, 12 iterations. Doubling the resolution takes about six times as much.)
+
+* **Animations** are saved as one file per frame, `name_0001.vdb` and so on.
+* **Stopping** keeps the finished frames. Tick *Skip frames that are already there* to go on.
+* **ZIP every … frames** or *GB* (Advanced) collects the frames in ZIP files. The app opens those directly.
+* **Precision** *half* is enough for nearly everything; *float* doubles the size.
+
+If a setting that changes the shape is altered after baking, the app says so and shows a draft until you bake again.
+
+## The Scene page
+
+**+ Fractal**, **+ Volume…** and the lights add objects. A volume can be a `.vdb` file, a frame of a sequence, or a ZIP of one.
+
+In the picture, click an object and press `G`, `R` or `S` to move, rotate or scale it, or use the colored handles.
+`0` looks through the camera, and *Put it where I'm looking from* sets it to your view.
+
+**Surroundings** are one color, a gradient, a physical sky with sun, or a picture (`.hdr`, `.exr` or an ordinary image).
+
+## The Shading page
+
+![The Shading page with material nodes](images/shading.jpg)
+
+The most used values are under *Quick settings*. The node editor below the picture has everything: drag from dot to dot to
+connect, right-click to add a node, `M` turns one off, `X` deletes it.
+
+* **Volume Grid** reads `density` or another grid of the file. Bake `trap` or `glow` with the fractal to color by them.
+* **Principled Volume** makes smoke-like material with color, density and glow. **Color Ramp** turns numbers into colors.
+
+The nodes have the same names and meaning as in Blender, and become Blender nodes when you send the project there.
+
+## The Render page
+
+![The Render page](images/render.jpg)
+
+Choose a size, a format and a folder, and press **Render**. **Estimate the time** tries a few frames first.
+
+| Setting | |
+| --- | --- |
+| **Most samples** | rays per pixel. More is cleaner and slower |
+| **Stop when noise is below** | pixels that are clean enough stop early. 0.01 is very clean, 0.05 quick |
+| **Light bounces** | bright, dense clouds need many; dark or glowing ones few |
+| **Color look** | *AgX* and *Filmic* treat bright light like a camera does, *Standard* doesn't. OpenEXR always stores plain light |
+| **Transparent background** | PNG, TIFF and OpenEXR. For other programs *Straight* alpha is usual for PNG, *Premultiplied* for OpenEXR |
+
+**Stopping and going on.** *Stop* saves where the render is. Press **Render** again with the same settings and folder, and it
+goes on from there; also after a crash, from the last saved progress. The picture is the same as without the stop.
+
+### Removing noise
+
+This uses Intel's **Open Image Denoise**, which isn't part of the app. If Blender is installed, its copy is found by itself.
+Otherwise [download it](https://www.openimagedenoise.org/downloads.html) and choose its folder under
+**Edit > Settings > Programs**. Without it, everything else works; use more samples.
+
+## Projects and files
+
+`.quasi` is the project file. When you save, you can **pack the volumes** into it:
+
+* **Not packed**: the file is tiny and remembers where the volumes are. Best while you work.
+* **Packed**: one file with everything, that works on any computer. Best to share or to keep.
+
+| Compression | | Precision | |
+| --- | --- | --- | --- |
+| None, Fast | large, quick | Exact | every value stays |
+| Balanced | a good middle | High | rounded to 1/1000; you won't see it |
+| Smallest | slowest | Compact | rounded to 1/250; fine for thick clouds, may show steps in thin fog |
+
+**File > Unpack the volumes** copies them out again. **File > Open** also opens `.config` files and VolTracer projects.
+A rescue copy of unsaved work is kept, and offered after a crash. [What is inside a .quasi file](FILE_FORMAT.md)
+
+## Blender and Maya
+
+**From the app:** *File > Open in Blender* writes a `.blend` with the volumes, material, lights, camera, motion and
+Cycles settings. *File > Script for Maya* writes a script that builds the scene with Arnold: run it in Maya's Script Editor
+(Python).
+
+**From Blender (4.2 or newer):** make a ZIP of the folder `integrations/blender/quasivol_studio`, then in Blender
+*Edit > Preferences > Add-ons > Install from Disk*. You get *File > Import > Import QuasiVol project* and a **QuasiVol** tab in the
+sidebar (`N`), which writes a cube as a `.config`.
+
+**From Maya:** open `integrations/maya/quasivol_maya.py` in a Python tab of the Script Editor and run it. It adds a
+**QuasiVol** menu that imports projects and saves a cube.
+
+The path tracer works like Cycles, so a scene looks nearly the same in both. In Maya the material is a simpler version:
+density, color and glow, without the nodes.
+
+## Settings, shortcuts and undo
+
+**Edit > Settings** (`Ctrl/⌘ + ,`) has the look of the app, the live view, what new projects start with, rendering, files,
+the programs it uses, and every keyboard shortcut. Changes work at once.
+
+* **Save defaults** keeps them for the next start.
+* **Revert settings** goes back to the last saved defaults.
+* **Factory settings** goes back to how the app came.
+
+Under *New projects* you can also take over the settings of the project that is open.
+
+**Undo** (`Ctrl/⌘ + Z`) goes back hundreds of steps, and still works after saving, closing and opening a project. Only the
+changes are stored, a few kilobytes as a rule. The oldest steps are dropped at a limit that you can set (5 MB).
+
+## Without the window
+
+```sh
+quasivol bake --resolution 1024 --power '4 + 4*t' --frames 1-120 --output bulb_####.vdb
+quasivol render project.quasi --output frames --size 1920x1080 --samples 256
+quasivol render "frames/QuasiVol session.json"        # go on with a stopped render
+quasivol project pack project.quasi share.quasi --compression balanced
+```
+
+Every command explains itself with `--help`; `quasivol bake --help-params` describes every setting of the fractal.
+*Copy as a command* (panel Bake, Advanced) gives you the command for what is in the window. On a Mac the program is
+inside the app: `QuasiVol Studio.app/Contents/MacOS/quasivol`.
+
+## Offline and private
+
+Everything happens on your computer. The window talks to the program through an address that only this computer can reach
+(`127.0.0.1`), protected by a key that changes with every start. No statistics, no update check, no account. One of the
+project's checks runs it with the network switched off.
+
+Only these need the internet, and only when you use them: links that open in your browser, and building on Windows, which
+downloads zlib once.
+
+Settings, rescue copies and undo steps are in `~/Library/Application Support/QuasiVol Studio` (Mac),
+`~/.local/share/quasivol-studio` (Linux) or `%LOCALAPPDATA%\QuasiVol Studio` (Windows).
+
+**Before you share a project**, pack it. Then it names no folders of your computer. A formula of your own is inside in any case.
+
+## When something goes wrong
+
+| | |
+| --- | --- |
+| The picture is black | Is there a light, and is *Exposure* 0? Is the density above 0? |
+| It looks blocky | You see the draft. Bake it, or raise *Draft of the fractal* in the settings |
+| Holes in the shape | Lower *Distance safety* (Volume, Advanced). Formulas of your own need this more often |
+| Not enough memory | Lower the resolution, or set *Memory* of the volume to *Compact* |
+| Bright dots in the image | Lower *Limit bright spots* (Quality, Advanced), or use more samples |
+| Python, Lean, a compiler or Blender isn't found | Set its path under *Edit > Settings > Programs* |
+| Nothing answers any more | The program has ended. Start it again; your work is offered back |
+| Something else | [Report it](../CONTRIBUTING.md), with the text under *Details* of the job |

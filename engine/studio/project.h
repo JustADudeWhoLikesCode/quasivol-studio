@@ -1,0 +1,38 @@
+// .quasi project files: a ZIP with project.json, a small picture, and the
+// volumes if they are packed. See docs/FILE_FORMAT.md.
+#pragma once
+
+#include <functional>
+
+#include "../render/device.h"
+#include "json.h"
+
+namespace qv {
+
+constexpr int kProjectFormat = 1;
+
+struct OpenedProject {
+  Json doc;                        // paths are absolute; packed ones look like "file.quasi::volumes/1/"
+  std::vector<std::string> notes;  // things to tell the user
+};
+// Opens .quasi, and imports .voltracer scenes.
+OpenedProject openProject(const std::string& path);
+
+struct PackOptions {
+  bool volumes = false;
+  int compression = 0;  // 0 none, 1 fast, 2 balanced, 3 smallest
+  int precision = 0;    // 0 exact, 1 rounded to 1/1023, 2 to 1/255 of the largest value
+  static PackOptions from(const Json& j);
+};
+using Progress = std::function<void(const std::string& what, double fraction)>;
+// The document as it is after saving: with packed volumes, they are now read from the project.
+Json saveProject(const std::string& path, Json doc, const std::string& thumbnailPng, const PackOptions& o, const CancelFlag* cancel, const Progress& progress);
+
+// Writes the packed volumes and pictures of a project into a folder, and
+// returns the document that uses them.
+Json unpackProject(Json doc, const std::string& folder, const CancelFlag* cancel, const Progress& progress);
+
+// Command line: quasivol project info|pack|unpack ...
+int projectMain(const std::vector<std::string>& args);
+
+}  // namespace qv

@@ -1,0 +1,82 @@
+# QuasiVol Studio
+
+Make fractals as real volumes, light them, and render them. For Mac, Linux and Windows.
+
+![Four of the built-in examples](docs/images/gallery.jpg)
+
+* **Calculate** Mandelbulbs, Julia sets and formulas of your own, in **C++, Python or Lean 4**, and save them as OpenVDB.
+* **Animate** every value with keyframes in a graph editor that works like Blender's, or with a formula such as `2 + 10*t`.
+* **Render** with a built-in path tracer: material nodes, lights, skies and HDRI pictures, transparent backgrounds,
+  PNG, TIFF, JPEG and OpenEXR.
+* **Move on** to **Blender** or **Maya**: volumes, material, lights, camera and motion go with you.
+* **Share** a project as one `.quasi` file with its volumes compressed inside.
+
+It works **offline**. Nothing is sent anywhere: the window is a page that the program serves to your own computer only.
+
+![The Fractal page with the graph editor](docs/images/fractal.jpg)
+
+## Start
+
+There are no ready-made downloads yet; [building it](#build) takes about a minute. Then:
+
+1. Open an example from the **Examples** menu, or stay with the Mandelbulb you see.
+2. **Fractal** page: move the sliders. The sketch follows at once.
+3. **Bake** calculates the volume in full detail.
+4. **Render** page: choose a folder and press **Render**.
+
+Tick **Advanced** in a panel to see all of its settings. **Edit > Settings** configures the app itself, saves your
+defaults and changes any keyboard shortcut.
+
+**[The guide](docs/GUIDE.md)** explains every page; it is also in the app, under **Help > Guide**. Also: [keyboard shortcuts](docs/SHORTCUTS.md) ·
+[your own formulas](docs/KERNELS.md) · [the .quasi file](docs/FILE_FORMAT.md) · [how it is built](docs/ARCHITECTURE.md)
+
+## What it runs on
+
+| | Needed | Renders on |
+| --- | --- | --- |
+| Mac | macOS 13.3 or newer, Apple or Intel (with AVX2) | graphics card (Metal) or processor |
+| Linux | 64-bit x86 with AVX2 (2013 or newer) or ARM | processor |
+| Windows | Windows 10 or 11, 64-bit x86 with AVX2 | processor |
+
+Optional: Python with NumPy for Python formulas, a [Lean 4](https://lean-lang.org/install) toolchain for Lean formulas,
+Blender 4.2 or newer, Maya with Arnold, and Intel's Open Image Denoise to [remove noise](docs/GUIDE.md#removing-noise).
+
+> **How well tested is it?** Version 0.1 was made and tested on a Mac with an Apple M4. The Linux and Windows versions, the
+> Lean formula and the Maya tools are written, but have not run on the real thing yet. Blender was tested with 5.3 Beta.
+> Reports are very welcome.
+
+## Build
+
+**Mac** (needs Apple's command line tools: `xcode-select --install`)
+
+```sh
+make app          # dist/QuasiVol Studio.app
+```
+
+**Linux** (needs Clang, make and zlib, e.g. `sudo apt install clang make zlib1g-dev`)
+
+```sh
+make app          # dist/quasivol-studio, and a .tar.gz of it
+dist/quasivol-studio/install.sh     # adds it to your applications menu
+```
+
+**Windows** (needs LLVM, CMake, Ninja and the Visual Studio Build Tools; see the top of [build.ps1](build.ps1))
+
+```powershell
+.\build.ps1 -Package      # dist\quasivol-studio, and a .zip of it
+```
+
+`make test` (or `python3 tests/run.py`) runs the checks. They take less than a minute, and one of them runs with the network switched off.
+
+## Without the window
+
+```sh
+quasivol bake --resolution 512 --power 8 --output bulb.vdb
+quasivol render project.quasi --output frames --frames 1-120
+quasivol --help
+```
+
+## License
+
+[MIT](LICENSE). Parts by others, and programs it can work with, are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+Blender, Maya, Arnold and OpenVDB are names of their owners, who have nothing to do with this project.

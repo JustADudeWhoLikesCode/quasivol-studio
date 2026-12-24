@@ -1,0 +1,157 @@
+#include "spill.h"
+
+#include "../platform/posix.h"
+
+#include <cerrno>
+#include <cstdlib>
+#include <algorithm>
+#include <cstring>
+#include <utility>
+
+namespace mb {
+
+SpillStream::~SpillStream() { release(); }
+
+SpillStream::SpillStream(SpillStream&& o) noexcept { *this = std::move(o); }
+
+SpillStream& SpillStream::operator=(SpillStream&& o) noexcept {
+  if (this != &o) {
+    release();
+    countOnly_ = o.countOnly_;
+    cap_ = o.cap_;
+    dir_ = std::move(o.dir_);
+    prefix_ = std::move(o.prefix_);
+    path_ = std::move(o.path_);
+    fd_ = o.fd_;
+    chunks_ = std::move(o.chunks_);
+    memBytes_ = o.memBytes_;
+    total_ = o.total_;
+    onDisk_ = o.onDisk_;
+    failed_ = o.failed_;
+    err_ = std::move(o.err_);
+    o.fd_ = -1;
+    o.path_.clear();
+    o.total_ = o.onDisk_ = o.memBytes_ = 0;
+  }
+  return *this;
+}
+
+void SpillStream::configure(bool countOnly, uint64_t memoryCap, const std::string& dir, const std::string& prefix) {
+  release();
+  countOnly_ = countOnly;
+  cap_ = memoryCap;
+  dir_ = dir.empty() ? "." : dir;
+  prefix_ = prefix;
+  total_ = onDisk_ = 0;
+  failed_ = false;
+  err_.clear();
+}
+
+bool SpillStream::flushToDisk() {
+  if (fd_ < 0) {
+    std::string tmpl = dir_ + "/." + prefix_ + ".spill.XXXXXX";
+    std::vector<char> buf(tmpl.begin(), tmpl.end());
+    buf.push_back('\0');
+    fd_ = px::mkstemp(buf.data());
+    if (fd_ < 0) {
+      failed_ = true;
+      err_ = "cannot create temp file in '" + dir_ + "': " + std::strerror(errno);
+      return false;
+    }
+    path_ = buf.data();
+  }
+  for (size_t c = 0; c < chunks_.size(); ++c) {
+    const size_t len = size_t(std::min<uint64_t>(kChunk, memBytes_ - uint64_t(c) * kChunk));
+    size_t done = 0;
+    while (done < len) {
+      const ssize_t w = px::write(fd_, chunks_[c].get() + done, len - done);
+      if (w < 0) {
+        if (errno == EINTR) continue;
+        failed_ = true;
+        err_ = std::string("writing temp file failed: ") + std::strerror(errno);
+        return false;
+      }
+      done += size_t(w);
+    }
+  }
+  onDisk_ += memBytes_;
+  chunks_.clear();
+  memBytes_ = 0;
+  return true;
+}
+
+bool SpillStream::append(const uint8_t* data, size_t n) {
+  total_ += n;
+  if (countOnly_ || failed_) return !failed_;
+  if (cap_ > 0 && memBytes_ + n > cap_ && memBytes_ > 0) {
+    if (!flushToDisk()) return false;
+  }
+  while (n > 0) {
+    const size_t used = size_t(memBytes_ - uint64_t(chunks_.size() - (chunks_.empty() ? 0 : 1)) * kChunk);
+    if (chunks_.empty() || used == kChunk) {
+      chunks_.emplace_back(new uint8_t[kChunk]);  // uninitialised: every byte is written before it is read
+      continue;
+    }
+    const size_t take = std::min(n, kChunk - used);
+    std::memcpy(chunks_.back().get() + used, data, take);
+    memBytes_ += take;
+    data += take;
+    n -= take;
+  }
+  return true;
+}
+
+bool SpillStream::copyTo(FILE* out, std::string& err) {
+  if (failed_) {
+    err = err_;
+    return false;
+  }
+  if (fd_ >= 0 && onDisk_ > 0) {
+    if (px::seek(fd_, 0) < 0) {
+      err = std::string("seek in temp file failed: ") + std::strerror(errno);
+      return false;
+    }
+    std::vector<uint8_t> buf(4u << 20);
+    uint64_t left = onDisk_;
+    while (left > 0) {
+      const ssize_t r = px::read(fd_, buf.data(), size_t(std::min<uint64_t>(left, buf.size())));
+      if (r < 0) {
+        if (errno == EINTR) continue;
+        err = std::string("reading temp file failed: ") + std::strerror(errno);
+        return false;
+      }
+      if (r == 0) {
+        err = "temp file ended early";
+        return false;
+      }
+      if (std::fwrite(buf.data(), 1, size_t(r), out) != size_t(r)) {
+        err = std::string("write failed: ") + std::strerror(errno);
+        return false;
+      }
+      left -= uint64_t(r);
+    }
+  }
+  for (size_t c = 0; c < chunks_.size(); ++c) {
+    const size_t len = size_t(std::min<uint64_t>(kChunk, memBytes_ - uint64_t(c) * kChunk));
+    if (std::fwrite(chunks_[c].get(), 1, len, out) != len) {
+      err = std::string("write failed: ") + std::strerror(errno);
+      return false;
+    }
+  }
+  return true;
+}
+
+void SpillStream::release() {
+  if (fd_ >= 0) {
+    px::close(fd_);
+    fd_ = -1;
+  }
+  if (!path_.empty()) {
+    px::unlink(path_.c_str());
+    path_.clear();
+  }
+  std::vector<std::unique_ptr<uint8_t[]>>().swap(chunks_);
+  memBytes_ = 0;
+}
+
+}  // namespace mb

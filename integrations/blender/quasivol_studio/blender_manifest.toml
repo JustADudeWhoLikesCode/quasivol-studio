@@ -1,0 +1,13 @@
+schema_version = "1.0.0"
+id = "quasivol_studio"
+version = "0.1.0"
+name = "QuasiVol Studio"
+tagline = "Open QuasiVol projects, and place fractals with a cube"
+maintainer = "QuasiVol Studio contributors"
+type = "add-on"
+tags = ["Import-Export", "Render"]
+blender_version_min = "4.2.0"
+license = ["SPDX:MIT"]
+
+[permissions]
+files = "Read .quasi projects and volumes, write .config files"

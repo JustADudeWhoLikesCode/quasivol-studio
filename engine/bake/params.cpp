@@ -1,0 +1,826 @@
+#include "params.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <sstream>
+
+#include "common.h"
+
+namespace mb {
+
+const char* gridName(GridKind k) {
+  switch (k) {
+    case GRID_DENSITY: return "density";
+    case GRID_TRAP: return "trap";
+    case GRID_ITERATION: return "iteration";
+    case GRID_GLOW: return "glow";
+    default: return "?";
+  }
+}
+
+bool FrameParams::hasGrid(GridKind k) const {
+  return std::find(grids.begin(), grids.end(), k) != grids.end();
+}
+
+const char* interpName(Interp i) {
+  switch (i) {
+    case Interp::Constant: return "constant";
+    case Interp::Linear: return "linear";
+    case Interp::EaseIn: return "ease-in";
+    case Interp::EaseOut: return "ease-out";
+    case Interp::EaseInOut: return "ease-in-out";
+    case Interp::Smooth: return "smooth";
+    case Interp::Smoother: return "smoother";
+    case Interp::Sine: return "sine";
+    case Interp::Spline: return "spline";
+  }
+  return "?";
+}
+
+namespace {
+
+const std::vector<ParamSpec> kSpecs = {
+    // ---------------------------------------------------------------- Fractal
+    {"engine", "language", PType::Choice, false, "cpp", "cpp|python|lean", "Fractal",
+     "Language the formula runs in. cpp is built in and by far the fastest; python and lean run the files in kernels/."},
+    {"kernel", "", PType::Text, false, "", "", "Fractal",
+     "Your own formula: a .py, .lean or .cpp file (see docs/KERNELS.md). It runs as a program with your permissions."},
+    {"kernel_tool", "", PType::Text, false, "", "", "Fractal",
+     "The python, lean or C++ compiler program to use for it. Empty = the first one found."},
+    {"power", "exponent n", PType::Number, true, "8", "", "Fractal",
+     "Mandelbulb exponent. Whole numbers 2-16 use a fast exact path; any real value >= 1 works."},
+    {"iterations", "levels iter", PType::Number, true, "12", "", "Fractal",
+     "Maximum iterations (the detail levels of the fractal). Fractional values blend smoothly, so it animates without popping."},
+    {"bailout", "escape_radius", PType::Number, true, "2", "", "Fractal",
+     "Escape radius. Points whose orbit leaves this radius are outside the fractal."},
+    {"formula", "", PType::Choice, false, "standard", "standard|latitude", "Fractal",
+     "Triplex power formula: 'standard' (White/Nylander, polar angle) or 'latitude' (Daniel White's original form)."},
+    {"theta_phase", "", PType::Number, true, "0", "", "Fractal",
+     "Angle in degrees added to n*theta each iteration. Animate it to make the bulb morph."},
+    {"phi_phase", "", PType::Number, true, "0", "", "Fractal",
+     "Angle in degrees added to n*phi each iteration. Animate it to twist the bulb."},
+    {"julia", "", PType::Bool, false, "off", "", "Fractal",
+     "Julia mode: every point uses the fixed constant (julia_x, julia_y, julia_z) instead of itself."},
+    {"julia_mix", "", PType::Number, true, "0", "", "Fractal",
+     "Blend from Mandelbulb (0) to Julia (1). Defaults to 1 when julia=on. Animate it to morph between them."},
+    {"julia_x", "", PType::Number, true, "-0.4", "", "Fractal", "Julia constant, x component."},
+    {"julia_y", "", PType::Number, true, "0.7", "", "Fractal", "Julia constant, y component."},
+    {"julia_z", "", PType::Number, true, "-0.5", "", "Fractal", "Julia constant, z component."},
+    {"rotation_x", "rot_x", PType::Number, true, "0", "", "Fractal",
+     "Turns the finished fractal around the X axis inside the volume, in degrees. Like Blender's XYZ rotation: X first, "
+     "then Y, then Z."},
+    {"rotation_y", "rot_y", PType::Number, true, "0", "", "Fractal", "Rotation around the Y axis, in degrees."},
+    {"rotation_z", "rot_z", PType::Number, true, "0", "", "Fractal", "Rotation around the Z axis, in degrees."},
+
+    // ---------------------------------------------------------------- Density
+    {"edge", "softness", PType::Number, true, "1", "", "Density",
+     "Width in voxels of the anti-aliased density falloff just outside the surface (0 = hard edge)."},
+    {"density_scale", "", PType::Number, true, "1", "", "Density",
+     "Multiplier for the stored density values (1 = inside the fractal is density 1)."},
+    {"threshold", "", PType::Number, false, "0.001", "", "Density",
+     "Values at or below this are left inactive, which keeps the VDB sparse."},
+    {"trap", "trap_mode", PType::Choice, false, "origin", "origin|x|y|z|sphere", "Density",
+     "Orbit trap stored in the 'trap' grid: closest approach to the origin, to a plane (x/y/z), or to a sphere."},
+    {"trap_radius", "", PType::Number, true, "0.5", "", "Density", "Radius of the sphere used by trap=sphere."},
+    {"glow_radius", "", PType::Number, true, "0.05", "", "Density",
+     "Falloff distance (fractal units) of the 'glow' grid: glow = exp(-distance / glow_radius)."},
+
+    // ---------------------------------------------------------------- Volume
+    {"resolution", "res", PType::Integer, false, "512", "", "Volume",
+     "Voxels across the longest side of the bounds. Doubling it gives ~4-8x the voxels and time."},
+    {"voxel_size", "", PType::Number, false, "0", "", "Volume",
+     "Voxel size in fractal units. Overrides resolution when > 0."},
+    {"bounds", "", PType::Text, false, "auto", "", "Volume",
+     "'auto' fits the fractal (union over all frames of an animation), a radius R for the cube [-R,R]^3, "
+     "or x0,y0,z0,x1,y1,z1. Explicit bounds crop the fractal, useful for cutaways."},
+    {"cube", "fixed_cube", PType::Bool, false, "on", "", "Volume",
+     "Give every frame the same cube, centred on the fractal's centre: auto bounds become a cube, and 8 empty voxels "
+     "mark the corners of the bounds so Blender measures the same box in every frame. Off = tight, uncentred bounds."},
+    {"padding", "", PType::Number, false, "2", "", "Volume", "Empty voxels added around auto bounds."},
+    {"scale", "world_scale", PType::Number, false, "1", "", "Volume",
+     "Blender units per fractal unit. The power-8 bulb is about 2.3 fractal units across."},
+
+    // ---------------------------------------------------------------- Output
+    {"output", "out o", PType::Text, false, "", "", "Output",
+     "Output .vdb path. In animations '####' becomes the zero-padded frame number. "
+     "Default: mandelbulb.vdb or mandelbulb_####.vdb."},
+    {"grids", "", PType::Text, false, "density", "", "Output",
+     "Comma list of grids to write: density, trap, iteration, glow (or 'all'). "
+     "Extra grids share the density topology except glow."},
+    {"precision", "", PType::Choice, false, "half", "half|float", "Output",
+     "Stored precision: half (16-bit, about half the file size, what Blender's own caches use) or float (32-bit)."},
+    {"compression", "", PType::Choice, false, "zip", "zip|none", "Output",
+     "zip makes smaller files; none writes faster and loads slightly faster."},
+    {"zip_level", "", PType::Integer, false, "6", "", "Output", "zlib level 1 (fast) to 9 (small)."},
+    {"report", "", PType::Bool, false, "on", "", "Output",
+     "Write a CSV report (one row per frame) next to the output files."},
+    {"zip_every", "", PType::Integer, false, "0", "", "Output",
+     "In animations, pack every N finished frames into one .zip next to them (0 = no zips). With zip_every_gb "
+     "as well, whichever comes first closes the zip."},
+    {"zip_every_gb", "", PType::Number, false, "0", "", "Output",
+     "In animations, start a new .zip before the current one would grow past this many GB (0 = no size limit)."},
+    {"zip_delete", "", PType::Bool, false, "off", "", "Output",
+     "Delete the .vdb files of a zip once it is written and checked, to save disk space."},
+    {"zip_repeats", "", PType::Choice, false, "link", "link|copy", "Output",
+     "How a zip stores frames identical to an earlier one in it: 'link' takes no space and unpacks on macOS and "
+     "Linux; 'copy' stores every frame in full, for Windows or exFAT drives."},
+
+    // ---------------------------------------------------------------- Animation
+    {"frames", "frame_range", PType::Text, false, "1", "", "Animation",
+     "Frame range such as 1-120. A single number renders a single frame."},
+    {"step", "frame_step", PType::Integer, false, "1", "", "Animation", "Render every Nth frame."},
+    {"fps", "", PType::Number, false, "24", "", "Animation", "Frames per second, used by the 'time' variable."},
+    {"resume", "skip_existing", PType::Bool, false, "off", "", "Animation",
+     "Skip frames whose .vdb already exists (continue an interrupted render)."},
+
+    // ---------------------------------------------------------------- Performance
+    {"threads", "j", PType::Integer, false, "0", "", "Performance", "Worker threads (0 = every core)."},
+    {"preflight", "", PType::Bool, false, "on", "", "Performance",
+     "Run small trial renders first to estimate file size, RAM and time."},
+    {"exact_interior", "", PType::Bool, false, "off", "", "Performance",
+     "Evaluate every interior voxel instead of the faster block-shell test. Results almost never differ."},
+    {"de_safety", "", PType::Number, false, "0.5", "", "Performance",
+     "Safety factor (0-1] on the distance estimate used to skip empty space. Lower is more conservative."},
+    {"memory_limit", "", PType::Number, false, "2", "", "Performance",
+     "GB of finished voxel data kept in RAM before it is spilled to a temp file next to the output."},
+};
+
+const char* kGroups[] = {"Fractal", "Density", "Volume", "Output", "Animation", "Performance"};
+
+struct InterpAlias {
+  const char* name;
+  Interp interp;
+};
+const InterpAlias kInterps[] = {
+    {"linear", Interp::Linear},        {"lin", Interp::Linear},
+    {"constant", Interp::Constant},    {"step", Interp::Constant},
+    {"hold", Interp::Constant},        {"ease-in", Interp::EaseIn},
+    {"easein", Interp::EaseIn},        {"ease-out", Interp::EaseOut},
+    {"easeout", Interp::EaseOut},      {"ease-in-out", Interp::EaseInOut},
+    {"easeinout", Interp::EaseInOut},  {"ease", Interp::EaseInOut},
+    {"smooth", Interp::Smooth},        {"smoothstep", Interp::Smooth},
+    {"smoother", Interp::Smoother},    {"smootherstep", Interp::Smoother},
+    {"sine", Interp::Sine},            {"spline", Interp::Spline},
+    {"catmull-rom", Interp::Spline},   {"bezier", Interp::Spline},
+};
+
+bool lookupInterp(const std::string& s, Interp& out) {
+  std::string n = toLower(trim(s));
+  for (char& c : n)
+    if (c == '_') c = '-';
+  for (const auto& a : kInterps) {
+    if (n == a.name) {
+      out = a.interp;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool parseFrameRange(const std::string& s, int& a, int& b) {
+  std::string t = trim(s);
+  long long x = 0, y = 0;
+  if (parseInteger(t, x)) {
+    a = b = int(x);
+    return true;
+  }
+  for (const char* sep : {"..", ":", " to ", "-"}) {
+    const size_t p = t.find(sep, sep[0] == '-' ? 1 : 0);  // allow a leading minus sign
+    if (p == std::string::npos) continue;
+    if (parseInteger(t.substr(0, p), x) && parseInteger(t.substr(p + std::strlen(sep)), y)) {
+      a = int(std::min(x, y));
+      b = int(std::max(x, y));
+      return true;
+    }
+  }
+  return false;
+}
+
+bool parseGrids(const std::string& s, std::vector<GridKind>& out, std::string& err) {
+  bool want[GRID_COUNT] = {false, false, false, false};
+  for (const std::string& raw : splitList(s, ", ;+")) {
+    const std::string n = toLower(raw);
+    if (n == "all") {
+      for (bool& w : want) w = true;
+    } else if (n == "density") {
+      want[GRID_DENSITY] = true;
+    } else if (n == "trap" || n == "orbit_trap" || n == "orbittrap") {
+      want[GRID_TRAP] = true;
+    } else if (n == "iteration" || n == "iterations" || n == "iter" || n == "escape") {
+      want[GRID_ITERATION] = true;
+    } else if (n == "glow") {
+      want[GRID_GLOW] = true;
+    } else {
+      err = "unknown grid '" + raw + "' (choose from density, trap, iteration, glow, all)";
+      return false;
+    }
+  }
+  out.clear();
+  for (int k = 0; k < GRID_COUNT; ++k)
+    if (want[k]) out.push_back(GridKind(k));
+  if (out.empty()) {
+    err = "'grids' must list at least one grid";
+    return false;
+  }
+  return true;
+}
+
+bool parseBounds(const std::string& s, FrameParams& p, std::string& err) {
+  const std::string t = toLower(trim(s));
+  if (t == "auto" || t.empty()) {
+    p.autoBounds = true;
+    return true;
+  }
+  const auto parts = splitList(t, ", ");
+  double v[6];
+  if (parts.size() == 1 && parseNumber(parts[0], v[0]) && v[0] > 0) {
+    p.autoBounds = false;
+    for (int a = 0; a < 3; ++a) {
+      p.bmin[a] = -v[0];
+      p.bmax[a] = v[0];
+    }
+    return true;
+  }
+  if (parts.size() == 6) {
+    for (int i = 0; i < 6; ++i) {
+      if (!parseNumber(parts[i], v[i])) {
+        err = "bad number '" + parts[i] + "' in bounds";
+        return false;
+      }
+    }
+    p.autoBounds = false;
+    for (int a = 0; a < 3; ++a) {
+      p.bmin[a] = std::min(v[a], v[a + 3]);
+      p.bmax[a] = std::max(v[a], v[a + 3]);
+      if (p.bmax[a] - p.bmin[a] <= 0) {
+        err = "bounds have zero size on an axis";
+        return false;
+      }
+    }
+    return true;
+  }
+  err = "bounds must be 'auto', a radius, or x0,y0,z0,x1,y1,z1";
+  return false;
+}
+
+// Strips a comment: '#' at line start or after whitespace, or '//' anywhere outside quotes.
+std::string stripComment(const std::string& line) {
+  bool quote = false;
+  for (size_t i = 0; i < line.size(); ++i) {
+    const char c = line[i];
+    if (c == '"') quote = !quote;
+    if (quote) continue;
+    if (c == '#' && (i == 0 || std::isspace(static_cast<unsigned char>(line[i - 1])))) return line.substr(0, i);
+    if (c == '/' && i + 1 < line.size() && line[i + 1] == '/') return line.substr(0, i);
+  }
+  return line;
+}
+
+std::string closestName(const std::string& name) {
+  // Suggest a parameter for typos: smallest edit distance.
+  auto dist = [](const std::string& a, const std::string& b) {
+    std::vector<size_t> prev(b.size() + 1), cur(b.size() + 1);
+    for (size_t j = 0; j <= b.size(); ++j) prev[j] = j;
+    for (size_t i = 1; i <= a.size(); ++i) {
+      cur[0] = i;
+      for (size_t j = 1; j <= b.size(); ++j)
+        cur[j] = std::min({prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] != b[j - 1])});
+      std::swap(prev, cur);
+    }
+    return prev[b.size()];
+  };
+  std::string best;
+  size_t bestD = 3;
+  for (const auto& s : kSpecs) {
+    const size_t d = dist(name, s.name);
+    if (d < bestD) {
+      bestD = d;
+      best = s.name;
+    }
+  }
+  return best;
+}
+
+}  // namespace
+
+const std::vector<ParamSpec>& ParamSet::specs() { return kSpecs; }
+
+const ParamSpec* ParamSet::findSpec(const std::string& rawName) {
+  const std::string name = normalizeKey(rawName);
+  for (const auto& s : kSpecs) {
+    if (name == s.name) return &s;
+    for (const auto& a : splitList(s.aliases, " "))
+      if (name == a) return &s;
+  }
+  return nullptr;
+}
+
+ParamSet::ParamSet() {
+  for (const auto& s : kSpecs) {
+    std::string err;
+    State& st = states_[s.name];
+    st.spec = &s;
+    st.raw = s.def;
+    if (s.type == PType::Number || s.type == PType::Integer) st.expr = Expr::parse(s.def, err);
+  }
+}
+
+const ParamSet::State& ParamSet::state(const std::string& name) const { return states_.at(name); }
+
+bool ParamSet::set(const std::string& rawName, const std::string& rawValue, Source src, std::string& err) {
+  const ParamSpec* spec = findSpec(rawName);
+  if (!spec) {
+    err = "unknown parameter '" + rawName + "'";
+    const std::string sug = closestName(normalizeKey(rawName));
+    if (!sug.empty()) err += " (did you mean '" + sug + "'?)";
+    return false;
+  }
+  const std::string value = unquote(rawValue);
+  State& st = states_[spec->name];
+  switch (spec->type) {
+    case PType::Number:
+    case PType::Integer: {
+      std::string perr;
+      auto e = Expr::parse(value, perr);
+      if (!e) {
+        err = std::string(spec->name) + ": " + perr;
+        return false;
+      }
+      if (!e->isConstant() && !spec->animatable) {
+        err = std::string(spec->name) + " cannot be animated; give it a constant value";
+        return false;
+      }
+      if (spec->type == PType::Integer) {
+        const double v = e->eval(ExprContext{});
+        if (std::fabs(v - std::round(v)) > 1e-9) {
+          err = std::string(spec->name) + " must be a whole number";
+          return false;
+        }
+      }
+      st.expr = e;
+      break;
+    }
+    case PType::Bool: {
+      bool b;
+      if (!parseBoolean(value, b)) {
+        err = std::string(spec->name) + " must be on/off (got '" + value + "')";
+        return false;
+      }
+      break;
+    }
+    case PType::Choice: {
+      const std::string v = toLower(value);
+      bool ok = false;
+      for (const auto& c : splitList(spec->choices, "|")) ok |= (c == v);
+      if (!ok) {
+        err = std::string(spec->name) + " must be one of " + spec->choices + " (got '" + value + "')";
+        return false;
+      }
+      break;
+    }
+    case PType::Text:
+      break;
+  }
+  st.raw = (spec->type == PType::Choice) ? toLower(value) : value;
+  if (src == kCommandLine && !st.keys.empty()) {
+    warnings.push_back(std::string("--") + spec->name + " on the command line replaces its keyframes");
+    st.keys.clear();
+  }
+  st.source = src;
+  return true;
+}
+
+bool ParamSet::addKey(double frame, const std::string& rawName, const std::string& value,
+                      const std::string& interp, std::string& err) {
+  const ParamSpec* spec = findSpec(rawName);
+  if (!spec) {
+    err = "unknown parameter '" + rawName + "' in keyframe";
+    return false;
+  }
+  if (!spec->animatable) {
+    err = std::string(spec->name) + " cannot be keyframed";
+    return false;
+  }
+  std::string perr;
+  auto e = Expr::parse(unquote(value), perr);
+  if (!e) {
+    err = std::string(spec->name) + " keyframe: " + perr;
+    return false;
+  }
+  Interp ip = Interp::Linear;
+  if (!interp.empty() && !lookupInterp(interp, ip)) {
+    err = "unknown interpolation '" + interp +
+          "' (linear, constant, ease-in, ease-out, ease-in-out, smooth, smoother, sine, spline)";
+    return false;
+  }
+  State& st = states_[spec->name];
+  if (st.source == kCommandLine) return true;  // command line wins over the config file
+  auto it = std::find_if(st.keys.begin(), st.keys.end(), [&](const Keyframe& k) { return k.frame == frame; });
+  if (it != st.keys.end()) *it = Keyframe{frame, e, ip};
+  else st.keys.push_back(Keyframe{frame, e, ip});
+  std::sort(st.keys.begin(), st.keys.end(), [](const Keyframe& a, const Keyframe& b) { return a.frame < b.frame; });
+  return true;
+}
+
+bool ParamSet::loadFile(const std::string& path, std::string& err) {
+  std::ifstream in(path);
+  if (!in) {
+    err = "cannot open config file '" + path + "'";
+    return false;
+  }
+  std::string line;
+  int lineNo = 0;
+  while (std::getline(in, line)) {
+    ++lineNo;
+    const std::string where = path + ":" + std::to_string(lineNo) + ": ";
+    std::string s = trim(stripComment(line));
+    if (s.empty()) continue;
+
+    // Keyframe:  key <frame> <param> [=] <value> [interpolation]
+    std::istringstream ls(s);
+    std::string first;
+    ls >> first;
+    const std::string firstLower = toLower(first);
+    if (firstLower == "key" || firstLower == "keyframe") {
+      std::vector<std::string> tok;
+      std::string t;
+      while (ls >> t) tok.push_back(t);
+      if (tok.size() < 3) {
+        err = where + "expected: key <frame> <parameter> <value> [interpolation]";
+        return false;
+      }
+      double frame;
+      if (!parseNumber(tok[0], frame)) {
+        err = where + "bad frame number '" + tok[0] + "'";
+        return false;
+      }
+      std::string name = tok[1];
+      size_t vi = 2;
+      if (!name.empty() && name.back() == '=') name.pop_back();
+      if (vi < tok.size() && tok[vi] == "=") ++vi;
+      if (vi >= tok.size()) {
+        err = where + "missing keyframe value";
+        return false;
+      }
+      std::string interp;
+      Interp dummy;
+      size_t vend = tok.size();
+      if (vend - vi >= 2 && lookupInterp(tok.back(), dummy)) {
+        interp = tok.back();
+        --vend;
+      }
+      std::string value;
+      for (size_t i = vi; i < vend; ++i) value += (i > vi ? " " : "") + tok[i];
+      if (!addKey(frame, name, value, interp, err)) {
+        err = where + err;
+        return false;
+      }
+      continue;
+    }
+
+    // Assignment:  name = value   (or name: value)
+    size_t p = s.find('=');
+    const size_t c = s.find(':');
+    if (p == std::string::npos || (c != std::string::npos && c < p)) p = c;
+    if (p == std::string::npos) {
+      err = where + "expected 'name = value' or 'key <frame> <name> <value>'";
+      return false;
+    }
+    if (!set(trim(s.substr(0, p)), trim(s.substr(p + 1)), kConfig, err)) {
+      err = where + err;
+      return false;
+    }
+  }
+  return true;
+}
+
+ExprContext ParamSet::contextFor(double frame) const {
+  ExprContext c;
+  c.frame = frame;
+  c.start = start_;
+  c.end = end_;
+  c.fps = fps_;
+  c.t = end_ > start_ ? (frame - start_) / double(end_ - start_) : 0.0;
+  c.time = (frame - start_) / fps_;
+  return c;
+}
+
+double ParamSet::interpolate(const State& st, const ExprContext& ctx) const {
+  const auto& k = st.keys;
+  auto valueAt = [&](size_t i) { return k[i].value->eval(contextFor(k[i].frame)); };
+  const double f = ctx.frame;
+  if (k.size() == 1 || f <= k.front().frame) return valueAt(0);
+  if (f >= k.back().frame) return valueAt(k.size() - 1);
+  size_t i = 0;
+  while (i + 1 < k.size() && k[i + 1].frame <= f) ++i;
+  const double f0 = k[i].frame, f1 = k[i + 1].frame;
+  const double u = (f - f0) / (f1 - f0);
+  const double v0 = valueAt(i), v1 = valueAt(i + 1);
+  double e = u;
+  switch (k[i].interp) {
+    case Interp::Constant: return v0;
+    case Interp::Linear: e = u; break;
+    case Interp::EaseIn: e = u * u * u; break;
+    case Interp::EaseOut: e = 1 - std::pow(1 - u, 3); break;
+    case Interp::EaseInOut: e = u < 0.5 ? 4 * u * u * u : 1 - std::pow(-2 * u + 2, 3) / 2; break;
+    case Interp::Smooth: e = u * u * (3 - 2 * u); break;
+    case Interp::Smoother: e = u * u * u * (u * (u * 6 - 15) + 10); break;
+    case Interp::Sine: e = -(std::cos(M_PI * u) - 1) / 2; break;
+    case Interp::Spline: {
+      // Cubic Hermite through the keys with finite-difference (Catmull-Rom style) tangents.
+      const double dt = f1 - f0;
+      const double m0 = i > 0 ? (v1 - valueAt(i - 1)) / (f1 - k[i - 1].frame) : (v1 - v0) / dt;
+      const double m1 = i + 2 < k.size() ? (valueAt(i + 2) - v0) / (k[i + 2].frame - f0) : (v1 - v0) / dt;
+      const double u2 = u * u, u3 = u2 * u;
+      return (2 * u3 - 3 * u2 + 1) * v0 + (u3 - 2 * u2 + u) * dt * m0 + (-2 * u3 + 3 * u2) * v1 +
+             (u3 - u2) * dt * m1;
+    }
+  }
+  return v0 + (v1 - v0) * e;
+}
+
+double ParamSet::number(const std::string& name, const ExprContext& ctx) const {
+  const State& st = state(name);
+  if (!st.keys.empty()) return interpolate(st, ctx);
+  return st.expr ? st.expr->eval(ctx) : 0.0;
+}
+
+bool ParamSet::boolean(const std::string& name) const {
+  bool b = false;
+  parseBoolean(state(name).raw, b);
+  return b;
+}
+
+double ParamSet::constant(const std::string& name) const { return number(name, ExprContext{}); }
+
+std::string ParamSet::text(const std::string& name) const { return state(name).raw; }
+
+FrameParams ParamSet::evaluate(int frame) const {
+  const ExprContext ctx = contextFor(frame);
+  FrameParams p;
+  p.frame = frame;
+  p.power = number("power", ctx);
+  p.iterations = number("iterations", ctx);
+  p.bailout = number("bailout", ctx);
+  p.thetaPhase = number("theta_phase", ctx);
+  p.phiPhase = number("phi_phase", ctx);
+  const State& jm = state("julia_mix");
+  if (jm.source == kDefault && jm.keys.empty()) p.juliaMix = boolean("julia") ? 1.0 : 0.0;
+  else p.juliaMix = number("julia_mix", ctx);
+  p.juliaX = number("julia_x", ctx);
+  p.juliaY = number("julia_y", ctx);
+  p.juliaZ = number("julia_z", ctx);
+  // Whole turns are dropped, so the last frame of a full spin is the same frame as the first.
+  p.rotX = std::remainder(number("rotation_x", ctx), 360.0);
+  p.rotY = std::remainder(number("rotation_y", ctx), 360.0);
+  p.rotZ = std::remainder(number("rotation_z", ctx), 360.0);
+  p.formula = text("formula") == "latitude" ? Formula::Latitude : Formula::Standard;
+  const std::string trap = text("trap");
+  p.trap = trap == "x"        ? TrapMode::PlaneX
+           : trap == "y"      ? TrapMode::PlaneY
+           : trap == "z"      ? TrapMode::PlaneZ
+           : trap == "sphere" ? TrapMode::Sphere
+                              : TrapMode::Origin;
+  p.trapRadius = number("trap_radius", ctx);
+
+  p.edge = number("edge", ctx);
+  p.glowRadius = number("glow_radius", ctx);
+  p.densityScale = number("density_scale", ctx);
+  p.threshold = number("threshold", ctx);
+
+  p.resolution = int(std::lround(number("resolution", ctx)));
+  p.voxelSize = number("voxel_size", ctx);
+  std::string err;
+  parseBounds(text("bounds"), p, err);
+  p.cube = boolean("cube");
+  p.padding = number("padding", ctx);
+  p.scale = number("scale", ctx);
+
+  parseGrids(text("grids"), p.grids, err);
+  p.half = text("precision") != "float";
+  p.zip = text("compression") != "none";
+  p.zipLevel = int(std::lround(number("zip_level", ctx)));
+
+  p.threads = int(std::lround(number("threads", ctx)));
+  p.exactInterior = boolean("exact_interior");
+  p.deSafety = number("de_safety", ctx);
+  p.memoryLimitGB = number("memory_limit", ctx);
+  return p;
+}
+
+bool ParamSet::finalize(std::string& err) {
+  if (!parseFrameRange(text("frames"), start_, end_)) {
+    err = "frames: expected a frame or a range like 1-120 (got '" + text("frames") + "')";
+    return false;
+  }
+  step_ = std::max(1, int(std::lround(number("step", ExprContext{}))));
+  fps_ = number("fps", ExprContext{});
+  if (!(fps_ > 0)) {
+    err = "fps must be > 0";
+    return false;
+  }
+  if (number("zip_every", ExprContext{}) < 0 || !(number("zip_every_gb", ExprContext{}) >= 0)) {
+    err = "zip_every and zip_every_gb must be >= 0 (0 = off)";
+    return false;
+  }
+  {
+    FrameParams tmp;
+    if (!parseBounds(text("bounds"), tmp, err)) return false;
+    if (!parseGrids(text("grids"), tmp.grids, err)) return false;
+  }
+  // Validate every frame so a bad expression fails now, not at frame 97.
+  for (int f : frameList()) {
+    const FrameParams p = evaluate(f);
+    auto bad = [&](const char* what) {
+      err = sfmt("frame %d: %s", f, what);
+      return false;
+    };
+    auto finite = [](double v) { return std::isfinite(v); };
+    if (!finite(p.power) || p.power < 1.0 || p.power > 32.0) return bad("power must be in [1, 32]");
+    if (!finite(p.iterations) || p.iterations < 1.0 || p.iterations > 500.0)
+      return bad("iterations must be in [1, 500]");
+    if (!finite(p.bailout) || p.bailout < 1.05 || p.bailout > 1000.0) return bad("bailout must be in [1.05, 1000]");
+    if (!finite(p.thetaPhase) || !finite(p.phiPhase)) return bad("phases must be finite");
+    if (!finite(p.juliaMix) || !finite(p.juliaX) || !finite(p.juliaY) || !finite(p.juliaZ))
+      return bad("julia values must be finite");
+    if (!finite(p.rotX) || !finite(p.rotY) || !finite(p.rotZ)) return bad("rotation values must be finite");
+    if (!finite(p.trapRadius)) return bad("trap_radius must be finite");
+    if (!finite(p.edge) || p.edge < 0 || p.edge > 64) return bad("edge must be in [0, 64] voxels");
+    if (!finite(p.glowRadius) || p.glowRadius <= 0) return bad("glow_radius must be > 0");
+    if (!finite(p.densityScale) || p.densityScale < 0) return bad("density_scale must be >= 0");
+    if (!finite(p.threshold) || p.threshold < 0 || p.threshold >= 1) return bad("threshold must be in [0, 1)");
+    if (p.resolution < 8 || p.resolution > 16384) return bad("resolution must be in [8, 16384]");
+    if (!finite(p.voxelSize) || p.voxelSize < 0) return bad("voxel_size must be >= 0");
+    if (!finite(p.padding) || p.padding < 0) return bad("padding must be >= 0");
+    if (!finite(p.scale) || p.scale <= 0) return bad("scale must be > 0");
+    if (p.zipLevel < 0 || p.zipLevel > 9) return bad("zip_level must be in [0, 9]");
+    if (p.threads < 0) return bad("threads must be >= 0");
+    if (!finite(p.deSafety) || p.deSafety <= 0 || p.deSafety > 1) return bad("de_safety must be in (0, 1]");
+    if (!finite(p.memoryLimitGB) || p.memoryLimitGB <= 0) return bad("memory_limit must be > 0");
+  }
+  for (const auto& [name, st] : states_) {
+    if (!st.keys.empty() && st.expr && !st.expr->isConstant() && st.source != kDefault)
+      warnings.push_back(name + " has both an expression and keyframes; the keyframes win");
+  }
+  return true;
+}
+
+std::vector<int> ParamSet::frameList() const {
+  std::vector<int> f;
+  for (int i = start_; i <= end_; i += step_) f.push_back(i);
+  return f;
+}
+
+std::string ParamSet::outputPattern() const {
+  std::string out = text("output");
+  if (out.empty()) out = isAnimation() ? "mandelbulb_####.vdb" : "mandelbulb.vdb";
+  if (toLower(out).size() < 4 || toLower(out).substr(out.size() - 4) != ".vdb") out += ".vdb";
+  if (isAnimation() && out.find('#') == std::string::npos) out.insert(out.size() - 4, "_####");
+  return out;
+}
+
+std::string ParamSet::outputPath(int frame) const {
+  const std::string pat = outputPattern();
+  std::string out;
+  for (size_t i = 0; i < pat.size();) {
+    if (pat[i] == '#') {
+      size_t j = i;
+      while (j < pat.size() && pat[j] == '#') ++j;
+      const int width = int(j - i);
+      out += frame < 0 ? sfmt("-%0*d", width, -frame) : sfmt("%0*d", width, frame);
+      i = j;
+    } else {
+      out += pat[i++];
+    }
+  }
+  return out;
+}
+
+std::string ParamSet::outputStem() const {
+  const std::string pat = outputPattern();
+  std::string base = baseName(pat);
+  base = base.substr(0, base.size() - 4);  // drop .vdb
+  std::string stem;
+  for (char c : base)
+    if (c != '#') stem += c;
+  while (!stem.empty() && (stem.back() == '_' || stem.back() == '.' || stem.back() == '-')) stem.pop_back();
+  if (stem.empty()) stem = "mandelbulb";
+  const std::string dir = dirName(pat);
+  return (dir == "." ? "" : dir + "/") + stem;
+}
+
+std::string ParamSet::reportPath() const { return outputStem() + "_report.csv"; }
+
+std::string ParamSet::zipPath(int firstFrame, int lastFrame) const {
+  const std::string pat = baseName(outputPattern());
+  const size_t a = pat.find_last_of('#');
+  size_t b = a;
+  while (b != std::string::npos && b > 0 && pat[b - 1] == '#') --b;
+  const int width = a == std::string::npos ? 4 : int(a - b + 1);
+  return outputStem() + sfmt("_%0*d-%0*d.zip", width, firstFrame, width, lastFrame);
+}
+
+bool ParamSet::isAnimated(const std::string& name) const {
+  const State& st = state(name);
+  if (!st.spec->animatable) return false;
+  if (!st.keys.empty()) {
+    const double v0 = st.keys.front().value->eval(contextFor(st.keys.front().frame));
+    for (const auto& k : st.keys)
+      if (k.value->eval(contextFor(k.frame)) != v0 || !k.value->isConstant()) return isAnimation();
+    return false;
+  }
+  return st.expr && !st.expr->isConstant() && isAnimation();
+}
+
+std::vector<std::string> ParamSet::animatedNames() const {
+  std::vector<std::string> out;
+  for (const auto& s : kSpecs)
+    if (isAnimated(s.name)) out.push_back(s.name);
+  return out;
+}
+
+std::string ParamSet::describe(const std::string& name) const {
+  const State& st = state(name);
+  if (!st.keys.empty()) {
+    std::string s = "keys ";
+    for (size_t i = 0; i < st.keys.size(); ++i) {
+      const auto& k = st.keys[i];
+      if (i) s += ", ";
+      s += fmtNum(k.frame) + "→" + fmtNum(k.value->eval(contextFor(k.frame)));
+      if (i + 1 < st.keys.size() && k.interp != Interp::Linear) s += std::string(" (") + interpName(k.interp) + ")";
+    }
+    return s;
+  }
+  if (st.expr && !st.expr->isConstant()) {
+    const std::string& s = st.expr->text();
+    return "= " + (s.size() <= 110 ? s : s.substr(0, 100) + sfmt("… (%zu characters)", s.size()));
+  }
+  if (st.expr) return fmtNum(st.expr->eval(ExprContext{}));
+  return st.raw;
+}
+
+void ParamSet::printHelp(bool full) {
+  std::printf(
+      "Mandelbulb -> OpenVDB volume generator %s\n\n"
+      "USAGE\n"
+      "  quasivol bake [options]                  render one frame with the given parameters\n"
+      "  quasivol bake -c SETTINGS.txt [options] render an animation described in a settings file\n\n"
+      "COMMON OPTIONS\n"
+      "  -c, --config FILE     load parameters and keyframes from FILE (command-line options win)\n"
+      "  -o, --output PATH     output .vdb (use #### for frame numbers in animations)\n"
+      "  -r, --resolution N    voxels across the longest side (default 512)\n"
+      "  -p, --power X         Mandelbulb exponent (default 8)\n"
+      "  -i, --iterations X    iteration levels (default 12)\n"
+      "  -f, --frames A-B      frame range for animations\n"
+      "      --frame N         render only frame N of an animation (for previews)\n"
+      "  -j, --threads N       worker threads (default: all cores)\n"
+      "      --estimate        print the size / RAM / time estimate and exit without rendering\n"
+      "      --half | --float  storage precision (default half)\n"
+      "      --julia           Julia mode\n"
+      "  -q, --quiet           only print errors and the final summary\n"
+      "  -v, --verbose         print extra detail for every stage\n"
+      "      --no-color        disable ANSI colours\n"
+      "  -h, --help            this help;  --help-params lists every parameter in detail\n\n"
+      "Every parameter below can be given as --name value (or --name=value) and in a config file as\n"
+      "'name = value'. Parameters marked [anim] accept expressions of frame, t (0..1 over the range),\n"
+      "time (seconds), start, end, fps, e.g.  power = 2 + 10*t  and can be keyframed in config files:\n"
+      "  key 1   power 2   ease-in-out\n"
+      "  key 120 power 12\n"
+      "or anywhere with keys(), one 'frame value [mode]' per keyframe (the graph editor writes these):\n"
+      "  --power 'keys(1 8, 90 8 smooth, 150 5)'\n"
+      "  modes: linear constant smooth, bezier X1 Y1 X2 Y2 (the two handles), and sine quad cubic quart quint\n"
+      "  expo circ back bounce elastic with -in, -out or -in-out; last entry 'extend linear|cycle' is optional\n\n",
+      kVersion);
+  for (const char* g : kGroups) {
+    std::printf("%s\n", toLower(g) == "fractal" ? "FRACTAL" : toLower(g) == "density" ? "DENSITY & EXTRA GRIDS"
+                                                         : toLower(g) == "volume"    ? "VOLUME"
+                                                         : toLower(g) == "output"    ? "OUTPUT"
+                                                         : toLower(g) == "animation" ? "ANIMATION"
+                                                                                     : "PERFORMANCE");
+    for (const auto& s : kSpecs) {
+      if (std::string(s.group) != g) continue;
+      std::string head = std::string("  ") + s.name;
+      if (s.type == PType::Choice) head += std::string(" <") + s.choices + ">";
+      std::string def = s.def[0] ? s.def : "(auto)";
+      std::printf("%-34s default %-10s%s\n", head.c_str(), def.c_str(), s.animatable ? " [anim]" : "");
+      if (full) {
+        std::printf("      %s\n", s.help);
+        if (s.aliases[0]) std::printf("      aliases: %s\n", s.aliases);
+      }
+    }
+    std::printf("\n");
+  }
+  if (full) {
+    std::printf("EXPRESSION FUNCTIONS\n  %s\n  constants: pi tau e\n\n", exprFunctionList());
+    std::printf("KEYFRAME INTERPOLATION (applies from that key to the next)\n"
+                "  linear (default), constant, ease-in, ease-out, ease-in-out, smooth, smoother, sine, spline\n\n");
+  } else {
+    std::printf("Run with --help-params for a description of every parameter.\n");
+  }
+}
+
+}  // namespace mb

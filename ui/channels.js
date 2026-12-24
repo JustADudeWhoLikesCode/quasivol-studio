@@ -1,0 +1,172 @@
+// The fractal's settings, and those of them that can move: numbers, formulas
+// or keyframe curves, all stored as the text that the bake engine reads.
+import { S, remember, snapshot, touch, refresh, on } from "./core.js";
+import { pref } from "./prefs.js";
+import { compile, curveFrom, curveText, calcHandles, bakeCurve, newKey, nextKeyId, tidy, MODES } from "./curves.js";
+
+export const F = () => S.doc.fractal;
+export const C = () => F().curves;
+export const T = () => S.doc.scene.timeline;
+export const SPEC = {};  // name -> what the program says about it
+export function initSpecs(list) { for (const p of list) SPEC[p.name] = p; }
+
+// colour of the curve, slider range and step
+export const CHANNELS = {
+  power: { label: "Power", color: "#ff4d6d", min: 1, max: 16, step: 0.01, hint: "The exponent. 8 is the classic Mandelbulb. Whole numbers from 2 to 16 are fastest; anything from 1 to 32 works." },
+  iterations: { label: "Detail (iterations)", color: "#ecd9dd", min: 1, max: 40, step: 1, hint: "How often the formula repeats. More gives finer detail. Fractions blend smoothly." },
+  bailout: { label: "Bailout", color: "#a8909a", min: 1.1, max: 8, step: 0.01, adv: true, hint: "Points that get farther out than this have escaped." },
+  theta_phase: { label: "Theta twist", unit: "°", color: "#5fd0c5", min: -360, max: 360, step: 1, adv: true, hint: "Added to the polar angle at every step." },
+  phi_phase: { label: "Phi twist", unit: "°", color: "#ffa24d", min: -360, max: 360, step: 1, hint: "Added to the turn around the axis at every step." },
+  julia_mix: { label: "Julia blend", color: "#e879c6", min: 0, max: 1, step: 0.01, adv: true, hint: "0 is the Mandelbulb, 1 the Julia set, and between them a mixture." },
+  julia_x: { label: "Julia X", color: "#ff7f66", min: -1.5, max: 1.5, step: 0.01 },
+  julia_y: { label: "Julia Y", color: "#7ccf5a", min: -1.5, max: 1.5, step: 0.01 },
+  julia_z: { label: "Julia Z", color: "#6d8bff", min: -1.5, max: 1.5, step: 0.01 },
+  rotation_x: { label: "Rotation X", unit: "°", color: "#ff9b9b", min: -360, max: 360, step: 1 },
+  rotation_y: { label: "Rotation Y", unit: "°", color: "#a9e283", min: -360, max: 360, step: 1 },
+  rotation_z: { label: "Rotation Z", unit: "°", color: "#9db2ff", min: -360, max: 360, step: 1 },
+  edge: { label: "Edge softness", unit: "voxels", color: "#d7b98e", min: 0, max: 4, step: 0.1, hint: "How far the density fades out beyond the surface. 0 is a hard edge." },
+  density_scale: { label: "Density scale", color: "#b6a1ff", min: 0, max: 4, step: 0.01, adv: true },
+  trap_radius: { label: "Trap radius", color: "#9fb35f", min: 0, max: 2, step: 0.01, adv: true },
+  glow_radius: { label: "Glow radius", color: "#f0d264", min: 0.005, max: 0.5, step: 0.005, hint: "How far the glow grid reaches out from the surface." },
+};
+export const CHANS = Object.keys(CHANNELS);
+export const A = { ch: "power", hidden: new Set(), locked: new Set() };  // the active channel; hidden and locked curves
+
+export const get = key => {
+  const v = F().settings[key], p = SPEC[key];
+  if (v !== undefined && v !== null && v !== "") return p && p.type === "bool" ? v === true || v === "on" : v;
+  return p ? (p.type === "bool" ? p.default === "on" : p.type === "number" || p.type === "integer" ? (CHANNELS[key] ? p.default : +p.default) : p.default) : "";
+};
+export function put(key, v) {
+  if (v === "" || v === undefined || v === null) delete F().settings[key];
+  else F().settings[key] = v;
+}
+export const chanText = key => String(F().settings[key] ?? (key === "julia_mix" ? (get("julia") ? "1" : "0") : SPEC[key].default));
+export const isAnim = () => !!F().animated;
+export const frameRange = () => [T().start, Math.max(T().start, T().end)];
+export function ctxAt(f) {
+  const [a, b] = isAnim() ? frameRange() : [1, 1], fps = T().fps || 24;
+  return { frame: f, start: a, end: b, fps, t: b > a ? (f - a) / (b - a) : 0, time: (f - a) / fps };
+}
+export const valueAt = (key, f = S.frame) => compile(chanText(key)).fn(ctxAt(f));
+export const isMoving = key => { const c = compile(chanText(key)); return !c.error && !c.constant; };
+export const errorOf = key => compile(chanText(key)).error || "";
+export const shownChans = () => CHANS.filter(k => !A.hidden.has(k) && isMoving(k));
+// Curves the graph editor may change.
+export const editable = () => shownChans().filter(k => C()[k] && !A.locked.has(k));
+export const keyAt = (key, f) => C()[key] && C()[key].keys.find(k => Math.abs(k.f - f) < 1e-6);
+export const round4 = x => +(+x).toFixed(4);
+
+// Text typed by hand, or loaded, becomes an editable curve again.
+const synced = {};
+export function syncCurves() {
+  if (S.scope) return;  // defaults for new projects have no curves
+  for (const key of CHANS) {
+    const text = chanText(key);
+    if (synced[key] === text && (!C()[key] || C()[key].keys.length)) continue;
+    const c = compile(text);
+    if (!c.curve) delete C()[key];
+    else if (!good(C()[key], text)) C()[key] = curveFrom(c.curve);
+    synced[key] = text;
+  }
+}
+const renumber = keep => {
+  for (const k of CHANS) delete synced[k];
+  if (S.project !== A.of) { A.of = S.project; const v = S.doc.view || {}; A.hidden = new Set(v.hidden); A.locked = new Set(v.locked); }
+  // Numbers of keyframes must be new ones in this session.
+  for (const c of Object.values(C())) for (const k of c.keys || []) { k.id = nextKeyId(); if (!keep) k.s = k.sl = k.sr = false; }
+  syncCurves();
+};
+on("loaded", () => renumber(false));
+on("restored", () => renumber(true));
+// A stored curve is used only if it is complete and says the same as the setting's own text.
+function good(c, text) {
+  const pt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+  try {
+    return c && c.keys.length && ["hold", "linear", "cycle"].includes(c.extend) && c.keys.every(k => Number.isFinite(k.f) && Number.isFinite(k.v) && MODES.includes(k.mode) && pt(k.l) && pt(k.r)) && curveText(c) === text;
+  } catch (e) { return false; }
+}
+export function commitCurve(key) {
+  const c = C()[key];
+  if (!c) return;
+  if (!c.keys.length) delete C()[key];
+  else {
+    const held = new Map();
+    for (const k of c.keys) { const o = held.get(tidy(k.f, 3)); if (!o || (k.s && !o.s)) held.set(tidy(k.f, 3), k); }
+    c.keys = [...held.values()].sort((a, b) => a.f - b.f);
+    calcHandles(c);
+    put(key, curveText(c));
+  }
+  synced[key] = chanText(key);
+}
+
+// ---------- keyframes ----------
+export const eachSel = fn => { for (const key of editable()) for (const k of C()[key].keys) if (k.s || k.sl || k.sr) fn(k, C()[key], key); };
+export function changed(keys) { for (const k of keys || Object.keys(C())) commitCurve(k); touch(); }
+export function selectNone() { for (const c of Object.values(C())) for (const k of c.keys) k.s = k.sl = k.sr = false; }
+export function setAnimated(yes) {
+  F().animated = yes;
+  if (yes && T().end <= T().start) T().end = T().start + 119;
+}
+export function putKey(key, f, v) {
+  if (isMoving(key) && !C()[key]) return null;  // a formula can't take keyframes
+  if (!isAnim()) setAnimated(true);
+  const c = C()[key] || (C()[key] = { keys: [], extend: "hold" });
+  const old = keyAt(key, f);
+  if (old) { const d = v - old.v; old.v = v; old.l[1] += d; old.r[1] += d; return old; }
+  const before = c.keys.filter(k => k.f < f).pop();
+  const k = newKey(f, v, before ? before.mode : pref("keyMode"), before ? before.ease : "auto");
+  k.tl = k.tr = pref("keyHandles");
+  c.keys.push(k);
+  return k;
+}
+export function insertKeys(list) {
+  remember(); selectNone();
+  for (const key of list) { const k = putKey(key, S.frame, round4(valueAt(key))); if (k) k.s = true; }
+  changed();
+}
+export function toggleKey(key) {
+  if (A.locked.has(key)) return;
+  remember();
+  const k = keyAt(key, S.frame);
+  if (k) removeKeys(key, x => x === k); else { selectNone(); const n = putKey(key, S.frame, round4(valueAt(key))); if (n) n.s = true; }
+  A.ch = key;
+  changed();
+}
+export function removeKeys(key, test) {
+  const c = C()[key], now = round4(valueAt(key));
+  c.keys = c.keys.filter(k => !test(k));
+  if (!c.keys.length) { delete C()[key]; put(key, String(now)); synced[key] = chanText(key); }
+}
+export function deleteSelected() {
+  remember();
+  for (const key of editable()) removeKeys(key, k => k.s);
+  changed();
+}
+export function bakeChannel(key) {
+  remember();
+  if (!isAnim()) setAnimated(true);
+  const c = compile(chanText(key)), [a, b] = frameRange();
+  C()[key] = bakeCurve(f => c.fn(ctxAt(f)), a, b);
+  changed([key]);
+}
+// Typing or dragging a value: on an animated channel it sets a keyframe here.
+export function setValue(key, v) {
+  if (C()[key]) { putKey(key, S.frame, v); commitCurve(key); }
+  else if (!isMoving(key)) put(key, String(v));
+  A.ch = key;
+}
+export function setText(key, t) { put(key, t.trim()); if (key === "julia_mix" && !t.trim()) put(key, ""); syncCurves(); }
+export function setFrame(f, loose) {
+  const [a, b] = frameRange();
+  f = Math.round(f);
+  S.frame = loose ? f : Math.min(Math.max(f, a), b);
+  refresh();
+}
+export function jumpKey(dir, more = []) {
+  const all = new Set(more);
+  for (const key of shownChans()) if (C()[key]) for (const k of C()[key].keys) all.add(Math.round(k.f));
+  const L = [...all].sort((x, y) => x - y), n = dir > 0 ? L.find(f => f > S.frame) : L.reverse().find(f => f < S.frame);
+  if (n !== undefined) setFrame(n, true);
+}
+export { remember, snapshot };

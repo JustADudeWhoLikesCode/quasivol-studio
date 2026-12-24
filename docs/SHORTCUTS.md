@@ -1,0 +1,133 @@
+# Keyboard shortcuts
+
+All of them can be changed under Edit > Settings > Keyboard. The lists for the graph editor, the scene view and
+the material nodes work while the pointer is over that part of the window. `Ctrl/⌘` is Command on a Mac and Ctrl
+elsewhere; `Alt/⌥` is Option on a Mac.
+
+## Everywhere
+
+| Keys | What it does |
+| --- | --- |
+| `Alt/⌥ + N` or `Ctrl/⌘ + N` | New project |
+| `Ctrl/⌘ + O` | Open |
+| `Ctrl/⌘ + S` | Save |
+| `Shift + Ctrl/⌘ + S` | Save as |
+| `Alt/⌥ + U` | Unpack the volumes |
+| `Alt/⌥ + V` | Add a volume file |
+| `Alt/⌥ + C` | Read a cube from Blender or Maya |
+| `Alt/⌥ + B` | Open in Blender |
+| `Alt/⌥ + M` | Script for Maya |
+| `Ctrl/⌘ + Z` | Undo |
+| `Shift + Ctrl/⌘ + Z` or `Ctrl/⌘ + Y` | Redo |
+| `Ctrl/⌘ + ,` | Settings |
+| `Alt/⌥ + 1` or `Ctrl/⌘ + 1` | Fractal page |
+| `Alt/⌥ + 2` or `Ctrl/⌘ + 2` | Scene page |
+| `Alt/⌥ + 3` or `Ctrl/⌘ + 3` | Shading page |
+| `Alt/⌥ + 4` or `Ctrl/⌘ + 4` | Render page |
+| `P` | Switch between sketch and volume |
+| `Ctrl/⌘ + \` | Show or hide the side panel |
+| `Shift + Ctrl/⌘ + \` | Show or hide the bottom editor |
+| `Alt/⌥ + A` | Show or hide every advanced setting |
+| `F11` | Full screen |
+| `Alt/⌥ + 0` | Reset the panel sizes |
+| `Space` | Play or pause |
+| `Left` | One frame back |
+| `Right` | One frame on |
+| `Shift + Left` | First frame |
+| `Shift + Right` | Last frame |
+| `Up` | Next keyframe |
+| `Down` | Previous keyframe |
+| `Ctrl/⌘ + B` | Bake the fractal |
+| `Alt/⌥ + E` | Estimate the bake |
+| `Ctrl/⌘ + Enter` | Render |
+| `Alt/⌥ + R` | Estimate the render |
+| `Shift + Esc` | Stop the running job |
+| `F1` | Guide |
+| `?` or `Shift + F1` | Keyboard shortcuts |
+
+## Graph editor
+
+| Keys | What it does |
+| --- | --- |
+| `Home` | Show everything |
+| `.` | Show the selected keyframes |
+| `0` | Go to the current frame |
+| `=` | Zoom in |
+| `-` | Zoom out |
+| `Alt/⌥ + L` | Normalize the curves |
+| `Shift + Alt/⌥ + H` | Show all handles |
+| `Shift + Tab` | Show or hide the channel list |
+| `N` | Show or hide the keyframe settings |
+| `A` | Select all |
+| `Alt/⌥ + A` | Select nothing |
+| `Ctrl/⌘ + I` | Invert the selection |
+| `B` | Box select |
+| `C` | Circle select |
+| `K` | Select everything on the same frames |
+| `L` | Select the whole curve |
+| `[` | Select before the current frame |
+| `]` | Select after the current frame |
+| `Ctrl/⌘ + =` | Select more |
+| `Ctrl/⌘ + -` | Select less |
+| `H` | Hide the selected curves |
+| `Shift + H` | Hide the other curves |
+| `Alt/⌥ + H` | Show all curves |
+| `Shift + L` | Lock or unlock the curve |
+| `Shift + E` | Extrapolation |
+| `Alt/⌥ + K` | Turn a formula into keyframes |
+| `I` | Insert keyframes |
+| `X` or `Delete` or `Backspace` | Delete |
+| `G` | Move |
+| `S` | Scale |
+| `R` | Rotate |
+| `Shift + D` | Duplicate |
+| `Ctrl/⌘ + C` | Copy |
+| `Ctrl/⌘ + V` | Paste at the current frame |
+| `T` | Interpolation |
+| `Ctrl/⌘ + E` | Easing |
+| `V` | Handle type |
+| `Shift + S` | Snap |
+| `Shift + M` | Mirror |
+| `Alt/⌥ + O` | Smooth |
+| `Alt/⌥ + X` | Remove keyframes that change nothing |
+| `Alt/⌥ + D` | Simplify |
+| `Shift + Alt/⌥ + O` | Keyframe on every frame |
+| `Ctrl/⌘ + G` | Move the current frame to the selection |
+| `,` | Pivot |
+| `O` | Proportional editing |
+| `Shift + Alt/⌥ + S` | Keep keyframes on whole frames |
+
+## Scene view
+
+| Keys | What it does |
+| --- | --- |
+| `G` | Move |
+| `R` | Rotate |
+| `S` | Scale |
+| `I` | Keyframe at this frame |
+| `Shift + D` | Duplicate |
+| `X` or `Delete` or `Backspace` | Delete |
+| `H` | Show or hide |
+| `F` or `.` | Look at the selected object |
+| `Home` | Show everything |
+| `0` | Through the camera |
+| `1` | From the front |
+| `3` | From the side |
+| `7` | From the top |
+| `Alt/⌥ + Ctrl/⌘ + 0` | Put the camera where you look from |
+| `Shift + O` | Show or hide the outlines |
+| `]` | Select the next object |
+| `[` | Select the previous object |
+
+## Material nodes
+
+| Keys | What it does |
+| --- | --- |
+| `Shift + A` | Add a node |
+| `X` or `Delete` or `Backspace` | Delete |
+| `Shift + D` | Duplicate |
+| `Ctrl/⌘ + C` | Copy |
+| `Ctrl/⌘ + V` | Paste |
+| `A` | Select all or nothing |
+| `M` | Turn a node off or on |
+| `Home` | Show everything |

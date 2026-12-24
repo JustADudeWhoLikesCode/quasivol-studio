@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>QuasiVol Studio</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img src="icon.svg" alt="" width="22" height="22">
+  <button type="button" class="menubutton" id="m_file" aria-haspopup="menu">File</button>
+  <button type="button" class="menubutton" id="m_edit" aria-haspopup="menu">Edit</button>
+  <button type="button" class="menubutton" id="m_view" aria-haspopup="menu">View</button>
+  <button type="button" class="menubutton" id="m_examples" aria-haspopup="menu">Examples</button>
+  <button type="button" class="menubutton" id="m_help" aria-haspopup="menu">Help</button>
+  <nav id="tabs" role="tablist" aria-label="Pages">
+    <button type="button" role="tab" data-page="fractal">Fractal</button>
+    <button type="button" role="tab" data-page="scene">Scene</button>
+    <button type="button" role="tab" data-page="shading">Shading</button>
+    <button type="button" role="tab" data-page="render">Render</button>
+  </nav>
+  <span id="project" title=""></span>
+  <button type="button" id="job_chip" class="hidden"></button>
+</header>
+
+<main>
+  <section id="work" aria-label="Preview">
+    <div id="stage">
+      <div id="viewbar">
+        <div class="seg" id="seg_preview" role="group" aria-label="Preview">
+          <button type="button" data-v="sketch" title="Instant drawing of the shape">Sketch</button>
+          <button type="button" data-v="volume" title="The real volume with light, at low resolution">Volume</button>
+        </div>
+        <select id="sk_view" aria-label="View"><option value="angle">Angled</option><option value="front">Front</option><option value="side">Side</option><option value="top">Top</option></select>
+        <div class="seg" id="seg_tool" role="group" aria-label="Tool">
+          <button type="button" data-v="select">Select</button><button type="button" data-v="move" title="Move (G)">Move</button><button type="button" data-v="rotate" title="Rotate (R)">Rotate</button><button type="button" data-v="scale" title="Scale (S)">Scale</button>
+        </div>
+        <button type="button" id="b_camera" title="Look through the camera (0)">Camera</button>
+        <button type="button" id="b_frame" title="Look at the selected object (F)">Focus</button>
+        <button type="button" id="b_overlay" title="Show outlines and handles">Outlines</button>
+        <select id="b_pass" aria-label="Show" title="What the live view shows">
+          <option value="beauty">Image</option><option value="albedo">Color guide</option><option value="normal">Direction guide</option><option value="alpha">Transparency</option><option value="samples">Samples</option>
+        </select>
+        <span class="grow"></span>
+        <span id="live_text" role="status"></span>
+      </div>
+      <div id="sketchbox"><canvas id="sketch"></canvas><p class="msg hidden" id="sk_msg"></p><p id="sk_film"></p></div>
+      <div id="view" tabindex="0" aria-label="Scene view"><canvas id="pic"></canvas><canvas id="over"></canvas><p class="msg hidden" id="view_msg"></p></div>
+    </div>
+    <div id="time">
+      <button type="button" id="t_start" title="First frame" aria-label="First frame">⏮</button>
+      <button type="button" id="t_prev" title="Previous keyframe" aria-label="Previous keyframe">◆◀</button>
+      <button type="button" id="t_play" title="Play or pause (Space)">▶</button>
+      <button type="button" id="t_next" title="Next keyframe" aria-label="Next keyframe">▶◆</button>
+      <button type="button" id="t_end" title="Last frame" aria-label="Last frame">⏭</button>
+      <canvas id="track" aria-hidden="true"></canvas>
+      <label>Frame <input type="number" id="t_frame" step="1"></label>
+      <label>Start <input type="number" id="t_a" step="1"></label>
+      <label>End <input type="number" id="t_b" step="1"></label>
+      <label>FPS <input type="number" id="t_fps" step="1" min="1"></label>
+    </div>
+    <div id="splitter" class="split" role="separator" aria-orientation="horizontal" aria-label="Resize the bottom editor" tabindex="0"></div>
+    <div id="dock">
+      <div id="graphdock">
+        <div class="dockbar">
+          <b>Graph editor</b>
+          <button type="button" class="menubutton" id="gm_view" aria-haspopup="menu">View</button><button type="button" class="menubutton" id="gm_select" aria-haspopup="menu">Select</button><button type="button" class="menubutton" id="gm_channel" aria-haspopup="menu">Channel</button><button type="button" class="menubutton" id="gm_key" aria-haspopup="menu">Key</button>
+          <span class="grow"></span>
+          <button type="button" id="g_near" aria-pressed="false">Proportional</button>
+          <button type="button" id="g_snap" aria-pressed="true">Snap</button>
+          <button type="button" id="g_norm" aria-pressed="false" title="Scale every curve to the same height">Normalize</button>
+          <button type="button" id="g_fit" title="Show everything (Home)">Show all</button>
+        </div>
+        <div class="graphrow">
+          <div id="chanlist" role="listbox" aria-label="Moving settings"></div>
+          <div id="chan_split" class="split" role="separator" aria-orientation="vertical" aria-label="Resize the channel list" tabindex="0"></div>
+          <div class="graph" id="graph" tabindex="0" aria-label="Graph editor"><canvas id="gc"></canvas><div class="tip" id="g_tip"></div></div>
+          <div id="key_split" class="split" role="separator" aria-orientation="vertical" aria-label="Resize the keyframe settings" tabindex="0"></div>
+          <div class="key" id="keypanel"></div>
+        </div>
+      </div>
+      <div id="nodes" tabindex="0" aria-label="Material nodes"><svg id="node_svg" aria-hidden="true"><g id="node_group"><g id="node_links"></g></g></svg><div id="node_layer"></div><p class="msg hidden" id="node_empty">Add a volume on the Scene page to give it a material.</p></div>
+    </div>
+  </section>
+  <div id="side_split" class="split" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabindex="0"></div>
+  <aside id="side" aria-label="Settings">
+    <div id="job_panel" class="hidden"><div id="jobs"></div></div>
+    <div id="panels"></div>
+  </aside>
+</main>
+<div id="toasts" popover="manual" aria-live="polite"></div>
+<div id="gone" role="alert"><p><b>QuasiVol Studio has stopped.</b><br>Start it again to carry on. Unsaved work is offered again then.</p></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

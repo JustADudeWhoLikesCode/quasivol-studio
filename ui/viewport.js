@@ -1,0 +1,517 @@
+// The path-traced live picture, its camera, and the handles drawn over it.
+import { pref } from "./prefs.js";
+import { provide } from "./shortcuts.js";
+import { S, $, api, raw, edit, remember, touch, refresh, emit, on, num, clamp, complain } from "./core.js";
+import { F, T, isAnim, isMoving, CHANS, CHANNELS, get } from "./channels.js";
+import { add, sub, mul, dot, cross, unit, len, rotation, apply, transpose, times, column, angles, evaluate, corners, extent, Projection } from "./scene_math.js";
+
+export const View = { target: [0, 0, 0], distance: 6, angles: [68, 0, 35], focal: 50, camera: false, lock: false, tool: "select", overlays: true, pass: "beauty" };
+const scene = () => S.doc.scene;
+
+// ================================================================ objects
+export const fractalVolume = () => scene().volumes.find(v => v.id === "fractal");
+export function selected(id = S.selection) {
+  if (id === "camera") return { kind: "camera", o: scene().camera, value: "focalLength" };
+  const v = scene().volumes.find(x => x.id === id);
+  if (v) return { kind: "volume", o: v };
+  const l = scene().lights.find(x => x.id === id);
+  return l ? { kind: "light", o: l, value: "power" } : null;
+}
+export const transformOf = (s, frame = S.frame) => evaluate(s.o, frame, s.value).transform;
+export const valueOf = s => s.o.keys.length ? evaluate(s.o, S.frame, s.value).value : s.o[s.value];
+// Changing something that moves sets a keyframe at this frame.
+export function setTransform(s, change, value) {
+  const { o } = s, now = structuredClone(evaluate(o, S.frame, s.value)), t = Object.assign(now.transform, change);
+  if (value === undefined) value = now.value || 0;
+  if (o.keys.length) {
+    const k = o.keys.find(x => x.frame === S.frame);
+    if (k) { k.transform = t; k.value = value; }
+    else { o.keys.push({ frame: S.frame, transform: t, value }); o.keys.sort((a, b) => a.frame - b.frame); }
+  } else {
+    o.transform = t;
+    if (s.value) o[s.value] = value;
+  }
+}
+export function toggleObjectKey(s) {
+  edit(null, () => {
+    const i = s.o.keys.findIndex(k => k.frame === S.frame), now = structuredClone(evaluate(s.o, S.frame, s.value));
+    if (i >= 0) {
+      s.o.keys.splice(i, 1);
+      if (!s.o.keys.length) { s.o.transform = now.transform; if (s.value) s.o[s.value] = now.value; }
+    } else {
+      s.o.keys.push({ frame: S.frame, transform: now.transform, value: now.value || 0 });
+      s.o.keys.sort((a, b) => a.frame - b.frame);
+      if (T().end <= T().start) T().end = T().start + 119;
+    }
+  }, true);
+}
+
+// ================================================================ the fractal's volume: baked, or a quick draft
+const NOT_CONTENT = new Set(["output", "threads", "memory_limit", "preflight", "report", "resume", "zip_every", "zip_every_gb", "zip_delete", "zip_repeats", "zip_level", "compression", "step"]);
+export function fractalSettings() {
+  const s = {};
+  for (const [k, v] of Object.entries(F().settings)) if (v !== "" && v !== null) s[k] = v;
+  delete s.frames;
+  if (isAnim()) { s.frames = `${T().start}-${Math.max(T().start, T().end)}`; s.fps = T().fps; }
+  return s;
+}
+export function contentKey() {
+  const s = Object.entries(fractalSettings()).filter(([k]) => !NOT_CONTENT.has(k)).sort();
+  return JSON.stringify(s);
+}
+// The frame range matters only to formulas that use it. Otherwise a shorter
+// range is still baked, as long as its frames are there.
+const RANGED = /\b(t|time|start|end|fps)\b/;
+function withoutRange(key) {
+  const s = JSON.parse(key);
+  return s.some(([k, v]) => CHANNELS[k] && RANGED.test(v)) ? key : JSON.stringify(s.filter(([k]) => k !== "frames" && k !== "fps"));
+}
+export function isBaked() {
+  const b = F().baked;
+  if (!b || !b.path || !b.key) return false;
+  const now = contentKey();
+  if (b.key === now) return true;
+  if (!!b.animated !== isAnim() || withoutRange(b.key) !== withoutRange(now)) return false;
+  return !isAnim() || (b.first <= T().start && Math.max(T().start, T().end) <= b.last);
+}
+const draftSize = () => pref("draft");
+function draftKey() {
+  const s = Object.entries(fractalSettings()).filter(([k]) => !NOT_CONTENT.has(k) && !["resolution", "voxel_size", "frames", "fps"].includes(k)).sort();
+  const moves = isAnim() && CHANS.some(isMoving);
+  return JSON.stringify([s, draftSize(), moves ? [S.frame, T().start, T().end, T().fps] : 0]);
+}
+let draftTimer = 0;
+function needDraft() {
+  const v = fractalVolume();
+  if (!v || !v.visible || isBaked()) return false;
+  const key = draftKey();
+  if (S.draft.key === key || S.draft.wanted === key) return true;
+  S.draft.wanted = key;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => makeDraft(key), S.draft.path ? 160 : 0);
+  return true;
+}
+async function makeDraft(key) {
+  S.draft.busy = true; emit("live");
+  const anim = isAnim(), [a, b] = [T().start, T().end];
+  try {
+    const r = await api("draft", { settings: fractalSettings(), resolution: draftSize(), ...(anim ? { frame: clamp(S.frame, a, Math.max(a, b)) } : {}) });
+    if (r.stopped) return;
+    if (r.ask) { S.draft.ask = r; S.draft.error = ""; emit("ask-kernel", r); return; }
+    Object.assign(S.draft, { path: r.path, key, error: "", ask: null });
+  } catch (e) {
+    if (S.draft.wanted === key) Object.assign(S.draft, { key, path: "", error: e.message, ask: null });
+  } finally {
+    if (S.draft.wanted === key) { S.draft.busy = false; S.draft.wanted = ""; }
+    refresh();
+  }
+}
+// The draft is only made for a page that shows it; this makes one for a render or an export.
+export async function ensureDraft() {
+  while (needDraft() && S.draft.key !== draftKey()) await new Promise(f => setTimeout(f, 100));
+  if (!isBaked() && S.draft.error) throw new Error(S.draft.error);
+}
+export function retryDraft() { S.draft.key = S.draft.wanted = ""; refresh(); }
+
+// ================================================================ camera of the view
+const forward = a => mul(column(rotation(a), 2), -1);
+export function activeCamera() {
+  if (View.camera) {
+    const c = scene().camera, now = evaluate(c, S.frame, "focalLength");
+    return { ...c, transform: now.transform, focalLength: c.keys.length ? now.value : c.focalLength, keys: [] };
+  }
+  const box = $("view"), a = box.clientWidth / Math.max(box.clientHeight, 1);
+  return { transform: { position: sub(View.target, mul(forward(View.angles), View.distance)), rotation: View.angles, scale: [1, 1, 1] }, keys: [], focalLength: View.focal,
+    sensorWidth: 36 * Math.max(1, a / 1.5), depthOfField: false, focusDistance: 8, fStop: 2.8 };  // very wide views show more at the sides
+}
+function imageRect() {
+  const box = $("view"), W = box.clientWidth, H = box.clientHeight;
+  if (!View.camera) return { x: 0, y: 0, w: W, h: H };
+  const o = scene().output, a = o.width / Math.max(o.height, 1), m = 26, w = Math.min(W - 2 * m, (H - 2 * m) * a);
+  return w > 8 ? { x: Math.round((W - w) / 2), y: Math.round((H - w / a) / 2), w: Math.round(w), h: Math.round(w / a) } : { x: 0, y: 0, w: W, h: H };
+}
+const project = () => new Projection(activeCamera(), imageRect());
+function leaveCamera() {
+  const c = activeCamera(), f = forward(c.transform.rotation), d = Math.max(dot(sub(center(), c.transform.position), f), 0.1);
+  Object.assign(View, { target: add(c.transform.position, mul(f, d)), distance: d, angles: [c.transform.rotation[0], 0, c.transform.rotation[2]], camera: false });
+}
+function navigate(fn) {
+  if (View.camera && View.lock) {
+    const c = activeCamera(), t = c.transform, v = { target: add(t.position, mul(forward(t.rotation), View.distance)), distance: View.distance, angles: [...t.rotation], focal: c.focalLength };
+    fn(v);
+    View.distance = v.distance;
+    edit("camera-view", () => setTransform(selected("camera"), { rotation: v.angles, position: sub(v.target, mul(forward(v.angles), v.distance)) }));
+    return;
+  }
+  if (View.camera) leaveCamera();
+  fn(View);
+  refresh();
+}
+export const orbit = (dx, dy) => navigate(v => { v.angles = [clamp(v.angles[0] - dy * 0.0035 * pref("turnSpeed"), -180, 180), v.angles[1], v.angles[2] - dx * 0.0035 * pref("turnSpeed")]; });
+const pan = (dx, dy) => navigate(v => {
+  const m = rotation(v.angles), k = v.distance * 36 / v.focal / Math.max($("view").clientHeight, 1);
+  v.target = sub(v.target, mul(sub(mul(column(m, 0), dx), mul(column(m, 1), dy)), k));
+});
+const zoom = f => navigate(v => { v.distance = clamp(v.distance * f, 1e-3, 1e5); });
+export function look(x, z) { if (View.camera) leaveCamera(); View.angles = [x, 0, z]; refresh(); }
+export function toggleCamera() { if (View.camera) leaveCamera(); else View.camera = true; refresh(true); }
+export function cameraToView() {
+  if (View.camera) return;
+  const c = activeCamera();
+  edit(null, () => setTransform(selected("camera"), c.transform, View.focal), true);
+  View.camera = true;
+}
+function boxes(only) {
+  return scene().volumes.filter(v => (only ? v === only : v.visible) && S.bounds[v.id]).flatMap(v => corners(v, S.bounds[v.id], S.frame));
+}
+function center() {
+  const p = boxes();
+  return p.length ? mul(p.reduce(add), 1 / p.length) : [0, 0, 0];
+}
+export function frameSelected() {
+  const s = selected();
+  let p = s && s.kind === "volume" ? boxes(s.o) : s && s.kind === "light" ? [-1, 1].map(k => add(transformOf(s).position, [k, k, k])) : [];
+  if (!p.length) p = boxes();
+  if (!p.length) return;
+  const lo = p.reduce((a, b) => a.map((x, i) => Math.min(x, b[i]))), hi = p.reduce((a, b) => a.map((x, i) => Math.max(x, b[i])));
+  if (View.camera) leaveCamera();
+  const box = $("view"), e = extent(activeCamera(), box.clientWidth, box.clientHeight);
+  View.target = mul(add(lo, hi), 0.5);
+  View.distance = Math.max(len(sub(hi, lo)) / 2, 1e-3) / Math.min(...e) * 0.72;
+  refresh();
+}
+let frameWhenReady = true;
+export const frameSoon = () => { frameWhenReady = true; };
+on("bounds", () => {
+  if (frameWhenReady && boxes().length) { frameWhenReady = false; const s = S.selection; S.selection = ""; frameSelected(); S.selection = s; }
+  overlay();
+  refresh(true);  // grid names in menus
+});
+
+// ================================================================ the picture
+let last = "", sending = false, again = false;
+export function liveScene() {
+  const s = structuredClone(scene());
+  for (const v of s.volumes) if (v.id === "fractal") v.path = isBaked() ? F().baked.path : S.draft.path;
+  s.volumes = s.volumes.filter(v => v.path);
+  return s;
+}
+export function update() {
+  if (!S.doc || $("view").classList.contains("hidden") || document.hidden) return;
+  const waits = needDraft();
+  overlay();
+  const r = imageRect(), q = { half: 0.5, standard: 1, full: window.devicePixelRatio || 1 }[pref("quality")] || 1;
+  if (r.w < 8 || r.h < 8 || (waits && !S.draft.path && !S.draft.error && !S.draft.ask && !scene().volumes.some(v => v.path))) return;
+  const s = liveScene();
+  s.camera = activeCamera();
+  const body = { scene: s, frame: S.frame, width: Math.round(r.w * q), height: Math.round(r.h * q), pass: View.pass };
+  const text = JSON.stringify(body);
+  if (text === last) return;
+  if (sending) { again = true; return; }
+  last = text; sending = true;
+  api("live", body).then(r => { if (need === Infinity) { need = r.revision; fetchAgain(); } }).catch(e => { last = ""; complain(e); }).finally(() => { sending = false; if (again) { again = false; update(); } });
+}
+// Pictures of the project that was open before are not shown: `need` is the first one that counts.
+let polling = false, shown = 0, need = 0, asking = null;
+function fetchAgain() { shown = 0; asking?.abort(); }
+export async function frames() {
+  if (polling) return;
+  polling = true;
+  while (!$("view").classList.contains("hidden") && !document.hidden) {
+    try {
+      asking = new AbortController();
+      const r = await raw("frame?after=" + shown, undefined, asking.signal);
+      if (r.status === 403) break;
+      if (r.status !== 200) { if (r.status !== 204) await new Promise(f => setTimeout(f, 500)); continue; }
+      const [w, h] = r.headers.get("X-Size").split("x").map(Number), px = new Uint8ClampedArray(await r.arrayBuffer());
+      shown = +r.headers.get("X-Frame");
+      if (+r.headers.get("X-Revision") < need) continue;
+      const c = $("pic");
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      c.getContext("2d").putImageData(new ImageData(px, w, h), 0, 0);
+      place();
+    } catch (e) { if (e.name !== "AbortError") await new Promise(f => setTimeout(f, 800)); }
+  }
+  polling = false;
+}
+function place() {
+  const r = imageRect(), c = $("pic");
+  Object.assign(c.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
+}
+export function thumbnail() {
+  const c = $("pic"), t = document.createElement("canvas"), k = Math.min(1, 384 / Math.max(c.width, c.height, 1));
+  if (!shown) return "";
+  t.width = Math.max(1, c.width * k); t.height = Math.max(1, c.height * k);
+  t.getContext("2d").drawImage(c, 0, 0, t.width, t.height);
+  return t.toDataURL("image/png").split(",")[1];
+}
+
+// ================================================================ handles and outlines
+const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], COLORS = ["#ff5d62", "#7ccf5a", "#5b8cff"], REACH = 84;
+let mouse = [0, 0], hovered = null, act = null;
+function gizmo(q) {
+  const s = selected();
+  if (!View.overlays || View.tool === "select" || !s || (s.kind === "camera" && View.camera) || (View.tool === "scale" && s.kind !== "volume")) return null;
+  const o = transformOf(s).position;
+  return q.depth(o) > 0.01 ? { o, r: q.unit(o) * REACH, s } : null;
+}
+const ring = (g, a, q) => {
+  const u = AXES[(a + 1) % 3], v = AXES[(a + 2) % 3], n = unit(sub(q.eye, g.o));
+  return [...Array(65).keys()].map(i => { const t = i / 64 * 2 * Math.PI, d = add(mul(u, Math.cos(t)), mul(v, Math.sin(t))); return [q.point(add(g.o, mul(d, g.r))), dot(d, n) > -0.05]; }).filter(x => x[0]);
+};
+// Which handle is under the mouse: 0..2 an axis, "free" the middle, null none.
+function handleAt(p, q) {
+  const g = gizmo(q), c = g && q.point(g.o);
+  if (!c) return null;
+  if (View.tool === "rotate") {
+    let best = null, bd = 9;
+    for (let a = 0; a < 3; a++) for (const [s, front] of ring(g, a, q)) { const d = Math.hypot(s[0] - p[0], s[1] - p[1]); if (front && d < bd) { bd = d; best = a; } }
+    return best;
+  }
+  if (Math.hypot(p[0] - c[0], p[1] - c[1]) < 11) return "free";
+  for (let a = 0; a < 3; a++) {
+    const e = q.point(add(g.o, mul(AXES[a], g.r)));
+    if (!e) continue;
+    const dx = e[0] - c[0], dy = e[1] - c[1], l = dx * dx + dy * dy;
+    if (l < 150) continue;
+    const t = clamp(((p[0] - c[0]) * dx + (p[1] - c[1]) * dy) / l, 0.12, 1.08);
+    if (Math.hypot(c[0] + dx * t - p[0], c[1] + dy * t - p[1]) < 8) return a;
+  }
+  return null;
+}
+const navAt = () => [$("view").clientWidth - 46, 46];
+function navPoints(q) {
+  const [x, y] = navAt(), inv = transpose(q.m);
+  return [...Array(6).keys()].map(i => { const c = apply(inv, mul(AXES[i % 3], i < 3 ? 1 : -1)); return { i, p: [x + c[0] * 28, y - c[1] * 28], z: c[2] }; }).sort((a, b) => a.z - b.z);
+}
+function pickObject(p, q) {
+  let best = null, bd = 16;
+  if (View.overlays) {
+    for (const l of scene().lights) { const s = q.point(transformOf({ o: l, value: "power" }).position); if (s) { const d = Math.hypot(s[0] - p[0], s[1] - p[1]); if (d < bd) { bd = d; best = l.id; } } }
+    if (!View.camera) { const s = q.point(transformOf(selected("camera")).position); if (s && Math.hypot(s[0] - p[0], s[1] - p[1]) < bd) return "camera"; }
+  }
+  if (best) return best;
+  let near = Infinity;
+  const d = q.ray(p);
+  for (const v of scene().volumes) {
+    const b = S.bounds[v.id];
+    if (!v.visible || !b) continue;
+    // The box as three pairs of planes, in scene space.
+    const c = corners(v, b, S.frame);
+    let t0 = 0, t1 = Infinity;
+    for (const k of [1, 2, 4]) {
+      const u = sub(c[k], c[0]), l = dot(u, u), a = dot(sub(q.eye, c[0]), u) / l, m = dot(d, u) / l;
+      if (Math.abs(m) < 1e-9) { if (a < 0 || a > 1) t1 = -1; continue; }
+      const x = -a / m, y = (1 - a) / m;
+      t0 = Math.max(t0, Math.min(x, y)); t1 = Math.min(t1, Math.max(x, y));
+    }
+    if (t1 >= t0 && t0 < near) { near = t0; best = v.id; }
+  }
+  return best;
+}
+export function overlay() {
+  const cv = $("over"), box = $("view"), W = box.clientWidth, H = box.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (!W || !S.doc) return;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  place();
+  const g = cv.getContext("2d"), q = project(), r = q.r;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const line = (a, b) => { const s = q.segment(a, b); if (s) { g.moveTo(...s[0]); g.lineTo(...s[1]); } };
+  const stroke = (c, w = 1) => { g.strokeStyle = c; g.lineWidth = w; g.stroke(); g.beginPath(); };
+  const label = (t, x, y, c = "#aaa", font = "11px system-ui, sans-serif") => { g.font = font; g.fillStyle = c; g.fillText(t, x, y); };
+  g.textBaseline = "alphabetic"; g.textAlign = "left"; g.beginPath();
+  if (View.camera) {
+    g.strokeStyle = View.lock ? "#ff4d6d" : "#777"; g.strokeRect(r.x - 0.5, r.y - 0.5, r.w + 1, r.h + 1);
+    label(`Camera ${Math.round(scene().output.width * scene().output.percent / 100)} × ${Math.round(scene().output.height * scene().output.percent / 100)}${View.lock ? ", follows the view" : ""}`, r.x, r.y - 6);
+  }
+  if (!View.overlays) return;
+  g.save();
+  if (View.camera) { g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip(); g.beginPath(); }
+  else {
+    const step = 10 ** Math.max(-3, Math.floor(Math.log10(View.distance / 6))), c = View.target.map(x => Math.round(x / step) * step), e = 10 * step;
+    for (let i = -10; i <= 10; i++) { line([c[0] + i * step, c[1] - e, 0], [c[0] + i * step, c[1] + e, 0]); line([c[0] - e, c[1] + i * step, 0], [c[0] + e, c[1] + i * step, 0]); }
+    stroke("rgba(255,255,255,.07)");
+    line([c[0] - e, 0, 0], [c[0] + e, 0, 0]); stroke("rgba(255,93,98,.35)");
+    line([0, c[1] - e, 0], [0, c[1] + e, 0]); stroke("rgba(124,207,90,.35)");
+  }
+  for (const v of scene().volumes) {
+    const on = S.selection === v.id;
+    if (!v.visible || !S.bounds[v.id] || (View.camera && !on)) continue;
+    const c = corners(v, S.bounds[v.id], S.frame);
+    for (let i = 0; i < 8; i++) for (const b of [1, 2, 4]) if (!(i & b)) line(c[i], c[i | b]);
+    stroke(on ? "rgba(255,77,109,.85)" : "rgba(255,255,255,.16)");
+  }
+  for (const l of scene().lights) drawLight(l, S.selection === l.id);
+  if (!View.camera) drawCamera(S.selection === "camera");
+  g.restore(); g.beginPath();
+  drawGizmo();
+  for (const { i, p } of navPoints(q)) {
+    const n = navAt();
+    if (i < 3) {
+      g.moveTo(...n); g.lineTo(...p); stroke(COLORS[i], 2);
+      g.fillStyle = COLORS[i]; g.arc(...p, 8, 0, 7); g.fill(); g.beginPath();
+      g.textAlign = "center"; g.textBaseline = "middle"; label("XYZ"[i], p[0], p[1] + 0.5, "#111", "bold 10px system-ui, sans-serif"); g.textAlign = "left"; g.textBaseline = "alphabetic";
+    } else { g.fillStyle = "#1b1115"; g.arc(...p, 6, 0, 7); g.fill(); stroke(COLORS[i - 3], 1.3); }
+  }
+  if (act && act.text) label(act.text, 14, H - 14, "#fff", "12px system-ui, sans-serif");
+
+  function drawLight(l, on) {
+    const t = transformOf({ o: l, value: "power" }), p = t.position, col = on ? "#ff4d6d" : l.visible ? "rgba(225,225,225,.9)" : "rgba(130,130,130,.8)", u = q.unit(p), s = q.point(p);
+    if (s) {
+      g.fillStyle = `rgb(${l.color.map(x => Math.round(255 * Math.min(1, Math.max(0, x)) ** 0.45)).join()})`; g.arc(...s, 5, 0, 7); g.fill();
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.moveTo(s[0] + Math.cos(a) * 8, s[1] + Math.sin(a) * 8); g.lineTo(s[0] + Math.cos(a) * 11, s[1] + Math.sin(a) * 11); }
+      stroke(col, 1.2);
+    }
+    const m = rotation(t.rotation), x = column(m, 0), y = column(m, 1), f = mul(column(m, 2), -1), at = (c, rad, a) => add(c, add(mul(x, Math.cos(a) * rad), mul(y, Math.sin(a) * rad)));
+    const circle = (c, rad) => { for (let i = 0; i < 48; i++) line(at(c, rad, i / 24 * Math.PI), at(c, rad, (i + 1) / 24 * Math.PI)); };
+    if (l.kind === "point") {
+      if (on && s && l.radius > u * 6) { g.moveTo(s[0] + l.radius / u, s[1]); g.arc(...s, l.radius / u, 0, 7); }
+      line(p, [p[0], p[1], 0]);
+    } else if (l.kind === "spot") {
+      const L = on ? Math.max(len(p) * 0.6, u * 60) : u * 60, half = Math.min(l.spotAngle, 175) * Math.PI / 360, end = add(p, mul(f, L));
+      circle(end, L * Math.tan(half));
+      if (on) circle(end, L * Math.tan(half * (1 - l.spotBlend)));
+      for (let a = 0; a < 4; a++) line(p, at(end, L * Math.tan(half), a * Math.PI / 2));
+    } else for (let i = 0; i < (on ? 5 : 1); i++) { const o = i ? at(p, u * 16, i * Math.PI / 2) : p; line(o, add(o, mul(f, u * 75))); }
+    stroke(on ? "rgba(255,77,109,.85)" : "rgba(225,225,225,.4)");
+  }
+  function drawCamera(on) {
+    const c = scene().camera, now = evaluate(c, S.frame, "focalLength"), t = now.transform, m = rotation(t.rotation), e = extent({ ...c, focalLength: c.keys.length ? now.value : c.focalLength }, scene().output.width, scene().output.height);
+    const d = Math.min(1, q.unit(t.position) * 70) / Math.max(...e), at = (x, y) => add(t.position, apply(m, [x * e[0] * d, y * e[1] * d, -d])), k = [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)];
+    k.forEach((p, i) => { line(t.position, p); line(p, k[(i + 1) % 4]); });
+    line(at(-0.4, 1.12), at(0.4, 1.12)); line(at(0.4, 1.12), at(0, 1.5)); line(at(0, 1.5), at(-0.4, 1.12));
+    stroke(on ? "#ff4d6d" : "rgba(217,217,217,.75)", on ? 1.5 : 1);
+    if (on && c.depthOfField) {
+      const f = add(t.position, mul(column(m, 2), -c.focusDistance)), s = q.unit(f) * 14, x = mul(column(m, 0), s), y = mul(column(m, 1), s);
+      line(t.position, f); line(sub(f, x), add(f, x)); line(sub(f, y), add(f, y)); stroke("rgba(80,200,200,.8)");
+    }
+  }
+  function drawGizmo() {
+    const z = gizmo(q), c = z && q.point(z.o);
+    if (!c) return;
+    const col = a => (act ? act.axis === a : hovered === a) ? "#fff" : COLORS[a];
+    if (View.tool === "rotate") {
+      for (let a = 0; a < 3; a++) { let pen = false; for (const [p, front] of ring(z, a, q)) { if (front) g[pen ? "lineTo" : "moveTo"](...p); pen = front; } stroke(col(a), 2); }
+      return;
+    }
+    for (let a = 0; a < 3; a++) {
+      const e = q.point(add(z.o, mul(AXES[a], z.r)));
+      const l = e ? Math.hypot(e[0] - c[0], e[1] - c[1]) : 0;
+      if (l < 12) continue;
+      const d = [(e[0] - c[0]) / l, (e[1] - c[1]) / l];
+      g.moveTo(c[0] + d[0] * 12, c[1] + d[1] * 12); g.lineTo(...e); stroke(col(a), 2);
+      g.fillStyle = col(a);
+      if (View.tool === "scale") g.fillRect(e[0] - 4.5, e[1] - 4.5, 9, 9);
+      else { g.moveTo(e[0] + d[0] * 12, e[1] + d[1] * 12); g.lineTo(e[0] - d[1] * 5, e[1] + d[0] * 5); g.lineTo(e[0] + d[1] * 5, e[1] - d[0] * 5); g.fill(); g.beginPath(); }
+    }
+    g.arc(...c, 9, 0, 7); stroke(hovered === "free" ? "#fff" : "rgba(255,255,255,.8)", hovered === "free" ? 2 : 1.4);
+  }
+}
+
+// ---------- moving things with the mouse ----------
+function begin(kind, axis, modal) {
+  const s = selected();
+  if (!s || (kind === "scale" && s.kind !== "volume") || (s.kind === "camera" && View.camera)) return;
+  remember();
+  act = { kind, axis, modal, s, id: S.selection, start: structuredClone(transformOf(s)), from: [...mouse], typed: "", q: project(), before: JSON.stringify(s.o) };
+  apply2();
+}
+function apply2() {
+  const { kind, axis, start: t, q, from } = act, o = t.position, c = q.point(o) || from, typed = act.typed && act.typed !== "-" ? Number(act.typed) : null, free = axis === "free" || axis === null;
+  const name = free ? "" : " along " + "XYZ"[axis];
+  let change;
+  if (kind === "move") {
+    let d;
+    if (free) { const u = q.unit(o); d = typed !== null ? [typed, 0, 0] : add(mul(column(q.m, 0), (mouse[0] - from[0]) * u), mul(column(q.m, 1), -(mouse[1] - from[1]) * u)); }
+    else {
+      const e = q.point(add(o, mul(AXES[axis], q.unit(o) * 50))) || [c[0] + 50, c[1]], dx = (e[0] - c[0]) / 50, dy = (e[1] - c[1]) / 50, l = Math.max(dx * dx + dy * dy, 0.02);
+      d = mul(AXES[axis], typed !== null ? typed : ((mouse[0] - from[0]) * dx + (mouse[1] - from[1]) * dy) / l * q.unit(o));
+    }
+    change = { position: add(o, d).map(x => +x.toFixed(5)) };
+    act.text = `Move${name}  ${d.map(x => num(x)).join(", ")}`;
+  } else if (kind === "rotate") {
+    const n = free ? unit(sub(q.eye, o)) : AXES[axis], turn = Math.atan2(mouse[1] - c[1], mouse[0] - c[0]) - Math.atan2(from[1] - c[1], from[0] - c[0]);
+    act.angle = act.angle === undefined ? 0 : act.angle + Math.atan2(Math.sin(turn - act.was), Math.cos(turn - act.was)); act.was = turn;
+    const a = typed !== null ? typed * Math.PI / 180 : -act.angle * Math.sign(dot(n, sub(q.eye, o)) || 1), k = Math.cos(a), s = Math.sin(a), v = 1 - k;
+    const R = [[k + n[0] * n[0] * v, n[0] * n[1] * v - n[2] * s, n[0] * n[2] * v + n[1] * s], [n[1] * n[0] * v + n[2] * s, k + n[1] * n[1] * v, n[1] * n[2] * v - n[0] * s], [n[2] * n[0] * v - n[1] * s, n[2] * n[1] * v + n[0] * s, k + n[2] * n[2] * v]];
+    change = { rotation: angles(times(R, rotation(t.rotation)), t.rotation).map(x => +x.toFixed(4)) };
+    act.text = `Rotate${name}  ${num(a * 180 / Math.PI, 1)}°`;
+  } else {
+    const r0 = Math.max(Math.hypot(from[0] - c[0], from[1] - c[1]), 8), k = typed !== null ? typed : Math.hypot(mouse[0] - c[0], mouse[1] - c[1]) / r0;
+    change = { scale: t.scale.map((x, i) => +(free || i === axis ? x * k : x).toFixed(5)) };
+    act.text = `Scale${name}  ${num(k)}`;
+  }
+  if (act.modal) act.text += "     X Y Z limits the axis, type a number, Enter confirms, Esc cancels";
+  setTransform(act.s, change);
+  touch();
+}
+function end(keep) {
+  if (!keep) Object.assign(act.s.o, JSON.parse(act.before));
+  act = null;
+  touch(true);
+}
+// Keys while an object is being moved, rotated or scaled.
+export function viewModal(e) {
+  if (!act) return false;
+  const k = e.key.toLowerCase();
+  if (k === "escape") end(false);
+  else if (k === "enter" || k === " ") end(true);
+  else if ("xyz".includes(k) && k.length === 1) { const a = "xyz".indexOf(k); act.axis = act.axis === a ? "free" : a; act.angle = undefined; apply2(); }
+  else if (/^[\d.]$/.test(k)) { act.typed += k; apply2(); }
+  else if (k === "-") { act.typed = act.typed.startsWith("-") ? act.typed.slice(1) : "-" + act.typed; apply2(); }
+  else if (k === "backspace") { act.typed = act.typed.slice(0, -1); apply2(); }
+  return true;
+}
+const everythingInView = () => { const s = S.selection; S.selection = ""; frameSelected(); S.selection = s; };
+function nextObject(by) {
+  const all = [...scene().volumes.map(v => v.id), ...scene().lights.map(l => l.id), "camera", "environment"], i = all.indexOf(S.selection);
+  S.selection = all[(i + by + all.length) % all.length] || all[0]; emit("select"); refresh(true);
+}
+provide("view", {
+  move: () => begin("move", "free", true), rotate: () => begin("rotate", "free", true), scale: () => begin("scale", "free", true),
+  key: () => { const s = selected(); if (s) toggleObjectKey(s); }, hide: () => { const s = selected(); if (s && s.kind !== "camera") edit(null, () => { s.o.visible = !s.o.visible; }, true); },
+  focus: frameSelected, all: everythingInView, camera: toggleCamera, front: () => look(90, 0), side: () => look(90, 90), top: () => look(0, 0), cameraHere: cameraToView,
+  outlines: () => { View.overlays = !View.overlays; refresh(); }, nextObject: () => nextObject(1), previousObject: () => nextObject(-1),
+});
+export function initViewport() {
+  const cv = $("over"), at = e => { const r = cv.getBoundingClientRect(); mouse = [e.clientX - r.left, e.clientY - r.top]; };
+  let drag = null;
+  cv.oncontextmenu = e => e.preventDefault();
+  cv.onpointerdown = e => {
+    at(e); $("view").focus({ preventScroll: true });
+    if (act) return end(e.button === 0);
+    cv.setPointerCapture(e.pointerId);
+    const q = project();
+    if (e.button === 0 && View.overlays) {
+      const n = navPoints(q).reverse().find(x => Math.hypot(x.p[0] - mouse[0], x.p[1] - mouse[1]) < 9);
+      if (n) return look(...[[90, 90], [90, 180], [0, 0], [90, -90], [90, 0], [180, 0]][n.i]);
+      const h = handleAt(mouse, q);
+      if (h !== null) return begin(View.tool, h, false);
+    }
+    drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button === 2 || e.shiftKey, moved: false, button: e.button };
+  };
+  cv.onpointermove = e => {
+    at(e);
+    if (act) return apply2();
+    if (!drag) { const h = handleAt(mouse, project()); if (h !== hovered) { hovered = h; overlay(); } return; }
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 3) return;
+    drag.moved = true;
+    (drag.pan ? pan : orbit)(e.clientX - drag.x, e.clientY - drag.y);
+    drag.x = e.clientX; drag.y = e.clientY;
+  };
+  cv.onpointerup = e => {
+    at(e);
+    if (act && !act.modal) end(true);
+    if (drag && !drag.moved && drag.button === 0) { const id = pickObject(mouse, project()); if (id !== S.selection) { S.selection = id || ""; emit("select"); refresh(true); } }
+    drag = null;
+  };
+  cv.onpointercancel = () => { drag = null; if (act) end(false); };
+  cv.addEventListener("wheel", e => { e.preventDefault(); if (e.shiftKey) pan(-e.deltaX - e.deltaY * (e.deltaX ? 0 : 1), 0); else zoom(Math.exp(clamp(e.deltaY, -80, 80) * (e.ctrlKey ? 0.01 : 0.002) * pref("zoomSpeed") / 100)); }, { passive: false });
+  new ResizeObserver(() => { last = ""; update(); }).observe($("view"));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { update(); frames(); } });
+}
+on("change", update);
+on("loaded", () => { last = ""; need = Infinity; const c = $("pic"); c.getContext("2d").clearRect(0, 0, c.width, c.height); S.draft = { path: "", key: "", busy: false, error: "" }; frameWhenReady = !S.doc.view; View.overlays = pref("outlines"); });
+on("restored", () => { last = ""; });
+on("prefs", k => { if (!k || k === "outlines") { View.overlays = pref("outlines"); refresh(); } });
+export { get, cross };

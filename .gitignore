@@ -1,0 +1,10 @@
+/build/
+/dist/
+__pycache__/
+.DS_Store
+*.vdb
+/renders/
+/bakes/
+.vscode/
+.idea/
+.lake/

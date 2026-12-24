@@ -1,0 +1,96 @@
+# Your own formulas
+
+A *kernel* is a small program with the formula of a fractal. It gets points and answers, for each one, when it escapes.
+QuasiVol Studio does the rest: it finds the empty parts, softens the edge, makes the grids and writes the file.
+Kernels can be written in **Python**, **C++** or **Lean 4**.
+
+> A kernel is a program that runs with your permissions. Only use kernels of people you trust. QuasiVol Studio asks before
+> it runs one for the first time, and again when the file has changed.
+
+## Begin
+
+On the **Fractal** page, under *Calculated with*, choose a language and press **Edit formula…**. It opens the example of that
+language; save it under a name of your own. The examples are in `kernels/`:
+
+| File | What it is |
+| --- | --- |
+| `python/mandelbulb.py`, `cpp/mandelbulb.cpp`, `lean/Mandelbulb.lean` | the built-in formula, to start from |
+| `python/burning_ship.py` | the Mandelbulb with every coordinate folded to positive |
+| `python/quaternion_julia.py` | Julia sets of `z² + c` with quaternions |
+
+Python needs NumPy. C++ and Lean are compiled the first time and kept, so later bakes start at once. If a tool isn't found,
+set its path under **Edit > Settings > Programs**.
+
+**Speed.** The built-in formula is by far the fastest. As an example, 256 voxels on an Apple M4 take 0.1 seconds built in,
+0.7 as a C++ kernel and 3 in Python. Use a small resolution while you try things.
+
+## Python
+
+```python
+from quasivol_kernel import np, escape_time, run
+
+def iterate(p, x, y, z):
+    def step(x, y, z, dr, cx, cy, cz):        # arrays: one step of the formula for all points
+        ...
+        return x, y, z, dr
+    return escape_time(p, x, y, z, step)      # the usual loop
+
+run(iterate, "My formula")
+```
+
+`run(iterate, name, degree=2)` tells the engine that orbits grow like `z²` whatever *Power* says. With `check=function` a
+kernel can refuse settings: return a message, or `None`.
+
+## C++
+
+```cpp
+#include "quasivol_kernel.h"
+using namespace quasivol;
+
+static Orbit iterate(const Settings& p, double x, double y, double z) {
+  Orbit o;            // step, radius, derivative, trap
+  ...
+  return o;           // step stays -1 if the point never escapes
+}
+int main() { return run("My formula", iterate); }      // a third argument sets the degree
+```
+
+## Lean
+
+Copy `kernels/lean/Mandelbulb.lean` and change `next`, which is one step of the formula and of its derivative. The function
+`follow` counts down its steps, so Lean itself checks that it always ends.
+
+## What a kernel gets and gives
+
+| Setting | |
+| --- | --- |
+| `power`, `bailout` | as in the window |
+| `iterations`, `max_steps` | the detail, and the whole number of steps to do at most |
+| `theta_phase`, `phi_phase` | in radians |
+| `julia_mix`, `julia_x`, `julia_y`, `julia_z` | 0 = Mandelbrot kind, 1 = Julia kind: `c = (1 - mix) * point + mix * julia` |
+| `formula` | `standard` or `latitude` |
+| `trap`, `trap_radius` | `origin`, `x`, `y`, `z` or `sphere` |
+
+For every point it returns:
+
+| | |
+| --- | --- |
+| step | the step at which the point was outside the bailout radius; `-1` if it never was |
+| radius | its distance from the origin at that step |
+| derivative | the running derivative, starting at 1. It gives the distance to the surface, so it matters for the edge and the glow |
+| trap | the smallest distance to the orbit trap |
+
+If you can't work out the derivative, return a value that is too *large* rather than too small: the engine skips space that
+it believes to be empty, and a small one can cut holes. **Distance safety** (Advanced) makes it more careful.
+
+## The messages
+
+Only needed for a language without a helper. The kernel reads from standard input and writes to standard output, in little
+endian byte order, until the input ends. Anything for the log goes to standard error.
+
+| Message | Contents | Answer |
+| --- | --- | --- |
+| `S`, 32-bit length, text | one `key=value` per line | 32-bit length, text: `ok=1`, `name=…`, optional `degree=…`; or `error=…` |
+| `E`, 32-bit count n | n x, n y, n z as 64-bit floats | n steps, n radii, n derivatives, n traps as 64-bit floats |
+
+One copy of the kernel runs per thread. The same points must always give the same answers.
