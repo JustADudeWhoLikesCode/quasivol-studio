@@ -184,7 +184,7 @@ template <class T>
 const T& bytes(const CpuArgs& a, int i) { return *static_cast<const T*>(a.data[i]); }
 template <class T>
 T* buffer(const CpuArgs& a, int i) { return static_cast<T*>(const_cast<void*>(a.data[i])); }
-template <access A = access::sample>
+template <msl::access A = msl::access::sample>
 texture2d<float, A> image(const CpuArgs& a, int i) {
   const CpuImage& m = a.image[i];
   return {{static_cast<float4*>(m.data), m.width, m.height}};
@@ -210,12 +210,12 @@ CpuKernel findCpuKernel(const std::string& name, bool emission, bool biased, boo
   if (name == "resolve")
     return ROW { EACH resolve(buffer<float4>(a, 0), buffer<float4>(a, 1), buffer<float4>(a, 2), buffer<float4>(a, 3), buffer<float4>(a, 4), buffer<float4>(a, 5), x); };
   if (name == "bloomPrefilter")
-    return ROW { EACH bloomPrefilter(buffer<float4>(a, 0), bytes<GPUBloom>(a, 1), bytes<msl::uint2>(a, 2), image<access::write>(a, 0), vec<msl::uint2>(x, y)); };
-  if (name == "bloomDown") return ROW { EACH bloomDown(image(a, 0), image<access::write>(a, 1), vec<msl::uint2>(x, y)); };
+    return ROW { EACH bloomPrefilter(buffer<float4>(a, 0), bytes<GPUBloom>(a, 1), bytes<msl::uint2>(a, 2), image<msl::access::write>(a, 0), vec<msl::uint2>(x, y)); };
+  if (name == "bloomDown") return ROW { EACH bloomDown(image(a, 0), image<msl::access::write>(a, 1), vec<msl::uint2>(x, y)); };
   if (name == "bloomUp")
-    return ROW { EACH bloomUp(image(a, 0), image(a, 1), image<access::write>(a, 2), bytes<GPUBloom>(a, 0), vec<msl::uint2>(x, y)); };
+    return ROW { EACH bloomUp(image(a, 0), image(a, 1), image<msl::access::write>(a, 2), bytes<GPUBloom>(a, 0), vec<msl::uint2>(x, y)); };
   if (name == "present")
-    return ROW { EACH present(buffer<float4>(a, 0), bytes<GPUPost>(a, 1), buffer<float4>(a, 2), image(a, 0), image<access::write>(a, 1), vec<msl::uint2>(x, y)); };
+    return ROW { EACH present(buffer<float4>(a, 0), bytes<GPUPost>(a, 1), buffer<float4>(a, 2), image(a, 0), image<msl::access::write>(a, 1), vec<msl::uint2>(x, y)); };
 #undef ROW
 #undef EACH
   return nullptr;
