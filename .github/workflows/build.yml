@@ -51,6 +51,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
       - run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.37.1
+          "$HOME/.elan/bin/lean" --version  # downloads Lean now, so that the test doesn't wait for it
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: make -j4 -k
       - run: python3 tests/run.py languages
