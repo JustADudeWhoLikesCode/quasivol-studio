@@ -2,7 +2,7 @@
 // box is ticked; `when` hides rows that don't apply right now.
 import { S, h, tip, refresh, num, clamp, edit, pick, saveState, complain, baseName, bind } from "./core.js";
 import { pref } from "./prefs.js";
-import { HINTS } from "./hints.js";
+import { HINTS, PANEL_HINTS } from "./hints.js";
 
 let count = 0;
 const advanced = title => pref("allAdvanced") || !!(S.settings.advanced || {})[title];
@@ -21,9 +21,10 @@ export class Panel {
     this.body = h("div", { class: "rows" }, this.rows.map(r => r.el));
     const hasAdv = this.rows.some(r => r.adv);
     this.tick = hasAdv ? h("input", { type: "checkbox", checked: advanced(key), onchange: () => { saveState({ advanced: { ...S.settings.advanced, [key]: this.tick.checked } }); this.refresh(); } }) : null;
-    this.el = h("details", { class: "panel", open, id }, h("summary", {}, h("span", {}, title)),
+    this.el = h("details", { class: "panel", open, id }, this.head = h("summary", {}, h("span", {}, title)),
       hasAdv ? h("label", { class: "advtick", title: "Show every setting of this panel" }, this.tick, " Advanced") : null,
       help ? h("p", { class: "note" }, help) : null, this.body);
+    tip(this.head, PANEL_HINTS[title]);
   }
   refresh() {
     const all = this.tick ? this.tick.checked = advanced(this.key) : true;

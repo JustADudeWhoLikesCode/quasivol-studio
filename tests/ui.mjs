@@ -67,9 +67,10 @@ for (const a of ["app", "graph", "view", "nodes"]) {
 }
 // ---- every setting, button, command and choice has a description
 {
-  const { HINTS, COMMAND_HINTS, PARTS, CHOICES, NODE_HINTS } = await load("hints.js"), html = fs.readFileSync(path.join(ui, "index.html"), "utf8");
+  const { HINTS, PANEL_HINTS, COMMAND_HINTS, PARTS, CHOICES, NODE_HINTS } = await load("hints.js"), html = fs.readFileSync(path.join(ui, "index.html"), "utf8");
   for (const f of files.filter(f => /^(page_\w+|settings|channels)\.js$/.test(f))) for (const line of fs.readFileSync(path.join(ui, f), "utf8").split("\n"))
     for (const m of line.matchAll(/\{ label: "([^"]+)"/g)) check("description", HINTS[m[1]] || Object.keys(HINTS).some(k => k.endsWith("/" + m[1])) || /\bhint: |\.\.\.P\(/.test(line), `${m[1]} in ${f}`);
+  for (const f of files) for (const m of fs.readFileSync(path.join(ui, f), "utf8").matchAll(/(?:new Panel|named)\((?:\w+ \? "([^"]+)" : )?"([^"]+)"/g)) for (const t of [m[1], m[2]]) if (t) check("description of a panel", PANEL_HINTS[t], `${t} in ${f}`);
   for (const c of table) check("description of a command", COMMAND_HINTS[`${c.area}:${c.id}`], `${c.area}:${c.id}`);
   for (const k of Object.keys(COMMAND_HINTS)) check("description without its command", table.some(c => `${c.area}:${c.id}` === k), k);
   for (const k of Object.keys(PARTS)) check("description of a part that is gone", html.includes(`id="${k}"`), k);
