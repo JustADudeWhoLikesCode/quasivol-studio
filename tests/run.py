@@ -52,7 +52,7 @@ def need(ok, message="check failed"):
 
 
 def run(*args, ok=True, timeout=300, env=None, text=None):
-    p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=timeout, env=env or ENV, input=text)
+    p = subprocess.run([str(a) for a in args], capture_output=True, encoding="utf8", errors="replace", timeout=timeout, env=env or ENV, input=text)
     if ok and p.returncode != 0:
         raise AssertionError(f"{os.path.basename(str(args[0]))} {' '.join(map(str, args[1:6]))}: exit {p.returncode}\n{(p.stdout + p.stderr)[-5000:]}")
     return p
@@ -422,7 +422,7 @@ def check_surroundings_picture():
 
 class Server:
     def __init__(self, *before, env=ENV):
-        self.p = subprocess.Popen([*before, EXE, "serve", "--no-open", "--stay"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(env, QUASIVOL_DATA=tempfile.mkdtemp(dir=WORK)))
+        self.p = subprocess.Popen([*before, EXE, "serve", "--no-open", "--stay"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf8", errors="replace", env=dict(env, QUASIVOL_DATA=tempfile.mkdtemp(dir=WORK)))
         line = ""
         while "http://" not in line:
             line = self.p.stdout.readline()

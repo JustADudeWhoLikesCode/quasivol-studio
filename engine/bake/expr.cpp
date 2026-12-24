@@ -235,7 +235,7 @@ class Parser {
     return n;
   }
   NodeP bin(char op, NodeP a, NodeP b) {
-    if (++parts_ > 2000) fail("the formula is too long");
+    if (++parts_ > 500) fail("the formula is too long");
     if (!err_.empty()) return a;
     auto n = std::make_shared<Expr::Node>();
     n->kind = Expr::Node::Bin;
@@ -332,7 +332,7 @@ class Parser {
       int& n;
       ~Level() { --n; }
     } level{++depth_};
-    if (depth_ > 200) {
+    if (depth_ > 100) {
       fail("the formula is nested too deeply");
       return num(0);
     }

@@ -51,6 +51,8 @@ elseif(WIN32)
   target_sources(quasivol PRIVATE app/windows/quasivol.rc)
   target_compile_definitions(quasivol PRIVATE _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_DEPRECATE _ENABLE_EXTENDED_ALIGNED_STORAGE _USE_MATH_DEFINES NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(quasivol PRIVATE ws2_32 shell32 ole32 psapi advapi32 user32 dbghelp)
+  # As much stack as on the other systems; 1 MB is the default here.
+  target_link_options(quasivol PRIVATE "LINKER:/STACK:8388608")
   # Names and lines for the report of a crash; they are in a file of their own (.pdb).
   target_compile_options(quasivol PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-gline-tables-only> $<$<COMPILE_LANGUAGE:CXX>:-gcodeview>)
   target_link_options(quasivol PRIVATE -g)
