@@ -64,6 +64,32 @@ export function startRows() {
 }
 
 // ---------- formulas in files ----------
+// Values a formula looks good with, as long as nothing was changed by hand. Those of the one before go back.
+function suggest(path) {
+  const best = own().find(k => k.path === path)?.suggested || {}, before = S.suggested || {};
+  for (const k of new Set([...Object.keys(before), ...Object.keys(best)])) if (SPEC[k] && !isMoving(k) && [SPEC[k].default, String(before[k])].includes(String(get(k)))) put(k, k in best ? String(best[k]) : "");
+  S.suggested = best;
+}
+// Which settings a formula reads. They reach it by name, so its text tells.
+const texts = new Map();
+const kernelPath = () => get("kernel") || own().find(k => /^mandelbulb\./i.test(k.name))?.path;
+function kernelText() {
+  const path = kernelPath();
+  if (!path) return "";
+  if (!texts.has(path)) { texts.set(path, ""); api("kernel", { do: "read", path }).then(k => { texts.set(path, k.text); refresh(); }, () => {}); }
+  return texts.get(path);
+}
+const NAMED = { iterations: /iterations|max_?steps/i, julia_x: /julia_?x/i, julia_y: /julia_?y/i, julia_z: /julia_?z/i, julia_mix: /julia_?mix/i, power: /power/i, phi_phase: /phi_?phase/i, theta_phase: /theta_?phase/i, bailout: /bailout/i };
+const LOOP = ["iterations", "bailout", "julia_x", "julia_y", "julia_z", "julia_mix"];  // read by escape_time() in Python
+function reads(key) {
+  const text = custom_() ? kernelText() : "";
+  if (!text || !NAMED[key] || isMoving(key)) return true;
+  const loop = get("engine") === "python" && /\bescape_time\(/.test(text), has = k => NAMED[k].test(text) || (loop && LOOP.includes(k));
+  // With a blend, the three Julia numbers only count once it is above 0.
+  if (/^julia_[xyz]$/.test(key) && has("julia_mix")) return get("julia") || isMoving("julia_mix") || valueAt("julia_mix") > 0;
+  return has(key);
+}
+const unread = () => ["power", "iterations", "phi_phase", "theta_phase", "bailout"].filter(k => !reads(k)).map(k => CHANNELS[k].label);
 const own = () => S.hello.kernels.filter(k => k.language === get("engine"));
 export const editFormula = () => editKernel(get("kernel") || own().find(k => /^mandelbulb\./i.test(k.name)).path);
 on("edit-formula", editFormula);
@@ -88,7 +114,7 @@ async function editKernel(path, fresh) {
     if (go === "as") to = await pick({ mode: "save", title: "Save the formula", types: [ext], name: baseName(path).replace(/\.\w+$/, "") + (k.bundled ? "_mine." : "_copy.") + ext, start: S.path ? dirName(S.path) : home() });
     if (!to) return;
     if (!to.toLowerCase().endsWith("." + ext)) to += "." + ext;
-    const r = await api("kernel", { do: "save", path: to, text: area.value });
+    const r = await api("kernel", { do: "save", path: to, text: area.value }); texts.delete(to);
     edit(null, () => put("kernel", r.path));
     retryDraft();
   } catch (e) { complain(e); }
@@ -163,19 +189,17 @@ export function fractalPanels(defaults) {
   return [
     new Panel("Shape", [
       select({ label: "Fractal", options: [["bulb", "Mandelbulb"], ["julia", "Julia set"]], when: () => !custom_(), get: () => julia() ? "julia" : "bulb", set: v => edit(null, () => { put("julia", v === "julia"); put("julia_mix", ""); syncCurves(); }) }),
-      channel("power"), channel("iterations"),
-      channel("julia_x", { when: () => julia() || custom_() }), channel("julia_y", { when: () => julia() || custom_() }), channel("julia_z", { when: () => julia() || custom_() }), channel("julia_mix"),
-      channel("phi_phase"), channel("theta_phase"), channel("bailout"),
+      channel("power", { when: () => reads("power") }), channel("iterations", { when: () => reads("iterations") }),
+      channel("julia_mix", { adv: () => !custom_(), when: () => reads("julia_mix") }),
+      ...["julia_x", "julia_y", "julia_z"].map(k => channel(k, { when: () => custom_() ? reads(k) : julia() })),
+      channel("phi_phase", { when: () => reads("phi_phase") }), channel("theta_phase", { when: () => reads("theta_phase") }), channel("bailout", { when: () => reads("bailout") }),
+      note(() => `This formula doesn't use ${unread().join(", ")}.`, { when: () => custom_() && unread().length }),
       select({ label: "Angle formula", options: [["standard", "Standard (from the pole)"], ["latitude", "Latitude (from the equator)"]], adv: true, ...P("formula") }),
     ]),
     new Panel("Calculated with", [
-      select({ label: "Language", options: [["cpp", "C++ (built in, fastest)"], ["python", "Python"], ["lean", "Lean 4"]], get: () => get("engine"), set: v => edit(null, () => { put("engine", v); put("kernel", ""); put("kernel_tool", ""); }) }),
+      select({ label: "Language", options: [["cpp", "C++ (built in, fastest)"], ["python", "Python"], ["lean", "Lean 4"]], get: () => get("engine"), set: v => edit(null, () => { put("engine", v); put("kernel", ""); put("kernel_tool", ""); suggest(""); }) }),
       select({ label: "Formula", options: () => [...(get("engine") === "cpp" ? [["", "Built in"]] : []), ...own().map(k => [get("engine") !== "cpp" && /^mandelbulb\./i.test(k.name) ? "" : k.path, k.name.replace(/\.\w+$/, "").replace(/_/g, " ") + (get("engine") === "cpp" ? " (compiled from a file)" : "")]), ...(get("kernel") && !own().some(k => k.path === get("kernel")) ? [[get("kernel"), baseName(get("kernel"))]] : [])], get: () => get("kernel"), set: v => edit(null, () => {
-        put("kernel", v);
-        // Values the formula looks good with, as long as nothing was changed by hand.
-        const best = own().find(k => k.path === v)?.suggested || {}, before = S.suggested || {};
-        for (const [k, x] of Object.entries(best)) if (SPEC[k] && !isMoving(k) && [SPEC[k].default, String(before[k])].includes(get(k))) put(k, String(x));
-        S.suggested = best;
+        put("kernel", v); suggest(v);
       }) }),
       !defaults && buttons([{ label: "Edit formula…", when: custom_, do: editFormula },
         { label: "Open a file…", do: async () => { const e = { python: "py", cpp: "cpp", lean: "lean" }[get("engine")], p = await pick({ title: "Choose a formula", types: [e], start: get("kernel") ? dirName(get("kernel")) : home() }); if (p) edit(null, () => put("kernel", p)); } }]),

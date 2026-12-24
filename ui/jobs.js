@@ -1,6 +1,6 @@
 // Bakes, renders and other work in progress: a card for each, on the page it belongs to.
 import { S, plain, $, h, tip, api, raw, complain, toast, baseName, bytes, duration, on } from "./core.js";
-import { showPictures } from "./viewer.js";
+import { showPictures, makeVideo, canVideo, videoHint } from "./viewer.js";
 import { isBaked } from "./viewport.js";
 
 const cards = new Map();
@@ -21,9 +21,10 @@ export function drawJobs() {
       c = { bar: h("i"), text: h("p", { class: "note" }), title: h("b"), log: h("pre", { class: "log" }), img: h("img", { alt: "Current state of the image", class: "hidden" }), shown: 0 };
       c.stop = h("button", { type: "button", title: "app:run.stop", onclick: () => api("stop", { id: j.id }).catch(complain) }, "Stop"); c.close = h("button", { type: "button", "aria-label": "Remove from the list", title: "Remove this from the list. The files stay.", onclick: () => api("forget", { id: j.id }) }, "✕");
       c.view = h("button", { type: "button", title: "Shows the finished pictures large, and plays a sequence.", onclick: () => showPictures(j.id) }, "View");
+      c.video = h("button", { type: "button", title: videoHint(), onclick: () => makeVideo(S.jobs[j.id]).catch(complain) }, "Make a video…");
       c.img.onclick = () => showPictures(j.id); tip(c.img, "Click to see the finished picture large");
       c.show = h("button", { type: "button", title: "Shows the finished files in their folder.", onclick: () => { const x = S.jobs[j.id]; api("reveal", { path: x.result.last?.file || x.result.done?.path || x.info.path || x.info.folder }); } }, "Show files");
-      c.el = h("div", { class: "job" }, h("div", { class: "jobhead" }, c.title, c.view, c.show, c.stop, c.close), h("div", { class: "bar" }, c.bar), c.text, c.img, h("details", {}, h("summary", {}, "Details"), c.log));
+      c.el = h("div", { class: "job" }, h("div", { class: "jobhead" }, c.title, c.view, c.show, c.stop, c.close), h("div", { class: "bar" }, c.bar), c.text, c.img, c.video, h("details", {}, h("summary", {}, "Details"), c.log));
       (jobBoxes[pageOf[j.kind]] || $("jobs")).prepend(c.el);
       cards.set(j.id, c);
     }
@@ -36,6 +37,7 @@ export function drawJobs() {
     c.stop.classList.toggle("hidden", !on); c.close.classList.toggle("hidden", on);
     c.show.classList.toggle("hidden", !(j.result.last?.file || j.result.done?.path || (j.state === "done" && j.info.path)));
     c.view.classList.toggle("hidden", j.kind !== "render" || !j.result.last?.file); c.img.classList.toggle("large", !c.view.classList.contains("hidden"));
+    c.video.classList.toggle("hidden", !(j.kind === "render" && j.state === "done" && j.result.frames > 1)); c.video.disabled = !canVideo(j);
     c.log.textContent = j.log.join("\n");
     if (j.result.previews && j.result.previews !== c.shown) { c.shown = j.result.previews; showPreview(j.id, c.img); }
   }

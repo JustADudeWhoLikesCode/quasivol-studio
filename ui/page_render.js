@@ -6,6 +6,7 @@ import { T } from "./channels.js";
 import { liveScene, ensureDraft, isBaked, fractalVolume, View, frameSelected, cameraToView, toggleCamera, fitCamera } from "./viewport.js";
 import { bake } from "./page_bake.js";
 import { jobBoxes } from "./jobs.js";
+import { materialOf } from "./materials.js";
 import { fitNodes, resetMaterial, useMaterial, materialChoices, addMenu, materialVolume } from "./nodes.js";
 
 const scene = () => S.doc.scene;
@@ -13,17 +14,18 @@ const running = (...kinds) => Object.values(S.jobs).find(j => j.state === "runni
 
 export async function render({ estimate } = {}) {
   try {
-    if (!estimate && !scene().output.folder) {
+    const f = fractalVolume(), folder = async () => {
+      if (estimate || scene().output.folder) return true;
       const p = await pick({ mode: "folder", title: "Choose a folder for the images", start: S.path ? dirName(S.path) : home() });
-      if (!p) return;
-      edit(null, () => { scene().output.folder = p; });
-    }
-    const f = fractalVolume();
+      if (p) edit(null, () => { scene().output.folder = p; });
+      return !!p;
+    };
     if (f && f.visible && !isBaked() && !estimate) {
       const go = pref("unbaked") !== "ask" ? pref("unbaked") : await dialog("The fractal isn't baked yet", h("p", {}, "The scene shows a quick draft. Bake it first at full resolution, then render?"), [["Cancel", undefined], ["Render the draft", "draft"], ["Bake, then render", "bake", "primary"]]);
-      if (!go) return;
+      if (!go || !(await folder())) return;
       if (go === "bake") return void (await bake({ then: "render" }));
     }
+    if (!(await folder())) return;
     await ensureDraft();
     const s = liveScene(), o = s.output;
     let again = false;
@@ -116,8 +118,8 @@ export function shadingPanels() {
   return [
     new Panel("Material", [
       select({ label: "Of volume", options: () => scene().volumes.map(x => [x.id, x.name]), when: () => scene().volumes.length > 0, get: () => v()?.id || "", set: id => { S.selection = id; refresh(true); requestAnimationFrame(() => requestAnimationFrame(fitNodes)); } }),
-      select({ label: "Ready-made", options: () => [["", "Choose one…"], ...materialChoices()], when: () => !!v(), get: () => "", set: id => id && useMaterial(id) }),
-      buttons([{ label: "+ Add node", do: () => { const r = $("nodes").getBoundingClientRect(); addMenu(r.left + r.width / 2 - 100, r.top + 40); } }, { label: "Show all", do: fitNodes }, { label: "Start over", do: resetMaterial }]),
+      select({ label: "Ready-made", options: () => [["", "Choose one…"], ...materialChoices()], when: () => !!v(), get: () => { const id = materialOf(v()?.graph); return materialChoices().some(m => m[0] === id) ? id : ""; }, set: id => id && useMaterial(id) }),
+      buttons([{ label: "+ Add node", do: () => { const r = $("nodes").getBoundingClientRect(); addMenu(r.left + r.width / 2 - 100, r.top + 40, true); } }, { label: "Show all", do: fitNodes }, { label: "Start over", do: resetMaterial }]),
       note("Drag from a dot to another to connect them. Right-click adds a node, Delete removes it, M turns it off."),
     ]),
     new Panel("Quick settings", quick(), { help: "The most used values of this material." }),

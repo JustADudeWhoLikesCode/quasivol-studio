@@ -29,7 +29,7 @@ export class Panel {
     const all = this.tick ? this.tick.checked = advanced(this.key) : true;
     if (this.tick) this.tick.disabled = pref("allAdvanced");
     for (const r of this.rows) {
-      const show = (all || !r.adv) && (!r.when || r.when());
+      const show = (all || !(typeof r.adv === "function" ? r.adv() : r.adv)) && (!r.when || r.when());
       r.el.classList.toggle("hidden", !show);
       if (show && r.refresh) r.refresh();
     }

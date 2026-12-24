@@ -26,6 +26,14 @@ function halo() {
   return g;
 }
 
+// Which of them a graph is, as long as nothing was changed; moving nodes around doesn't count.
+const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : typeof v === "number" ? +v.toFixed(4) : v;
+const shape = g => JSON.stringify(sorted({ n: (g?.nodes || []).map(({ x, y, ...n }) => n).sort((a, b) => a.id - b.id), l: (g?.links || []).map(l => `${l.from}.${l.output}>${l.to}.${l.input}`).sort() }));
+let shapes = null;
+export function materialOf(g) {
+  shapes ||= MATERIALS.map(m => [shape(m.make()), m.id]);
+  const s = shape(g); return shapes.find(m => m[0] === s)?.[1] || "";
+}
 export const MATERIALS = [
   { id: "plain", name: "Plain cloud", needs: [], make: () => graph(40, {}) },
   { id: "orbit", name: "Orbit colors", needs: ["trap"], make: () => byOrbit(70, {}, [[0, .03, .08, .22], [.35, .1, .45, .6], [.65, .95, .7, .35], [1, .85, .2, .08]]) },
@@ -33,6 +41,6 @@ export const MATERIALS = [
   { id: "forest", name: "Moss and gold", needs: ["trap"], make: () => byOrbit(70, {}, [[0, .02, .09, .04], [.45, .12, .35, .1], [.75, .75, .6, .12], [1, .98, .88, .55]]) },
   { id: "embers", name: "Embers", needs: ["trap"], make: () => byOrbit(60, { color: [.06, .05, .05], strength: [6] }, [[0, 1, .55, .12], [.25, .9, .12, .01], [.5, .08, .003, 0], [1, 0, 0, 0]], 0.3, 1.0, "emission") },
   { id: "halo", name: "Glowing halo", needs: ["glow"], make: halo },
-  { id: "ice", name: "Ice", needs: [], make: () => graph(14, { color: [.78, .92, 1], anisotropy: [.35], absorption: [.55, .85, 1] }) },
+  { id: "ice", name: "Ice", needs: [], make: () => graph(16, { color: [.5, .82, .99], anisotropy: [.3], absorption: [.3, .72, 1] }) },
   { id: "smoke", name: "Dark smoke", needs: [], make: () => graph(12, { color: [.22, .21, .2], anisotropy: [.2] }) },
 ];

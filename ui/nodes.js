@@ -181,14 +181,27 @@ function addNode(type, p) {
   if (d.ramp) n.ramp = { mode: "Linear", stops: [{ position: 0, color: [0, 0, 0, 1] }, { position: 1, color: [1, 1, 1, 1] }] };
   edit(null, () => { g.nodes.push(n); N.sel.clear(); N.sel.add(id); });
 }
-export function addMenu(x, y) {
+// The free place nearest to p, so that a new node doesn't cover others.
+function roomNear(p, w = 190, hi = 170) {
+  const box = $("nodes"), gap = 24, taken = graph().nodes.map(n => { const e = N.els.get(n.id)?.el; return [n.x, n.y, n.x + (e?.offsetWidth || 170), n.y + (e?.offsetHeight || 120)]; });
+  const seen = [-N.x / N.zoom + 8, -N.y / N.zoom + 8, (box.clientWidth - N.x) / N.zoom - w - 8, (box.clientHeight - N.y) / N.zoom - hi - 8];
+  let best = null, far = Infinity;
+  for (let x = seen[0]; x <= seen[2]; x += 30) for (let y = seen[1]; y <= seen[3]; y += 30) {
+    const d = Math.hypot(x - p[0], y - p[1]);
+    if (d < far && !taken.some(t => x < t[2] + gap && x + w > t[0] - gap && y < t[3] + gap && y + hi > t[1] - gap)) { best = [x, y]; far = d; }
+  }
+  // Nothing free in sight: below everything, and then all of it is shown.
+  if (!best) { best = [p[0], Math.max(...taken.map(t => t[3])) + gap]; requestAnimationFrame(() => requestAnimationFrame(fitNodes)); }
+  return best;
+}
+export function addMenu(x, y, free) {
   closeAdd();
   const r = $("nodes").getBoundingClientRect(), p = [(x - r.left - N.x) / N.zoom, (y - r.top - N.y) / N.zoom], find = h("input", { type: "search", placeholder: "Search nodes…", "aria-label": "Search nodes" }), list = h("div", { class: "addlist" });
   const m = h("div", { id: "addmenu", class: "popup" }, find, list);
   const fill = () => {
     const t = find.value.toLowerCase(), groups = {};
     for (const d of Object.values(defs)) if (d.type !== "output" && (d.title + d.category).toLowerCase().includes(t)) (groups[d.category] ||= []).push(d);
-    list.replaceChildren(...Object.entries(groups).flatMap(([c, ds]) => [h("b", {}, c), ...ds.map(d => h("button", { type: "button", title: NODE_HINTS[d.type] || d.help, onclick: () => { closeAdd(); addNode(d.type, p); $("nodes").focus({ preventScroll: true }); } }, d.title))]));
+    list.replaceChildren(...Object.entries(groups).flatMap(([c, ds]) => [h("b", {}, c), ...ds.map(d => h("button", { type: "button", title: NODE_HINTS[d.type] || d.help, onclick: () => { closeAdd(); addNode(d.type, free ? roomNear(p) : p); $("nodes").focus({ preventScroll: true }); } }, d.title))]));
   };
   find.oninput = fill;
   find.onkeydown = e => { if (e.key === "Enter") list.querySelector("button")?.click(); if (e.key === "Escape") closeAdd(); e.stopPropagation(); };

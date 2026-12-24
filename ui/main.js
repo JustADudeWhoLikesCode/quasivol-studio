@@ -34,6 +34,7 @@ function setPage(p) {
   refresh(true);
   if (editorOf() === "nodes") requestAnimationFrame(() => requestAnimationFrame(fitNodes));
 }
+on("loaded", () => { borrowed = S.page === "render"; if (borrowed) View.camera = true; });
 function buildPanels() {
   const s = selected(), key = [S.page, S.selection, s && s.kind, s && s.o.kind, S.project].join();
   if (key === shape) return;

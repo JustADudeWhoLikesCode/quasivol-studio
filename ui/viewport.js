@@ -231,7 +231,7 @@ let frameWhenReady = 1;  // the time it was asked for
 export const frameSoon = () => { frameWhenReady = Date.now(); };
 on("bounds", () => {
   // Once the size of everything is known; a file that can't be read doesn't hold it up for long.
-  if (frameWhenReady && boxes().length && (Date.now() - frameWhenReady > 4000 || scene().volumes.every(v => !v.visible || S.bounds[v.id]))) { frameWhenReady = 0; const s = S.selection; S.selection = ""; frameSelected(); S.selection = s; }
+  if (frameWhenReady && boxes().length && (Date.now() - frameWhenReady > 4000 || scene().volumes.every(v => !v.visible || S.bounds[v.id]))) { frameWhenReady = 0; const s = S.selection, cam = View.camera; View.camera = false; S.selection = ""; frameSelected(); S.selection = s; View.camera = cam; }
   overlay();
   refresh(true);  // grid names in menus
 });

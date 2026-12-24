@@ -49,15 +49,11 @@ export async function showPictures(job) {
     step();
   };
   const go = h("button", { type: "button", title: "Plays the finished pictures at the project's speed. Space does the same.", onclick: () => play(!playing) }, "Play");
-  const video = async () => {
-    const o = S.doc.scene.output, p = await pick({ mode: "save", title: "Save the video", types: ["mp4"], name: (baseName(folder) || "video") + ".mp4", start: dirName(folder) || home() });
-    if (!p) return;
-    try { await makeVideo(j, p); close(); } catch (e) { complain(e); }
-  };
+  const video = async () => { try { if (await makeVideo(j)) close(); } catch (e) { complain(e); } };
   const close = () => { closed = true; play(false); d.close(); d.remove(); for (const u of cache.values()) u.then(x => x && URL.revokeObjectURL(x)); };
   const d = h("dialog", { class: "viewer", "aria-label": "Finished pictures" }, h("div", { class: "stage" }, img, empty),
     h("div", { class: "actions" }, many ? go : null, many ? slide : null, number, h("span", { class: "grow" }),
-      many ? h("button", { type: "button", disabled: !canVideo(j), title: S.hello.video ? "Joins these pictures into one .mp4 file, at the speed (FPS) set beside the timeline." : "Needs ffmpeg on this system. The guide explains how to add it.", onclick: video }, "Make a video…") : null,
+      many ? h("button", { type: "button", disabled: !canVideo(j), title: videoHint(), onclick: video }, "Make a video…") : null,
       h("button", { type: "button", title: "Shows the finished files in their folder.", onclick: () => api("reveal", { path: j.result.last?.file || folder }).catch(complain) }, "Show files"), h("button", { type: "button", class: "primary", title: "Close", onclick: () => close() }, "Close")));
   d.addEventListener("cancel", e => { e.preventDefault(); close(); });
   d.addEventListener("keydown", e => {
@@ -73,7 +69,11 @@ export async function showPictures(job) {
   if (many) play(true);
 }
 export const canVideo = j => S.hello.video && j.result.frames > 1 && !/exr$/i.test(j.result.last?.file || "");
-async function makeVideo(j, path) {
+export const videoHint = () => S.hello.video ? "Joins these pictures into one .mp4 file, at the speed (FPS) set beside the timeline." : "Needs ffmpeg on this system. The guide explains how to add it.";
+export async function makeVideo(j) {
+  const folder = j.info.folder, path = await pick({ mode: "save", title: "Save the video", types: ["mp4"], name: (baseName(folder) || "video") + ".mp4", start: dirName(folder) || home() });
+  if (!path) return false;
   const { frames } = await api("pictures", { id: j.id }), name = baseName(j.result.last.file).replace(/\d+\.\w+$/, "");
   await api("video", { folder: j.info.folder, path, name, fps: T().fps || 24, first: frames[0], last: frames[frames.length - 1] });
+  return true;
 }
