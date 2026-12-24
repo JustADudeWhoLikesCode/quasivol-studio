@@ -47,6 +47,8 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `Shift + Esc` | Stop the running job |
 | `F1` | Guide |
 | `?` or `Shift + F1` | Keyboard shortcuts |
+|  | Get the Blender add-on |
+|  | Get the Maya tools |
 
 ## Graph editor
 

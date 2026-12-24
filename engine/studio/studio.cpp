@@ -20,6 +20,7 @@
 #endif
 
 #include "../bake/params.h"
+#include "../bake/zipper.h"
 #include "../platform/posix.h"
 #include "../render/nodes.h"
 #include "http.h"
@@ -392,6 +393,7 @@ class Studio {
     if (what == "history") return undoHistory(in);
     if (what == "blender") return blender(in);
     if (what == "maya") return maya(in);
+    if (what == "tools") return tools(in);
     if (what == "web") {
       // Only the pages the app itself links to.
       const std::string u = in["url"].string();
@@ -782,13 +784,39 @@ class Studio {
       }).detach();
     return Json::object().set("job", id);
   }
+  // The add-on for Blender as a ZIP that Blender installs, or the script for Maya.
+  Json tools(const Json& in) {
+    const std::string out = in["path"].string("");
+    if (!isAbsolute(out)) throw Error("Choose where to save it.");
+    const auto read = [](const std::string& f) {
+      bool ok = false;
+      std::string t = readText(resource("integrations/" + f), &ok);
+      if (!ok) throw Error("integrations/" + f + " is missing from this installation.");
+      return t;
+    };
+    std::string err;
+    if (in["for"].string() == "maya") {
+      if (!writeText(out, read("maya/quasivol_maya.py"))) throw Error("Can't write " + out);
+      return Json::object().set("path", out);
+    }
+    mb::ThreadPool pool(2);
+    mb::ZipWriter zip;
+    bool ok = zip.open(out + ".saving", err);
+    for (const char* f : {"__init__.py", "blender_manifest.toml", "build.py", "cube.py"}) {
+      const std::string t = read(std::string("blender/quasivol_studio/") + f);
+      ok = ok && zip.addData(pool, t.data(), t.size(), std::string("quasivol_studio/") + f, [](double) {}, err, 6);
+    }
+    if (!ok || !zip.finish(pool, out, false, [](double) {}, err)) throw Error("The add-on could not be saved: " + err);
+    return Json::object().set("path", out);
+  }
+
   Json maya(const Json& in) {
     const std::string out = in["path"].string("");
     if (!isAbsolute(out)) throw Error("Choose where to save the Maya script.");
     bool ok = false;
     const std::string script = readText(resource("integrations/maya/quasivol_maya.py"), &ok);
     if (!ok) throw Error("The Maya script is missing from this installation.");
-    const std::string data = Json::object().set("scene", in["scene"]).dump();
+    const std::string data = in["scene"].dump();
     // A single file to run in Maya's Script Editor: the tool, and this scene.
     if (!writeText(out, script + "\n\n# ---- the scene, written by QuasiVol Studio\nimport_scene(json.loads(r'''" + [&] {
           std::string e;

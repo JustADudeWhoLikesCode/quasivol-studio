@@ -47,6 +47,8 @@ const TABLE = [
   ["app", "run.stop", "Stop the running job", "Shift+Esc"],
   ["app", "help.guide", "Guide", "F1"],
   ["app", "help.keys", "Keyboard shortcuts", "?", "Shift+F1"],
+  ["app", "help.blender", "Get the Blender add-on…"],
+  ["app", "help.maya", "Get the Maya tools…"],
 
   ["graph", "view.all", "Show everything", "Home"],
   ["graph", "view.selected", "Show the selected keyframes", "."],

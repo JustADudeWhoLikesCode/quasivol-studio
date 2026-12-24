@@ -456,6 +456,23 @@ def check_examples():
 
 def check_maya_tools():
     run(sys.executable, os.path.join(ROOT, "tests", "test_maya.py"))
+    # The script the app saves has to run as it is.
+    scene = json.load(open(os.path.join(ROOT, "tests", "scene.json"), encoding="utf8"))
+    scene["volumes"][0].update(path=volume(), name="It's a \\ \"bulb\"")
+    out = os.path.join(folder("maya"), "scene.py")
+    s = Server()
+    try:
+        code, said = s.ask("/api/maya", {"scene": scene, "path": out})
+        need(code == 200, f"saving the script: {said}")
+        code, said = s.ask("/api/tools", {"for": "blender", "path": os.path.join(folder("maya"), "addon.zip")})
+        need(code == 200, f"saving the add-on: {said}")
+        with zipfile.ZipFile(os.path.join(folder("maya"), "addon.zip")) as z:
+            need({"quasivol_studio/__init__.py", "quasivol_studio/blender_manifest.toml"} <= set(z.namelist()) and z.testzip() is None, "the add-on isn't complete")
+            source = os.path.join(ROOT, "integrations", "blender", "quasivol_studio")
+            need({n.split("/")[1] for n in z.namelist()} == {f for f in os.listdir(source) if not f.startswith(("__pycache__", "."))}, "a file of the add-on is missing")
+    finally:
+        s.close()
+    need("nodes: " in run(sys.executable, os.path.join(ROOT, "tests", "test_maya.py"), out).stdout, "the saved script made nothing")
 
 
 def check_nothing_personal():

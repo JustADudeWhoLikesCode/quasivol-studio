@@ -184,6 +184,31 @@ export function cameraToView() {
   edit(null, () => setTransform(selected("camera"), c.transform, View.focal), true);
   View.camera = true;
 }
+// How far from the camera a volume's front is, or the front of the nearest one.
+export function focusDepth(id) {
+  const c = scene().camera, p = new Projection({ ...c, transform: evaluate(c, S.frame, "focalLength").transform }, { x: 0, y: 0, w: 1, h: 1 });
+  const fronts = scene().volumes.filter(v => (id ? v.id === id : v.visible)).map(v => boxes(v).map(q => p.depth(q)).filter(d => d > 0.01)).filter(d => d.length).map(d => { const a = Math.min(...d), b = Math.max(...d); return a + (b - a) * 0.15; });
+  return fronts.length ? +Math.min(...fronts).toFixed(2) : null;
+}
+// Where a volume would stand beside the others, if it is inside them now.
+export function besideOthers(id) {
+  const v = scene().volumes.find(x => x.id === id), mine = v ? boxes(v) : [], rest = scene().volumes.filter(o => o !== v && o.visible).flatMap(o => boxes(o));
+  if (!mine.length || !rest.length) return null;
+  const range = p => [0, 1, 2].map(k => [Math.min(...p.map(q => q[k])), Math.max(...p.map(q => q[k]))]), a = range(mine), b = range(rest);
+  if (a.some((r, k) => Math.min(r[1], b[k][1]) - Math.max(r[0], b[k][0]) < 0.25 * (r[1] - r[0]))) return null;
+  const p = [...v.transform.position];
+  p[0] = +(p[0] + b[0][1] - a[0][0] + 0.1 * (a[0][1] - a[0][0])).toFixed(2);
+  return p;
+}
+// Where a new light goes: up and to the right of the volumes, where it can be seen and grabbed, pointing at them.
+export function lightPlace() {
+  const mid = center(), size = Math.max(...boxes().map(p => Math.hypot(...sub(p, mid))), 0.5), p = project(), r = p.r;
+  const far = Math.max(p.depth(mid) - size * 1.2, p.depth(mid) * 0.35);
+  // The first of these places in the picture that has no light yet.
+  const places = [[0.8, 0.16], [0.18, 0.16], [0.85, 0.55], [0.13, 0.55], [0.5, 0.1]].map(([a, b]) => { const ray = p.ray([r.x + r.w * a, r.y + r.h * b]); return add(p.eye, mul(ray, far / Math.max(-p.local(add(p.eye, ray))[2], 1e-3))).map(x => +x.toFixed(2)); });
+  const position = places.find(q => scene().lights.every(l => Math.hypot(...sub(l.transform.position, q)) > size * 0.3)) || places[0], f = unit(sub(mid, position)), deg = 180 / Math.PI;
+  return { position, rotation: [Math.acos(clamp(-f[2], -1, 1)) * deg, 0, Math.atan2(-f[0], f[1]) * deg].map(x => +x.toFixed(1)), scale: [1, 1, 1] };
+}
 // Points around the visible volumes: their real outline, or the corners of their box.
 function boxes(only, frames = [S.frame]) {
   return scene().volumes.filter(v => (only ? v === only : v.visible) && S.bounds[v.id]).flatMap(v => { const b = S.bounds[v.id]; return (v.keys.length ? frames : [S.frame]).flatMap(f => b.around?.length ? placed(v, b, f, b.around) : corners(v, b, f)); });
@@ -202,10 +227,11 @@ export function frameSelected() {
   View.target = fit.target; View.distance = fit.distance;
   refresh();
 }
-let frameWhenReady = true;
-export const frameSoon = () => { frameWhenReady = true; };
+let frameWhenReady = 1;  // the time it was asked for
+export const frameSoon = () => { frameWhenReady = Date.now(); };
 on("bounds", () => {
-  if (frameWhenReady && boxes().length) { frameWhenReady = false; const s = S.selection; S.selection = ""; frameSelected(); S.selection = s; }
+  // Once the size of everything is known; a file that can't be read doesn't hold it up for long.
+  if (frameWhenReady && boxes().length && (Date.now() - frameWhenReady > 4000 || scene().volumes.every(v => !v.visible || S.bounds[v.id]))) { frameWhenReady = 0; const s = S.selection; S.selection = ""; frameSelected(); S.selection = s; }
   overlay();
   refresh(true);  // grid names in menus
 });
@@ -484,7 +510,7 @@ export function viewModal(e) {
   else if (k === "backspace") { act.typed = act.typed.slice(0, -1); apply2(); }
   return true;
 }
-const everythingInView = () => { const s = S.selection; S.selection = ""; frameSelected(); S.selection = s; };
+export const everythingInView = () => { const s = S.selection; S.selection = ""; frameSelected(); S.selection = s; };
 function nextObject(by) {
   const all = [...scene().volumes.map(v => v.id), ...scene().lights.map(l => l.id), "camera", "environment"], i = all.indexOf(S.selection);
   S.selection = all[(i + by + all.length) % all.length] || all[0]; emit("select"); refresh(true);

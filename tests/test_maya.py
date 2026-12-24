@@ -4,6 +4,7 @@ import json
 import math
 import os
 import random
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -147,5 +148,13 @@ def load_reader():
 
 
 load_reader()
-if __name__ == "__main__":
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1].endswith(".py"):
+    # Runs a script saved by the app, with the stand-in for Maya.
+    fake, maya = FakeMaya(), types.ModuleType("maya")
+    maya.cmds = sys.modules["maya.cmds"] = fake
+    sys.modules["maya"] = maya
+    runpy.run_path(sys.argv[1], run_name="__main__")
+    print("nodes: " + ", ".join(sorted(k for k, _ in fake.nodes.values())))
+    assert "aiVolume" in [k for k, _ in fake.nodes.values()]
+elif __name__ == "__main__":
     unittest.main()

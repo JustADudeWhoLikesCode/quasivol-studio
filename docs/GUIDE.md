@@ -183,11 +183,11 @@ A rescue copy of unsaved work is kept, and offered after a crash. [What is insid
 Cycles settings. *File > Script for Maya* writes a script that builds the scene with Arnold: run it in Maya's Script Editor
 (Python).
 
-**From Blender (4.2 or newer):** make a ZIP of the folder `integrations/blender/quasivol_studio`, then in Blender
+**From Blender (4.2 or newer):** save the add-on with *Help > Get the Blender add-on*, then in Blender
 *Edit > Preferences > Add-ons > Install from Disk*. You get *File > Import > Import QuasiVol project* and a **QuasiVol** tab in the
 sidebar (`N`), which writes a cube as a `.config`.
 
-**From Maya:** open `integrations/maya/quasivol_maya.py` in a Python tab of the Script Editor and run it. It adds a
+**From Maya:** save the tools with *Help > Get the Maya tools*, open the file in a Python tab of the Script Editor and run it. It adds a
 **QuasiVol** menu that imports projects and saves a cube.
 
 The path tracer works like Cycles, so a scene looks nearly the same in both. In Maya the material is a simpler version:

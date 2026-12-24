@@ -185,6 +185,14 @@ async function toBlender() {
   await api("blender", { scene: s, frame: S.frame, path: /\.blend$/i.test(p) ? p : p + ".blend", open: pref("openBlender") });
   if (!pref("openBlender")) toast("Making the Blender file…");
 }
+async function getTools(what) {
+  const blender = what === "blender", p = await pick({ mode: "save", title: blender ? "Save the Blender add-on" : "Save the Maya tools", types: [blender ? "zip" : "py"], name: blender ? "quasivol_blender_addon.zip" : "quasivol_maya.py", start: home() });
+  if (!p) return;
+  const { path } = await api("tools", { for: what, path: p });
+  const steps = blender ? ["In Blender, choose Edit > Preferences > Add-ons.", "Open the small menu at the top right, choose Install from Disk…, and pick this file.", "File > Import now opens QuasiVol projects, and the sidebar (N) has a QuasiVol tab."]
+    : ["In Maya, open Windows > General Editors > Script Editor.", "Load this file in a Python tab and run it.", "A QuasiVol menu appears. It opens projects and saves a cube."];
+  if (await dialog(`Saved ${baseName(path)}`, h("ol", {}, steps.map(s => h("li", {}, s))), [["Show the file", "show"], ["Done", undefined, "primary"]])) api("reveal", { path });
+}
 async function toMaya() {
   if (!(await unpack("Maya can only read volumes that are files of their own. Copy them out of the project first?"))) return;
   await ensureDraft();
@@ -213,7 +221,7 @@ provide("app", {
   "file.new": async () => { if (await mayLeave()) await newProject(); }, "file.open": () => open(), "file.save": () => save(), "file.saveAs": () => save(true),
   "file.unpack": () => packedOnes().length ? unpack() : toast("This project has no packed volumes."),
   "file.volume": () => { emit("page", "scene"); return addVolume(); }, "file.cube": () => { emit("page", "fractal"); return importCube(); },
-  "file.blender": toBlender, "file.maya": toMaya, "edit.undo": undo, "edit.redo": redo, "edit.settings": () => openSettings(), "help.guide": () => openGuide(), "help.keys": keysHelp,
+  "file.blender": toBlender, "file.maya": toMaya, "edit.undo": undo, "edit.redo": redo, "edit.settings": () => openSettings(), "help.guide": () => openGuide(), "help.keys": keysHelp, "help.blender": () => getTools("blender"), "help.maya": () => getTools("maya"),
 });
 const e = (id, more) => entry("app", id, more);
 export function initFiles() {
@@ -224,7 +232,7 @@ export function initFiles() {
   menu("m_view", () => [e("view.graph", { on: editorOf() === "graph" }), e("view.nodes", { on: editorOf() === "nodes" }), "-", e("view.side", { label: hidden("hideSide") ? "Show the side panel" : "Hide the side panel" }), e("view.dock", { label: editorOf() ? "Hide the bottom editor" : "Show the bottom editor" }), e("view.advanced", { label: pref("allAdvanced") ? "Show advanced settings only where ticked" : "Show every advanced setting" }), "-",
     e("view.preview"), document.fullscreenEnabled ? e("view.full", { label: document.fullscreenElement ? "Leave full screen" : "Full screen" }) : null, e("view.reset"), "-", ...["fractal", "bake", "scene", "shading", "render"].map(p => e("page." + p))]);
   menu("m_examples", () => [...S.hello.examples.map(x => ({ label: x.title, hint: x.about, do: () => open(x.path) }))]);
-  menu("m_help", () => [e("help.guide"), e("help.keys"), "-", { label: `About QuasiVol Studio ${S.hello.version}`, hint: "Version, license and what the app found on this computer.", do: about }]);
+  menu("m_help", () => [e("help.guide"), e("help.keys"), "-", e("help.blender"), e("help.maya"), "-", { label: `About QuasiVol Studio ${S.hello.version}`, hint: "Version, license and what the app found on this computer.", do: about }]);
   document.addEventListener("pointerdown", e => { if (!e.target.closest(".menu, .menubutton")) closeMenus(); });
   // A rescue copy of work that isn't saved, with its undo steps.
   let kept = "", at = Date.now();

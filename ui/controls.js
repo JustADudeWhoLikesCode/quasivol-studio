@@ -75,7 +75,7 @@ export function vector(o) {
     b.onkeydown = e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); const v = [...o.get()]; v[i] = +(v[i] + (e.key === "ArrowUp" ? 1 : -1) * (o.step || 0.1) * (e.shiftKey ? 10 : 1)).toFixed(6); o.set(v, i); b.value = num(v[i], 4); } };
     return b;
   });
-  return row(o, h("div", { class: "vec", role: "group", "aria-label": o.label }, boxes.map((b, i) => h("span", { class: "ax" + i }, b))), () => o.get().forEach((v, i) => same(boxes[i], num(v, 4))));
+  return row(o, h("div", { class: "vec", role: "group", "aria-label": o.label }, boxes.map((b, i) => h("span", { class: "ax" + i }, b))), () => o.get().forEach((v, i) => same(boxes[i], num(v, Math.abs(v) >= 100 ? 1 : Math.abs(v) >= 10 ? 2 : 3))));
 }
 export function select(o) {
   o = bind(o);

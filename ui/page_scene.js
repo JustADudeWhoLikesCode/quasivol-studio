@@ -1,8 +1,8 @@
 // The Scene page: what is in the scene and where, lights, camera and surroundings.
 import { home } from "./prefs.js";
-import { S, h, api, edit, emit, refresh, toast, complain, pick, baseName, dirName } from "./core.js";
+import { S, h, api, edit, emit, on, refresh, toast, complain, pick, baseName, dirName } from "./core.js";
 import { Panel, number, vector, select, check, text, path, color, note, buttons, custom, field } from "./controls.js";
-import { selected, transformOf, valueOf, setTransform, toggleObjectKey, fractalVolume, frameSoon, isBaked, View, toggleCamera, cameraToView } from "./viewport.js";
+import { selected, transformOf, valueOf, setTransform, toggleObjectKey, fractalVolume, frameSoon, isBaked, View, toggleCamera, cameraToView, lightPlace, besideOthers, everythingInView, focusDepth } from "./viewport.js";
 import { T } from "./channels.js";
 
 const scene = () => S.doc.scene;
@@ -18,14 +18,22 @@ export async function addVolume(file) {
     if (m) { const p = m[1] + "#".repeat(m[2].length) + m[3]; try { const q = await api("volume", { path: p }); if (q.sequence) { file = p; info = q; } } catch (e) { /* just the one file */ } }
     const graph = await api("standard-material", { grids: info.grids.filter(g => g.supported).map(g => g.name) }), id = freshId(scene().volumes, "volume");
     if (info.own) for (const n of graph.nodes) if (n.type === "math" && n.options.op === "Multiply") n.values.b = [40];
+    frameSoon();
     edit(null, () => {
       scene().volumes.push({ ...structuredClone(S.hello.defaults.volume), id, name: baseName(file).replace(/[_#.\- ]*\.\w+$/, "") || "Volume", path: file, graph });
       if (info.sequence && T().end <= T().start) { T().start = info.frames.first; T().end = info.frames.last; if (info.fps) T().fps = info.fps; }
       S.selection = id;
     }, true);
-    frameSoon();
+    added = id;
   } catch (e) { complain(e); }
 }
+let added = "";
+on("bounds", () => {
+  if (!added || !S.bounds[added]) return;
+  const id = added, v = scene().volumes.find(x => x.id === id), p = v && !v.keys.length && besideOthers(id);
+  added = "";
+  if (p) toast(`“${v.name}” is in the same place as another volume.`, "", ["Put it beside", () => { edit(null, () => { v.transform.position = p; }, true); everythingInView(); }]);
+});
 export async function addFractal() {
   const graph = await api("standard-material", { grids: ["density"] });
   graph.nodes.find(n => n.type === "math").values.b = [40];
@@ -33,7 +41,7 @@ export async function addFractal() {
 }
 function addLight(kind) {
   const id = freshId(scene().lights, "light"), l = { ...structuredClone(S.hello.defaults.light), id, kind, name: { point: "Point light", spot: "Spotlight", sun: "Sun" }[kind], power: kind === "sun" ? 5 : 200 };
-  l.transform = { position: [2.5, -2.5, 3], rotation: [49, 0, 45], scale: [1, 1, 1] };
+  l.transform = lightPlace();
   edit(null, () => { scene().lights.push(l); S.selection = id; }, true);
 }
 export function removeObject() {
@@ -72,7 +80,7 @@ function transformRows(kinds) {
   const s = selected, set = (k, v) => edit("t" + S.selection + k, () => setTransform(s(), { [k]: v }));
   return [
     vector({ label: "Position", step: 0.1, get: () => transformOf(s()).position, set: v => set("position", v) }),
-    vector({ label: "Rotation", step: 1, get: () => transformOf(s()).rotation, set: v => set("rotation", v) }),
+    vector({ label: "Rotation", step: 1, when: () => s()?.o.kind !== "point", get: () => transformOf(s()).rotation, set: v => set("rotation", v) }),
     kinds === "volume" ? vector({ label: "Scale", step: 0.1, get: () => transformOf(s()).scale, set: v => set("scale", v) }) : null,
     kinds === "volume" ? number({ label: "Size", min: 0.05, max: 5, step: 0.01, get: () => transformOf(s()).scale[0], set: v => { const c = transformOf(s()).scale, k = v / (c[0] || 1); set("scale", c.map(x => +(x * k).toFixed(5))); } }) : null,
     buttons([{ label: "", hint: "Remembers or forgets where this object is at this frame. With two or more keyframes it moves.", text: () => { const o = s()?.o; return o?.keys.some(k => k.frame === S.frame) ? "◆ Remove keyframe" : "◇ Keyframe here"; }, do: () => toggleObjectKey(s()) }, { label: "Clear keyframes", when: () => s()?.o.keys.length > 0, do: () => edit(null, () => { const o = s().o, t = structuredClone(transformOf(s())); o.keys = []; o.transform = t; }, true) }]),
@@ -128,7 +136,13 @@ export function scenePanels() {
       buttons([{ label: "", hint: "Switches between your own view and what the camera sees, which is what gets rendered.", text: () => View.camera ? "Leave the camera" : "Look through it", do: toggleCamera }, { label: "Put it where I'm looking from", when: () => !View.camera, do: cameraToView }]),
       check({ label: "Moves with the view", when: () => View.camera, get: () => View.lock, set: v => { View.lock = v; refresh(); } }),
       number({ label: "Focal length", unit: "mm", min: 10, max: 200, step: 1, digits: 2, hardMin: 1, get: () => valueOf(selected("camera")), set: v => edit("focal", () => setTransform(selected("camera"), {}, v)) }),
-      f("depthOfField", check, { label: "Depth of field" }),
+      check({ label: "Depth of field", get: () => c().depthOfField, set: v => edit(null, () => {
+        c().depthOfField = v;
+        const d = v && c().focusDistance === S.hello.defaults.scene.camera.focusDistance && focusDepth();
+        // Sharp at the nearest volume, and an opening that shows at this distance: a real lens would hardly blur something this large.
+        if (d) { c().focusDistance = d; if (c().fStop === S.hello.defaults.scene.camera.fStop) c().fStop = Math.max(0.1, +(c().focalLength / 1000 / (0.025 * d)).toFixed(2)); }
+      }, true) }),
+      select({ label: "Focus on", options: () => [["", "Choose a volume…"], ...scene().volumes.map(v => [v.id, v.name])], when: () => c().depthOfField && scene().volumes.length > 0, get: () => "", set: id => { const d = id && focusDepth(id); if (d) edit(null, () => { c().focusDistance = d; }); } }),
       f("focusDistance", number, { label: "Focus distance", min: 0.1, max: 30, when: () => c().depthOfField }), f("fStop", number, { label: "f-stop", min: 0.1, max: 22, step: 0.1, when: () => c().depthOfField }),
       f("sensorWidth", number, { label: "Sensor width", unit: "mm", min: 1, slider: false, step: 1, adv: true }),
       ...transformRows("camera"),
