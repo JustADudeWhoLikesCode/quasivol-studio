@@ -1094,6 +1094,43 @@ void vt_grid_free(VTGridData* d) {
   d->top = d->nodes = d->leaves = nullptr;
 }
 
+int32_t vt_grid_outline(const VTGridData* d, int32_t n, const double* dir, double* out) {
+  // Filled: more than a hundredth of the way from the background to the farthest value.
+  const float bg = d->background / d->valueScale, far = std::max(std::fabs(d->maxValue / d->valueScale - bg), std::fabs(d->minValue / d->valueScale - bg)) * 0.01f;
+  auto filled = [&](const Entry& e) { return std::fabs(halfLo(e.y) - bg) > far || std::fabs(halfHi(e.y) - bg) > far; };
+  std::vector<double> best(size_t(n), -INFINITY);
+  auto put = [&](double x, double y, double z, double size) {
+    for (int i = 0; i < n; i++) {
+      const double* v = dir + i * 3;
+      const double p[3] = {v[0] > 0 ? x + size : x, v[1] > 0 ? y + size : y, v[2] > 0 ? z + size : z}, k = p[0] * v[0] + p[1] * v[1] + p[2] * v[2];
+      if (k > best[size_t(i)]) best[size_t(i)] = k, out[i * 3] = p[0], out[i * 3 + 1] = p[1], out[i * 3 + 2] = p[2];
+    }
+  };
+  const Entry *top = static_cast<const Entry*>(d->top), *nodes = static_cast<const Entry*>(d->nodes);
+  for (int x = 0; x < d->topDim[0]; x++)
+    for (int y = 0; y < d->topDim[1]; y++)
+      for (int z = 0; z < d->topDim[2]; z++) {
+        const Entry& t = top[(size_t(x) * size_t(d->topDim[1]) + size_t(y)) * size_t(d->topDim[2]) + size_t(z)];
+        if (!filled(t)) continue;
+        const double o[3] = {(x + d->topMin[0]) * 128.0 - 0.5, (y + d->topMin[1]) * 128.0 - 0.5, (z + d->topMin[2]) * 128.0 - 0.5};
+        if (t.x >> 29 != 7) {
+          put(o[0], o[1], o[2], 128);
+          continue;
+        }
+        const Entry* e = nodes + size_t(t.x & 0x1fffffff) * 4096;
+        // Only the ends of each row can be farthest.
+        for (int i = 0; i < 256; i++) {
+          int a = 0, b = 15;
+          while (a < 16 && !filled(e[i * 16 + a])) a++;
+          if (a == 16) continue;
+          while (!filled(e[i * 16 + b])) b--;
+          put(o[0] + (i >> 4) * 8, o[1] + (i & 15) * 8, o[2] + a * 8, 8);
+          if (b > a) put(o[0] + (i >> 4) * 8, o[1] + (i & 15) * 8, o[2] + b * 8, 8);
+        }
+      }
+  return n > 0 && best[0] > -INFINITY;
+}
+
 float vt_grid_value(const VTGridData* d, int32_t x, int32_t y, int32_t z) {
   int32_t k[3] = {(x >> 7) - d->topMin[0], (y >> 7) - d->topMin[1], (z >> 7) - d->topMin[2]};
   for (int i = 0; i < 3; i++)

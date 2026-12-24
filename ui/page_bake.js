@@ -94,7 +94,7 @@ export function bakePanels(defaults) {
   const status = note(() => {
     const b = F().baked;
     if (S.draft.ask && !isBaked()) return "This project's formula hasn't run yet. Draw it to be asked about it.";
-    if (S.draft.error && !isBaked()) return S.draft.error;
+    if (S.draft.error && !isBaked()) return S.draft.error.split("\n\n")[0];
     if (isBaked()) return `Baked: ${named(b.path)}`;
     return b && b.path ? "Settings changed since the last bake. The scene shows a quick draft." : "Not baked yet. The scene shows a quick draft at low resolution.";
   });

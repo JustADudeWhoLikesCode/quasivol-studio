@@ -1,5 +1,5 @@
 // Starts the page and ties its parts together.
-import { S, $, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast } from "./core.js";
+import { S, $, h, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast } from "./core.js";
 import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves } from "./channels.js";
 import { initGraph, refreshGraph, fitView, graphModal, graphReady } from "./graph.js";
 import { initSketch, drawSketch, lookFrom } from "./sketch.js";
@@ -81,7 +81,14 @@ function liveText() {
   const l = S.live, t = $("live_text"), m = $("view_msg"), view = !$("view").classList.contains("hidden");
   const problem = l.error || (S.draft.error && !S.draft.busy && !isBaked() ? S.draft.error : "") || (S.draft.ask && !isBaked() ? "This formula hasn't been allowed to run." : "");
   const waiting = l.paused ? "Paused while the final render runs" : "";
-  m.textContent = problem || waiting; m.classList.toggle("hidden", !view || !(problem || waiting));
+  // The first part of a long message says it; the rest is what a compiler wrote.
+  const say = (problem || waiting).split("\n\n")[0], fix = /^The formula /.test(say) && customFormula();
+  if (m.dataset.say !== say + fix) {
+    m.dataset.say = say + fix;
+    const [first, ...rest] = say.split("\n");
+    m.replaceChildren(first, ...(rest.length ? [h("code", {}, rest.join("\n"))] : []), ...(fix ? [h("button", { type: "button", title: "Opens the formula at the line with the mistake.", onclick: () => emit("edit-formula") }, "Edit the formula")] : []));
+  }
+  m.classList.toggle("hidden", !view || !(problem || waiting));
   if (!view) { t.textContent = ""; return; }
   const draft = S.doc?.scene.volumes.some(v => v.id === "fractal" && v.visible) && !isBaked();
   t.textContent = [S.draft.busy && draft ? "Calculating a draft…" : draft ? "Draft" : "", l.phase && !l.paused ? l.phase + (l.fraction ? ` ${Math.round(l.fraction * 100)}%` : "") : "", l.samples ? `${l.samples} / ${l.target} samples` : "", l.memory ? bytes(l.memory) : "", l.device || ""].filter(Boolean).join(" · ");

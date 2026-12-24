@@ -7,7 +7,8 @@
 
 namespace qv {
 
-typedef double double3 __attribute__((ext_vector_type(3)));
+// Not more than 16: that is what memory from the Windows allocator is aligned to, whatever holds the vector.
+typedef double double3 __attribute__((ext_vector_type(3), aligned(16)));
 inline double3 d3(double x, double y, double z) { double3 r; r.x = x, r.y = y, r.z = z; return r; }
 inline double3 d3(double x) { return d3(x, x, x); }
 inline double3 d3(float3 v) { return d3(double(v.x), double(v.y), double(v.z)); }

@@ -78,6 +78,9 @@ int32_t vt_grid_load(const VTFile*, int32_t grid, int32_t channel, int32_t preci
                      size_t budgetBytes, int32_t threads, const volatile int32_t* cancel,
                      VTProgress progress, void* user, VTGridData* out, char* err);
 void vt_grid_free(VTGridData*);
+// For each of n directions the farthest corner of a filled 8^3 block, in voxels: the outline of what is
+// really there, without the empty corners of its box. Writes 3 numbers per direction; 0 if it is all empty.
+int32_t vt_grid_outline(const VTGridData*, int32_t n, const double* directions, double* points);
 // CPU lookup, used by the tests.
 float vt_grid_value(const VTGridData*, int32_t x, int32_t y, int32_t z);
 

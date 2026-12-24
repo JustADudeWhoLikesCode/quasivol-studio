@@ -3,7 +3,7 @@ import { pref } from "./prefs.js";
 import { provide } from "./shortcuts.js";
 import { S, $, api, raw, edit, remember, touch, refresh, emit, on, num, clamp, complain } from "./core.js";
 import { F, T, isAnim, isMoving, CHANS, CHANNELS, get } from "./channels.js";
-import { add, sub, mul, dot, cross, unit, len, rotation, apply, transpose, times, column, angles, evaluate, corners, extent, Projection } from "./scene_math.js";
+import { add, sub, mul, dot, cross, unit, len, rotation, apply, transpose, times, column, angles, evaluate, corners, placed, extent, Projection } from "./scene_math.js";
 
 export const View = { target: [0, 0, 0], distance: 6, angles: [68, 0, 35], focal: 50, camera: false, lock: false, tool: "select", overlays: true, pass: "beauty" };
 const scene = () => S.doc.scene;
@@ -157,14 +157,24 @@ export function look(x, z) { if (View.camera) leaveCamera(); View.angles = [x, 0
 export function toggleCamera() { if (View.camera) leaveCamera(); else View.camera = true; refresh(true); }
 // Moves the scene's camera back or closer, without turning it, until all volumes are in the picture.
 export function fitCamera() {
-  const s = selected("camera"), c = scene().camera, now = evaluate(c, S.frame, "focalLength"), p = boxes(), t = now.transform;
+  const s = selected("camera"), c = scene().camera, now = evaluate(c, S.frame, "focalLength"), p = boxes(), o = scene().output;
   if (!p.length) return;
-  const o = scene().output, e = extent({ ...c, focalLength: c.keys.length ? now.value : c.focalLength }, o.width, o.height), m = rotation(t.rotation), x = column(m, 0), y = column(m, 1), f = forward(t.rotation);
-  // The middle of what is seen, then the distance at which every corner is inside.
-  const mid = v => { const d = p.map(q => dot(q, v)); return (Math.min(...d) + Math.max(...d)) / 2; };
-  const target = add(add(mul(x, mid(x)), mul(y, mid(y))), mul(f, mid(f)));
-  const room = 0.88, back = Math.max(...p.map(q => { const r = sub(q, target); return Math.max(Math.abs(dot(r, x)) / e[0], Math.abs(dot(r, y)) / e[1]) / room - dot(r, f); }));
-  edit(null, () => setTransform(s, { position: sub(target, mul(f, Math.max(back, 0.05))) }), true);
+  const fit = fitting(p, now.transform.rotation, extent({ ...c, focalLength: c.keys.length ? now.value : c.focalLength }, o.width, o.height), 0.86);
+  edit(null, () => setTransform(s, { position: sub(fit.target, mul(forward(now.transform.rotation), fit.distance)) }), true);
+}
+// Where to look at, and from how far, so that all points are inside the picture.
+// room: how much of the picture they may fill.
+function fitting(points, angles, e, room) {
+  const m = rotation(angles), x = column(m, 0), y = column(m, 1), f = forward(angles), mid = v => { const d = points.map(q => dot(q, v)); return (Math.min(...d) + Math.max(...d)) / 2; };
+  let target = add(add(mul(x, mid(x)), mul(y, mid(y))), mul(f, mid(f))), distance = 1;
+  // Near points look larger, so the middle moves a little once the distance is known.
+  for (let i = 0; i < 4; i++) {
+    const at = points.map(q => { const r = sub(q, target); return [dot(r, x), dot(r, y), dot(r, f)]; });
+    distance = Math.max(...at.map(r => Math.max(Math.abs(r[0]) / e[0], Math.abs(r[1]) / e[1]) / room - r[2]), 0.05);
+    const seen = k => { const d = at.map(r => r[k] / Math.max(distance + r[2], 1e-3)); return (Math.min(...d) + Math.max(...d)) / 2 * distance; };
+    target = add(target, add(mul(x, seen(0)), mul(y, seen(1))));
+  }
+  return { target, distance };
 }
 export function cameraToView() {
   if (View.camera) return;
@@ -172,23 +182,22 @@ export function cameraToView() {
   edit(null, () => setTransform(selected("camera"), c.transform, View.focal), true);
   View.camera = true;
 }
+// Points around the visible volumes: their real outline, or the corners of their box.
 function boxes(only) {
-  return scene().volumes.filter(v => (only ? v === only : v.visible) && S.bounds[v.id]).flatMap(v => corners(v, S.bounds[v.id], S.frame));
+  return scene().volumes.filter(v => (only ? v === only : v.visible) && S.bounds[v.id]).flatMap(v => { const b = S.bounds[v.id]; return b.around?.length ? placed(v, b, S.frame, b.around) : corners(v, b, S.frame); });
 }
 function center() {
   const p = boxes();
-  return p.length ? mul(p.reduce(add), 1 / p.length) : [0, 0, 0];
+  return p.length ? [0, 1, 2].map(k => (Math.min(...p.map(q => q[k])) + Math.max(...p.map(q => q[k]))) / 2) : [0, 0, 0];
 }
 export function frameSelected() {
   const s = selected();
   let p = s && s.kind === "volume" ? boxes(s.o) : s && s.kind === "light" ? [-1, 1].map(k => add(transformOf(s).position, [k, k, k])) : [];
   if (!p.length) p = boxes();
   if (!p.length) return;
-  const lo = p.reduce((a, b) => a.map((x, i) => Math.min(x, b[i]))), hi = p.reduce((a, b) => a.map((x, i) => Math.max(x, b[i])));
   if (View.camera) leaveCamera();
-  const box = $("view"), e = extent(activeCamera(), box.clientWidth, box.clientHeight);
-  View.target = mul(add(lo, hi), 0.5);
-  View.distance = Math.max(len(sub(hi, lo)) / 2, 1e-3) / Math.min(...e) * 0.72;
+  const box = $("view"), fit = fitting(p, View.angles, extent(activeCamera(), box.clientWidth, box.clientHeight), 0.8);
+  View.target = fit.target; View.distance = fit.distance;
   refresh();
 }
 let frameWhenReady = true;

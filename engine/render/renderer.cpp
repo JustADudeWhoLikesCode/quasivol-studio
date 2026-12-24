@@ -34,6 +34,7 @@ struct Renderer::Grid {
   VTGridInfo info{};
   Affine toWorld;
   BufferRef top, nodes, leaves;
+  std::vector<double3> outline;
   ~Grid() { vt_grid_free(&data); }
   uint64_t bytes() const { return data.topBytes + data.nodeBytes + data.leafBytes; }
 };
@@ -246,6 +247,18 @@ std::shared_ptr<Renderer::Volume> Renderer::loadVolume(const VolumeObject& v, in
       throw Error("This volume needs " + bytesText(double(g->data.leafBytes)) + " of voxel data, more than the GPU can address at once. Set Voxel precision to Compact and try again.");
     g->info = file->grids[size_t(index)];
     g->toWorld = Affine::from(g->info.indexToWorld);
+    // Evenly spread directions.
+    constexpr int kDirections = 96;
+    double dirs[kDirections * 3], points[kDirections * 3];
+    for (int i = 0; i < kDirections; i++) {
+      const double z = 1 - (2 * i + 1) / double(kDirections), r = std::sqrt(1 - z * z), a = i * 2.399963229728653;
+      dirs[i * 3] = r * std::cos(a), dirs[i * 3 + 1] = r * std::sin(a), dirs[i * 3 + 2] = z;
+    }
+    if (vt_grid_outline(&g->data, kDirections, dirs, points))
+      for (int i = 0; i < kDirections; i++) {
+        const double3 p = g->toWorld.point(d3(points[i * 3], points[i * 3 + 1], points[i * 3 + 2]));
+        if (std::none_of(g->outline.begin(), g->outline.end(), [&](const double3& q) { return length(q - p) < 1e-9; })) g->outline.push_back(p);
+      }
     g->top = dev_->wrap(g->data.top, g->data.topBytes);
     g->nodes = dev_->wrap(g->data.nodes, g->data.nodeBytes);
     g->leaves = dev_->wrap(g->data.leaves, g->data.leafBytes);
@@ -802,6 +815,12 @@ bool Renderer::worldBounds(const std::string& id, double3& lo, double3& hi) cons
   const Volume& s = *i->second;
   s.refToWorld().box(d3(0), d3(s.boxDim[0], s.boxDim[1], s.boxDim[2]), lo, hi);
   return true;
+}
+std::vector<double3> Renderer::outline(const std::string& id) const {
+  std::vector<double3> r;
+  if (const auto i = volumes_.find(id); i != volumes_.end())
+    for (const auto& [slot, g] : i->second->grids) r.insert(r.end(), g->outline.begin(), g->outline.end());
+  return r;
 }
 bool Renderer::localBounds(const std::string& id, double3& lo, double3& hi) const {
   const auto i = volumes_.find(id);

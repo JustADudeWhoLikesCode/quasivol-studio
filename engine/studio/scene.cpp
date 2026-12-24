@@ -32,8 +32,8 @@ V3 lookingAlong(V3 d) {
   return v3(pitch, 0, yaw) * 57.29577951308232f;
 }
 CameraObject::CameraObject() {
-  transform.position = v3(5, -5, 3.5f);
-  transform.rotation = lookingAlong(v3(-5, 5, -3.5f));
+  transform.position = v3(4, -4, 2.8f);
+  transform.rotation = lookingAlong(v3(-4, 4, -2.8f));
 }
 msl::float4x4 VolumeObject::matrix(V3 baked) const {
   msl::float4x4 o = rotationMatrix(v3(0));

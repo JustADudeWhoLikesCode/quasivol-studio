@@ -45,6 +45,22 @@ std::string firstOf(const std::string& chosen, const char* envName, std::initial
 }
 
 // Compiled kernels are kept, named after their source and compiler.
+// " has a mistake in line 32: expected ';'" and the line itself, from what the compiler said.
+std::string firstMistake(const std::string& said, const std::string& source) {
+  const size_t at = said.find(": error: ");
+  if (at == std::string::npos) return " didn't compile:";
+  const std::string what = said.substr(at + 9, said.find_first_of("\r\n", at) - at - 9);
+  // before it: FILE:LINE:COLUMN
+  const size_t c = said.rfind(':', at - 1), l = c == std::string::npos || c == 0 ? c : said.rfind(':', c - 1);
+  const int line = l == std::string::npos ? 0 : std::atoi(said.c_str() + l + 1);
+  if (line < 1) return " didn't compile: " + what;
+  size_t from = 0;
+  for (int i = 1; i < line && from != std::string::npos; i++) from = source.find('\n', from) == std::string::npos ? std::string::npos : source.find('\n', from) + 1;
+  std::string text = from == std::string::npos ? "" : source.substr(from, source.find_first_of("\r\n", from) - from);
+  text.erase(0, std::min(text.find_first_not_of(" \t"), text.size()));
+  return " has a mistake in line " + std::to_string(line) + ": " + what + (text.empty() ? "" : "\n" + text);
+}
+
 bool compile(const KernelChoice& c, const std::string& source, std::string& exe, std::string& err) {
   bool ok = false;
   const std::string text = qv::readText(source, &ok);
@@ -78,7 +94,7 @@ bool compile(const KernelChoice& c, const std::string& source, std::string& exe,
     code = qv::runCommand({tool, "-std=c++17", "-O3", "-ffast-math", "-I", qv::resource("kernels/cpp"), "-o", built, source}, out);
   }
   if (code != 0 || !qv::replaceFile(built, exe)) {
-    err = "The formula " + qv::fileName(source) + " didn't compile:\n" + (out.size() > 4000 ? out.substr(0, 4000) + "\n..." : out);
+    err = "The formula " + qv::fileName(source) + firstMistake(out, text) + "\n\n" + (out.size() > 4000 ? out.substr(0, 4000) + "\n..." : out);
     return false;
   }
   return true;

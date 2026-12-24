@@ -143,7 +143,9 @@ void LiveView::draw(Renderer& r, const Request& q, uint64_t seen, const CancelFl
     if (!r.localBounds(v.id, lo, hi)) continue;
     const auto* g = r.grids(v.id);
     const V3 b = g ? bakedRotation(*g) : v3(0);
-    all.set(v.id, Json::object().set("lo", vec3(lo)).set("hi", vec3(hi)).set("baked", vec3(d3(b.x, b.y, b.z))).set("grids", g ? gridInfoJson(*g) : Json::array()));
+    Json around = Json::array();
+    for (const double3& p : r.outline(v.id)) around.push(vec3(d3(std::round(p.x * 1e4) / 1e4, std::round(p.y * 1e4) / 1e4, std::round(p.z * 1e4) / 1e4)));
+    all.set(v.id, Json::object().set("lo", vec3(lo)).set("around", around).set("hi", vec3(hi)).set("baked", vec3(d3(b.x, b.y, b.z))).set("grids", g ? gridInfoJson(*g) : Json::array()));
   }
   if (const std::string s = all.dump(); s != bounds_) bounds_ = s, onBounds(all);
 

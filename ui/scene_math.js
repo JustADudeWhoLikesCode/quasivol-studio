@@ -49,15 +49,17 @@ export function evaluate(o, frame, value) {
   const P = p || a, N = n || b, v = k => [0, 1, 2].map(c => f(P.transform[k][c], a.transform[k][c], b.transform[k][c], N.transform[k][c]));
   return { transform: { position: v("position"), rotation: v("rotation"), scale: v("scale") }, value: f(P.value, a.value, b.value, N.value) };
 }
-// The eight corners of a volume's box in the scene.
-export function corners(v, bound, frame) {
+// Points of a volume's own space, placed in the scene.
+export function placed(v, bound, frame, points) {
   const t = evaluate(v, frame).transform, R = rotation(t.rotation), un = v.undoBakedRotation ? transpose(rotation(bound.baked)) : null;
-  return [...Array(8).keys()].map(i => {
-    let p = sub([i & 1 ? bound.hi[0] : bound.lo[0], i & 2 ? bound.hi[1] : bound.lo[1], i & 4 ? bound.hi[2] : bound.lo[2]], v.origin);
+  return points.map(q => {
+    let p = sub(q, v.origin);
     if (un) p = apply(un, p);
     return add(apply(R, p.map((x, k) => x * t.scale[k])), t.position);
   });
 }
+// The eight corners of a volume's box in the scene.
+export const corners = (v, bound, frame) => placed(v, bound, frame, [...Array(8).keys()].map(i => [i & 1 ? bound.hi[0] : bound.lo[0], i & 2 ? bound.hi[1] : bound.lo[1], i & 4 ? bound.hi[2] : bound.lo[2]]));
 // How far half the picture reaches at distance 1.
 export const extent = (c, w, h) => { const k = c.sensorWidth / (2 * Math.max(c.focalLength, 0.1)), a = w / h; return a >= 1 ? [k, k / a] : [k * a, k]; };
 

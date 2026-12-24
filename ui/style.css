@@ -64,7 +64,8 @@ main { flex: 1; display: flex; min-height: 0; }
 #pic { position: absolute; }
 #over { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 #view:focus-visible { outline-offset: -2px; }
-.msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; padding: 10px 16px; border-radius: 8px; background: rgba(26, 14, 18, .92); color: #f5ebed; max-width: min(520px, 90%); text-align: center; pointer-events: none; }
+.msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; padding: 10px 16px; border-radius: 8px; background: rgba(26, 14, 18, .92); color: #f5ebed; max-width: min(520px, 90%); text-align: center; pointer-events: none; overflow-wrap: anywhere; }
+.msg code { display: block; margin-top: 6px; padding: 6px 8px; border-radius: 5px; background: rgba(0, 0, 0, .35); text-align: left; white-space: pre-wrap; } .msg button { display: block; margin: 10px auto 0; pointer-events: auto; }
 #sk_film { position: absolute; left: 0; right: 0; bottom: 10px; margin: 0; text-align: center; color: #ffb3c1; pointer-events: none; }
 
 #time { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; background: var(--panel); border-top: 1px solid var(--line); }
@@ -118,7 +119,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .row.wide { grid-template-columns: minmax(0, 1fr); }
 .row.check { grid-template-columns: auto minmax(0, 1fr); }
 .row .hint { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 12px; }
-.hint.bad { color: var(--bad) !important; }
+.note.bad, .hint.bad { color: var(--bad) !important; }
 .numrow { display: flex; gap: 6px; align-items: center; }
 .numrow input[type=range] { flex: 1; }
 .numrow input[type=number] { width: 66px; }
@@ -262,3 +263,10 @@ dialog.guide[open] { display: grid; grid-template: auto minmax(0, 1fr) / 200px m
 #tipbox:popover-open { display: block; }
 #tipbox b { display: block; margin-bottom: 2px; } #tipbox i { display: block; margin-top: 4px; font-style: normal; color: var(--muted); overflow-wrap: anywhere; }
 #tipbox kbd { font: inherit; margin-left: 8px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); white-space: nowrap; }
+/* finished pictures */
+dialog.viewer { width: min(1500px, 97vw); height: min(1000px, 95vh); max-width: 98vw; max-height: 97vh; padding: 0; overflow: hidden; resize: both; }
+dialog.viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.viewer .stage { display: grid; place-items: center; min-height: 0; padding: 10px; background: #0b0809; }
+.viewer .stage img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; grid-area: 1 / 1; }
+.viewer .actions { margin: 0; padding: 10px 14px; align-items: center; flex-wrap: wrap; } .viewer .actions input[type=range] { flex: 1 1 160px; min-width: 100px; } .viewer .grow { flex: 1 1 0; } .viewer output { min-width: 74px; font-variant-numeric: tabular-nums; }
+.job img.large { cursor: zoom-in; }

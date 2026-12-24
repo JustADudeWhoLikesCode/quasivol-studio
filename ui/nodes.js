@@ -6,7 +6,7 @@ import { MATERIALS } from "./materials.js";
 import { toHex, fromHex } from "./controls.js";
 import { NODE_HINTS, SOCKET_HINTS } from "./hints.js";
 
-const N = { x: 40, y: 40, zoom: 1, sel: new Set(), drag: null, key: "", els: new Map() };
+const N = { of: [], x: 40, y: 40, zoom: 1, sel: new Set(), drag: null, key: "", els: new Map() };
 let defs = {};
 export function initCatalog(list) { defs = Object.fromEntries(list.map(d => [d.type, d])); }
 export const materialVolume = () => S.doc.scene.volumes.find(v => v.id === S.selection) || S.doc.scene.volumes[0];
@@ -22,7 +22,8 @@ export function refreshNodes() {
   if (!g) { $("node_layer").replaceChildren(); $("node_links").replaceChildren(); N.key = ""; return; }
   // Rebuilt only when nodes, links or menus change, so that typing is never interrupted.
   const v = materialVolume(), key = JSON.stringify([v.id, grids(), g.nodes.map(n => [n.id, n.type, n.options, n.muted, n.label, n.ramp?.stops.length]), g.links]);
-  if (key !== N.key) { N.key = key; build(g); }
+  // Another material can have the same nodes; what is on screen has to belong to these ones.
+  if (key !== N.key || g.nodes.some((n, i) => n !== N.of[i])) { N.key = key; N.of = [...g.nodes]; build(g); }
   for (const n of g.nodes) {
     const e = N.els.get(n.id);
     e.el.style.transform = `translate(${n.x}px, ${n.y}px)`;

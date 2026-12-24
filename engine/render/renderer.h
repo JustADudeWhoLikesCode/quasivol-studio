@@ -83,6 +83,7 @@ class Renderer {
   const std::vector<VTGridInfo>* grids(const std::string& volume) const;
   bool worldBounds(const std::string& volume, double3& lo, double3& hi) const;
   bool localBounds(const std::string& volume, double3& lo, double3& hi) const;
+  std::vector<double3> outline(const std::string& volume) const;  // points around what is really there, in the volume's own space
   struct BoundsCheck {
     uint64_t above = 0, below = 0, filled = 0, candidates = 0;
     double tightest = 0;
