@@ -1,10 +1,11 @@
 // The graph editor for animated settings. Mouse and keys work as in Blender.
-import { S, $, h, emit, touch, refresh, remember, snapshot, restore } from "./core.js";
+import { S, $, h, tip, edit, emit, touch, refresh, remember, snapshot, restore } from "./core.js";
 import { calcHandles, compile, tidy, EASES, MODES, nextKeyId, curveText, simplifyCurve } from "./curves.js";
 import { entry, provide, hintFor } from "./shortcuts.js";
 import { pref, setPref } from "./prefs.js";
+import { HINTS, PARTS } from "./hints.js";
 import { hidden, toggle } from "./layout.js";
-import { A, C, CHANS, CHANNELS, isAnim, editable, bakeChannel, frameRange, ctxAt, chanText, valueAt, isMoving, shownChans, eachSel, changed, commitCurve, selectNone, putKey, insertKeys, deleteSelected, setFrame, round4 } from "./channels.js";
+import { A, C, CHANS, CHANNELS, isAnim, editable, bakeChannel, frameRange, ctxAt, chanText, valueAt, isMoving, shownChans, eachSel, changed, commitCurve, selectNone, putKey, startCurve, setAnimated, insertKeys, deleteSelected, setFrame, round4 } from "./channels.js";
 
 function setMode(mode) { remember(); eachSel(k => { k.mode = mode; }); changed(); }
 function setEase(e) { remember(); eachSel(k => { k.ease = e; }); changed(); }
@@ -245,7 +246,41 @@ export function refreshGraph() {
   else for (const k of shownChans()) if (!G.nm[k]) G.nm[k] = [1, 0];
   G.dirty = true; drawGraph(); refreshKeyPanel(); drawChannels();
   $("g_snap").setAttribute("aria-pressed", pref("keySnap")); $("g_norm").setAttribute("aria-pressed", G.norm); $("g_near").setAttribute("aria-pressed", G.near);
-  $("g_tip").textContent = !isAnim() ? "" : G.op && G.op.hint ? G.op.hint : shownChans().length ? "" : "No keyframes yet: pick a frame, set a value and press its ◇.";
+  const ready = graphReady();
+  $("g_tip").textContent = !ready ? "" : G.op && G.op.hint ? G.op.hint : shownChans().length ? "" : `All curves are hidden. ${hintFor("graph", "channel.show")} shows them.`;
+  $("g_start").classList.toggle("hidden", ready);
+  for (const id of ["gm_view", "gm_select", "gm_channel", "gm_key", "g_near", "g_snap", "g_norm", "g_fit"]) $(id).disabled = !ready;
+  if (!ready) drawStart();
+}
+// Is there anything to edit?
+export const graphReady = () => isAnim() && CHANS.some(isMoving);
+
+// ---------- nothing moves yet ----------
+const start = { key: "", kind: "" };
+// Where a first curve could go, so that something is to be seen at once.
+function goal(key) {
+  const c = CHANNELS[key], v = round4(valueAt(key)), far = (c.max - c.min) * 0.25;
+  if (c.unit === "°") return v + 360;
+  if (key === "julia_mix") return v < 0.5 ? 1 : 0;
+  const step = Math.max(c.step, far > 2 ? 1 : 0);
+  return +(Math.round((v + far <= c.max ? v + far : v - far) / step) * step).toFixed(4);
+}
+function drawStart() {
+  const box = $("g_start"), off = CHANS.some(isMoving), key = CHANNELS[A.ch] ? A.ch : "power", state = [off, key, off ? "" : round4(valueAt(key)), S.project].join();
+  if (start.kind === state || (!off && box.contains(document.activeElement) && start.key === key)) return;
+  start.kind = state; start.key = key;
+  if (off) return box.replaceChildren(h("b", {}, "The animation is switched off"), h("p", { class: "note" }, "The curves are still there."),
+    h("button", { type: "button", class: "primary", onclick: () => { edit(null, () => setAnimated(true), true); requestAnimationFrame(() => fitView()); } }, "Switch it on"));
+  const field = (label, value) => h("input", { type: "number", step: "any", value, title: label === "First value" ? "The value at the first frame" : "The value at the last frame", "aria-label": label }), from = field("First value", round4(valueAt(key))), to = field("Last value", goal(key));
+  const which = h("select", { "aria-label": "Setting", title: "The setting that should move", onchange: e => { A.ch = e.target.value; start.kind = ""; e.target.blur(); refresh(); } }, CHANS.map(k => new Option(CHANNELS[k].label, k, false, k === key)));
+  const go = () => {
+    if (from.value === "" || to.value === "") return;
+    startCurve(key, +from.value, +to.value);
+    requestAnimationFrame(() => fitView()); $("graph").focus({ preventScroll: true });
+  };
+  for (const i of [from, to]) i.onkeydown = e => { if (e.key === "Enter") go(); };
+  box.replaceChildren(h("b", {}, "Make a setting move"), h("div", { class: "line" }, which, "from", from, "to", to, CHANNELS[key].unit || "", h("button", { type: "button", class: "primary", title: "Adds a keyframe with each value, at the first and at the last frame", onclick: go }, "Make it move")),
+    h("p", { class: "note" }, "This draws a curve over all frames, which you can then bend and extend. Or press the ◇ beside any setting to add a keyframe yourself."));
 }
 
 // ---------- picking and transforms ----------
@@ -360,7 +395,7 @@ function endOp(ok) {
 function menu(title, items, button) {
   closeMenu();
   const back = () => $("graph").focus({ preventScroll: true });
-  const m = h("div", { id: "menu", role: "menu" }, title ? h("b", {}, title) : null, items.map(i => i === "-" ? h("hr") : i.title ? h("b", {}, i.title) : h("button", { type: "button", role: "menuitem", disabled: i.off, onclick: () => { closeMenu(); back(); i.do(); } }, h("span", {}, (i.on === undefined ? "" : i.on ? "✓ " : "\u2003") + i.label), i.keys ? h("kbd", {}, i.keys) : null)));
+  const m = h("div", { id: "menu", role: "menu" }, title ? h("b", {}, title) : null, items.map(i => i === "-" ? h("hr") : i.title ? h("b", {}, i.title) : h("button", { type: "button", role: "menuitem", disabled: i.off, title: i.hint || HINTS[i.label], onclick: () => { closeMenu(); back(); i.do(); } }, h("span", {}, (i.on === undefined ? "" : i.on ? "✓ " : "\u2003") + i.label), i.keys ? h("kbd", {}, i.keys) : null)));
   document.body.append(m);
   m.onkeydown = e => {
     const l = [...m.querySelectorAll("button:not(:disabled)")], k = l.indexOf(document.activeElement);
@@ -393,7 +428,7 @@ const MENUS = {
   Channel: () => [g("channel.hide"), g("channel.solo"), g("channel.show"), "-", g("channel.lock", { on: A.locked.has(A.ch) }), g("channel.extend"), g("channel.bake", { off: !(isMoving(A.ch) && !C()[A.ch]) })],
   Key: () => [g("key.insert"), g("key.delete", { off: none() }), g("key.duplicate", { off: none() }), g("key.copy", { off: none() }), g("key.paste", { off: !clipboard }), "-", g("key.move", { off: none() }), g("key.scale", { off: none() }), g("key.rotate", { off: none() }), g("key.snap", { off: none() }), g("key.mirror", { off: none() }), "-", g("key.mode", { off: none() }), g("key.ease", { off: none() }), g("key.handles", { off: none() }), "-", g("key.smooth", { off: none() }), g("key.clean", { off: none() }), g("key.simplify", { off: none() }), g("key.sample", { off: none() }), "-", g("key.jump", { off: none() })],
 };
-const everything = () => ["Key", "Select", "Channel", "View"].map(k => ({ label: k + " ▸", do: () => menu(k, MENUS[k]()) }));
+const everything = () => ["Key", "Select", "Channel", "View"].map(k => ({ label: k + " ▸", hint: PARTS["gm_" + k.toLowerCase()], do: () => menu(k, MENUS[k]()) }));
 const PIVOTS = [["center", "Middle of the selection"], ["cursor", "Cursor: current frame and value line"], ["each", "Each keyframe by itself (handles only)"]];
 const moveWith = type => { if (G.op) endOp(true); beginOp(type); };
 const flip = k => setPref(k, !pref(k));
@@ -420,10 +455,10 @@ function drawChannels() {
     box.dataset.key = key;
     box.replaceChildren(...all.map(k => {
       const n = CHANNELS[k], turn = (set, e) => { e.stopPropagation(); set.has(k) ? set.delete(k) : set.add(k); refresh(); };
-      return h("div", { class: "chanrow" + (A.ch === k ? " on" : "") + (A.hidden.has(k) ? " off" : ""), role: "option", "aria-selected": A.ch === k, tabIndex: 0, title: "Double-click selects all its keyframes", onclick: () => { A.ch = k; refresh(); }, ondblclick: () => { A.ch = k; if (!A.locked.has(k)) pickKeys((q, i, K, x) => x === k); }, onkeydown: e => { if (e.key === "Enter") { A.ch = k; refresh(); } } },
-        h("i", { style: { background: n.color } }), h("span", { class: "grow" }, n.label), h("span", { class: "unit", "data-value": k }), C()[k] ? null : h("span", { class: "unit", title: "Driven by a formula" }, "ƒ"),
-        h("button", { type: "button", title: "Lock", "aria-label": "Lock " + n.label, "aria-pressed": A.locked.has(k), onclick: e => turn(A.locked, e) }, chanIcon(A.locked.has(k) ? "locked" : "open")),
-        h("button", { type: "button", title: "Show or hide", "aria-label": "Show " + n.label, "aria-pressed": !A.hidden.has(k), onclick: e => turn(A.hidden, e) }, chanIcon(A.hidden.has(k) ? "hidden" : "shown")));
+      return h("div", { class: "chanrow" + (A.ch === k ? " on" : "") + (A.hidden.has(k) ? " off" : ""), role: "option", "aria-selected": A.ch === k, tabIndex: 0, title: "Click to choose this curve. Double-click selects all its keyframes.", onclick: () => { A.ch = k; refresh(); }, ondblclick: () => { A.ch = k; if (!A.locked.has(k)) pickKeys((q, i, K, x) => x === k); }, onkeydown: e => { if (e.key === "Enter") { A.ch = k; refresh(); } } },
+        h("i", { style: { background: n.color } }), h("span", { class: "grow" }, n.label), h("span", { class: "unit", "data-value": k }), C()[k] ? null : h("span", { class: "unit", title: "A formula moves this setting" }, "ƒ"),
+        h("button", { type: "button", title: "Lock: the curve can be seen but not changed", "aria-label": "Lock " + n.label, "aria-pressed": A.locked.has(k), onclick: e => turn(A.locked, e) }, chanIcon(A.locked.has(k) ? "locked" : "open")),
+        h("button", { type: "button", title: "Show or hide this curve. It keeps moving.", "aria-label": "Show " + n.label, "aria-pressed": !A.hidden.has(k), onclick: e => turn(A.hidden, e) }, chanIcon(A.hidden.has(k) ? "hidden" : "shown")));
     }), ...(all.length ? [] : [h("p", { class: "note" }, "Settings that move are listed here.")]));
   }
   for (const v of box.querySelectorAll("[data-value]")) v.textContent = tidy(valueAt(v.dataset.value), 2);
@@ -436,7 +471,6 @@ export function initGraph() {
   provide("graph", COMMANDS);
   for (const k of Object.keys(MENUS)) $("gm_" + k.toLowerCase()).onclick = e => menu("", MENUS[k](), e.currentTarget);
   $("g_snap").onclick = COMMANDS["tool.snap"]; $("g_norm").onclick = COMMANDS["view.normalize"]; $("g_near").onclick = COMMANDS["tool.proportional"]; $("g_fit").onclick = () => fitView();
-  $("g_snap").title = `Keep keyframes on whole frames (${hintFor("graph", "tool.snap")})`; $("g_near").title = `Neighboring keyframes follow (${hintFor("graph", "tool.proportional")})`;
   const g = $("graph"), cv = $("gc");
   const at = e => { const r = cv.getBoundingClientRect(), z = r.width / (cv.offsetWidth || 1) || 1; G.mx = (e.clientX - r.left) / z; G.my = (e.clientY - r.top) / z; G.ctrl = !!G.op?.orig && (e.ctrlKey || e.metaKey); };
   const paint = e => { allKeys((k, i, K, key) => { if (Math.hypot(gX(k.f) - G.mx, vY(key, k.v) - G.my) <= G.circle) { k.s = !e.shiftKey; if (e.shiftKey) k.sl = k.sr = false; } }); refresh(); };
@@ -561,7 +595,14 @@ function refreshKeyPanel() {
     ${hr ? `<label>Right handle</label><select data-a="tr">${opt(HANDLE_OPTS, k.tr)}</select><label></label><span style="display:flex;gap:4px"><input type="number" step="any" data-a="r0" value="${tidy(k.r[0], 2)}"><input type="number" step="any" data-a="r1" value="${tidy(k.r[1], 4)}"></span>` : ""}
     <label>Outside</label><select data-a="extend">${opt(EXTEND_OPTS.map(([v, n]) => [v, n.replace(" extrapolation", "")]), C()[A.ch].extend)}</select>`;
   p.firstChild.textContent = CHANNELS[A.ch].label;
-  p.querySelectorAll("[data-a]").forEach(el => { el.setAttribute("aria-label", el.dataset.a); el.onchange = () => editKey(k, el.dataset.a, el.value); });
+  let name = "";
+  for (const c of p.children) {
+    if (c.tagName === "LABEL") name = c.textContent || name;
+    if (!name) continue;
+    tip(c, HINTS["Keyframe/" + name], name);
+    for (const el of c.matches("[data-a]") ? [c] : c.querySelectorAll("[data-a]")) el.setAttribute("aria-label", name + ({ 0: ", frame", 1: ", value" }[el.dataset.a[1]] || ""));
+  }
+  p.querySelectorAll("[data-a]").forEach(el => { el.onchange = () => editKey(k, el.dataset.a, el.value); });
 }
 function editKey(k, what, val) {
   const n = Number(val);

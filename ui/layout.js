@@ -1,5 +1,6 @@
 // Sizes of the panels: dragging, keys, hiding, and remembering them.
-import { S, $, refresh, saveState } from "./core.js";
+import { S, $, on, tip, refresh, saveState } from "./core.js";
+import { isAnim } from "./channels.js";
 
 // CSS keeps every part inside the window (see "layout" in style.css). What is
 // stored here is the size the person asked for, so it returns when there is room again.
@@ -10,7 +11,7 @@ const PARTS = {
   chan: { bar: "chan_split", low: 110, start: 190, up: false, right: true },
 };
 const boxOf = { side: "side", dock: "dock", key: "keypanel", chan: "chanlist" };
-const HIDE = { hideSide: "noside", hideDock: "nodock", hideKey: "nokey", hideChannels: "nochan" };
+const HIDE = { hideSide: "noside", hideKey: "nokey", hideChannels: "nochan" };
 const sizes = () => S.settings.layout ||= {};
 
 export function applyLayout() {
@@ -29,11 +30,24 @@ function set(part, size) {
 export function hidden(what) { return !!sizes()[what]; }
 export function toggle(what) { sizes()[what] = !sizes()[what]; keep(); }
 export function resetLayout() { S.settings.layout = {}; keep(); }
+
+// Which editor is open below the picture, for each page. Without a choice of the
+// person's own: the graph editor while the fractal moves, the nodes on Shading.
+const usual = page => (page === "shading" ? "nodes" : page === "fractal" && isAnim() ? "graph" : "");
+export const editorOf = (page = S.page) => sizes().editor?.[page] ?? usual(page);
+export function showEditor(which, page = S.page) { sizes().editor = { ...sizes().editor, [page]: which }; keep(); }
+export const switchEditor = which => showEditor(editorOf() === which ? "" : which);
+// Closes what is open, or opens what was open last.
+let last = {};
+export function toggleEditor() { const now = editorOf(); if (now) last[S.page] = now; showEditor(now ? "" : last[S.page] || (S.page === "shading" ? "nodes" : "graph")); }
+// Somebody who starts to animate wants to see the curve.
+on("animate", () => { const e = sizes().editor; if (e?.fractal === "") delete e.fractal; });
+
 function keep() { applyLayout(); refresh(true); saveState({}); }
 
 function splitter(part) {
   const bar = $(PARTS[part].bar);
-  bar.title = "Drag to resize. Double-click for the usual size.";
+  tip(bar, "Drag to resize. Double-click for the usual size.");
   bar.onpointerdown = e => {
     if (e.button) return;
     e.preventDefault(); bar.focus({ preventScroll: true });

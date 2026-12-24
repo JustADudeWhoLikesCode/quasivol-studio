@@ -21,11 +21,14 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `Shift + Ctrl/⌘ + Z` or `Ctrl/⌘ + Y` | Redo |
 | `Ctrl/⌘ + ,` | Settings |
 | `Alt/⌥ + 1` or `Ctrl/⌘ + 1` | Fractal page |
-| `Alt/⌥ + 2` or `Ctrl/⌘ + 2` | Scene page |
-| `Alt/⌥ + 3` or `Ctrl/⌘ + 3` | Shading page |
-| `Alt/⌥ + 4` or `Ctrl/⌘ + 4` | Render page |
+| `Alt/⌥ + 2` or `Ctrl/⌘ + 2` | Bake page |
+| `Alt/⌥ + 3` or `Ctrl/⌘ + 3` | Scene page |
+| `Alt/⌥ + 4` or `Ctrl/⌘ + 4` | Shading page |
+| `Alt/⌥ + 5` or `Ctrl/⌘ + 5` | Render page |
 | `P` | Switch between sketch and volume |
 | `Ctrl/⌘ + \` | Show or hide the side panel |
+| `Alt/⌥ + G` or `Shift + F6` | Graph editor |
+| `Alt/⌥ + W` or `Shift + F3` | Material nodes |
 | `Shift + Ctrl/⌘ + \` | Show or hide the bottom editor |
 | `Alt/⌥ + A` | Show or hide every advanced setting |
 | `F11` | Full screen |

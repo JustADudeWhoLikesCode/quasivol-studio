@@ -1,7 +1,8 @@
 // Opening, saving and importing projects, and the menus at the top.
 import { openGuide } from "./guide.js";
 import { home, pref } from "./prefs.js";
-import { hidden } from "./layout.js";
+import { hidden, editorOf } from "./layout.js";
+import { HINTS } from "./hints.js";
 import { entry, provide, shortcutList } from "./shortcuts.js";
 import { openSettings, startDoc } from "./settings.js";
 import { S, $, h, api, emit, dialog, toast, complain, pick, clearUndo, undo, redo, canUndo, canRedo, baseName, dirName, bytes, touch, refresh, on, history, limits, quietly } from "./core.js";
@@ -97,7 +98,7 @@ export async function save(as) {
     if (as || !path) {
       if (has) {
         const box = h("input", { type: "checkbox", id: "pk_v", checked: pack.volumes }), c = h("select", { id: "pk_c" }, PACK.map(([v, t]) => new Option(t, v, false, v === pack.compression))), p = h("select", { id: "pk_p" }, PRECISION.map(([v, t]) => new Option(t, v, false, v === pack.precision)));
-        const more = h("div", { class: "rows" }, h("div", { class: "row" }, h("label", { for: "pk_c" }, "Compression"), c), h("div", { class: "row" }, h("label", { for: "pk_p" }, "Precision"), p));
+        const more = h("div", { class: "rows" }, h("div", { class: "row", title: HINTS["Save/Compression"] }, h("label", { for: "pk_c" }, "Compression"), c), h("div", { class: "row", title: HINTS["Save/Precision"] }, h("label", { for: "pk_p" }, "Precision"), p));
         const show = () => more.classList.toggle("hidden", !box.checked);
         box.onchange = show; show();
         const ok = await dialog("Save the project", [h("div", { class: "row check" }, box, h("label", { for: "pk_v" }, "Pack the volumes into the project file")), h("p", { class: "note" }, "Packed, the one .quasi file has everything and works on any computer. Otherwise it only remembers where the volumes are."), more],
@@ -215,14 +216,14 @@ provide("app", {
 });
 const e = (id, more) => entry("app", id, more);
 export function initFiles() {
-  menu("m_file", () => [e("file.new"), e("file.open"), "-", e("file.save"), e("file.saveAs", { hint: "Also to pack the volumes into the file" }), packedOnes().length ? e("file.unpack", { hint: "Copy the packed volumes into a folder" }) : null, "-",
-    e("file.volume"), e("file.cube"), "-", e("file.blender", { hint: "Makes a .blend file with the volumes, lights and camera" }), e("file.maya"),
+  menu("m_file", () => [e("file.new"), e("file.open"), "-", e("file.save"), e("file.saveAs"), packedOnes().length ? e("file.unpack") : null, "-",
+    e("file.volume"), e("file.cube"), "-", e("file.blender"), e("file.maya"),
     ...(S.settings.recent?.length ? ["-", { title: "Recent" }, ...S.settings.recent.slice(0, 6).map(p => ({ label: baseName(p), hint: p, do: () => open(p) }))] : [])]);
   menu("m_edit", () => [e("edit.undo", { off: !canUndo() }), e("edit.redo", { off: !canRedo() }), "-", e("edit.settings")]);
-  menu("m_view", () => [e("view.side", { label: hidden("hideSide") ? "Show the side panel" : "Hide the side panel" }), e("view.dock", { label: hidden("hideDock") ? "Show the bottom editor" : "Hide the bottom editor" }), e("view.advanced", { label: pref("allAdvanced") ? "Show advanced settings only where ticked" : "Show every advanced setting" }), "-",
-    e("view.preview"), document.fullscreenEnabled ? e("view.full", { label: document.fullscreenElement ? "Leave full screen" : "Full screen" }) : null, e("view.reset"), "-", ...["fractal", "scene", "shading", "render"].map(p => e("page." + p))]);
+  menu("m_view", () => [e("view.graph", { on: editorOf() === "graph" }), e("view.nodes", { on: editorOf() === "nodes" }), "-", e("view.side", { label: hidden("hideSide") ? "Show the side panel" : "Hide the side panel" }), e("view.dock", { label: editorOf() ? "Hide the bottom editor" : "Show the bottom editor" }), e("view.advanced", { label: pref("allAdvanced") ? "Show advanced settings only where ticked" : "Show every advanced setting" }), "-",
+    e("view.preview"), document.fullscreenEnabled ? e("view.full", { label: document.fullscreenElement ? "Leave full screen" : "Full screen" }) : null, e("view.reset"), "-", ...["fractal", "bake", "scene", "shading", "render"].map(p => e("page." + p))]);
   menu("m_examples", () => [...S.hello.examples.map(x => ({ label: x.title, hint: x.about, do: () => open(x.path) }))]);
-  menu("m_help", () => [e("help.guide"), e("help.keys"), "-", { label: `About QuasiVol Studio ${S.hello.version}`, do: about }]);
+  menu("m_help", () => [e("help.guide"), e("help.keys"), "-", { label: `About QuasiVol Studio ${S.hello.version}`, hint: "Version, license and what the app found on this computer.", do: about }]);
   document.addEventListener("pointerdown", e => { if (!e.target.closest(".menu, .menubutton")) closeMenus(); });
   // A rescue copy of work that isn't saved, with its undo steps.
   let kept = "", at = Date.now();

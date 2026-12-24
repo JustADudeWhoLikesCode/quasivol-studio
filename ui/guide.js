@@ -80,7 +80,7 @@ export async function openGuide(page = "GUIDE.md", place = "") {
       body.focus();
     } catch (e) { complain(e); }
   };
-  const d = h("dialog", { class: "guide", "aria-label": "Guide" }, h("header", {}, h("h2", {}, "Guide"), h("button", { type: "button", "aria-label": "Close", onclick: () => d.close() }, "✕")), nav, body);
+  const d = h("dialog", { class: "guide", "aria-label": "Guide" }, h("header", {}, h("h2", {}, "Guide"), h("button", { type: "button", "aria-label": "Close", title: "Close the guide", onclick: () => d.close() }, "✕")), nav, body);
   d.addEventListener("close", () => d.remove());
   document.body.append(d);
   d.showModal();

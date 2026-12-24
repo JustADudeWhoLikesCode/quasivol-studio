@@ -2,6 +2,7 @@
 // settings panel and the key handling all read it, so they can't disagree.
 import { S, h, toast } from "./core.js";
 import { pref } from "./prefs.js";
+import { COMMAND_HINTS } from "./hints.js";
 
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 export const AREAS = [["app", "Everywhere"], ["graph", "Graph editor"], ["view", "Scene view"], ["nodes", "Material nodes"]];
@@ -20,11 +21,14 @@ const TABLE = [
   ["app", "edit.redo", "Redo", "Shift+Mod+Z", "Mod+Y"],
   ["app", "edit.settings", "Settings…", "Mod+,"],
   ["app", "page.fractal", "Fractal page", "Alt+1", "Mod+1"],
-  ["app", "page.scene", "Scene page", "Alt+2", "Mod+2"],
-  ["app", "page.shading", "Shading page", "Alt+3", "Mod+3"],
-  ["app", "page.render", "Render page", "Alt+4", "Mod+4"],
+  ["app", "page.bake", "Bake page", "Alt+2", "Mod+2"],
+  ["app", "page.scene", "Scene page", "Alt+3", "Mod+3"],
+  ["app", "page.shading", "Shading page", "Alt+4", "Mod+4"],
+  ["app", "page.render", "Render page", "Alt+5", "Mod+5"],
   ["app", "view.preview", "Switch between sketch and volume", "P"],
   ["app", "view.side", "Show or hide the side panel", "Mod+\\"],
+  ["app", "view.graph", "Graph editor", "Alt+G", "Shift+F6"],
+  ["app", "view.nodes", "Material nodes", "Alt+W", "Shift+F3"],
   ["app", "view.dock", "Show or hide the bottom editor", "Shift+Mod+\\"],
   ["app", "view.advanced", "Show or hide every advanced setting", "Alt+A"],
   ["app", "view.full", "Full screen", "F11"],
@@ -157,7 +161,7 @@ const actions = {};
 export function provide(area, list) { Object.assign(actions[area] ||= {}, list); }
 export const run = (area, id) => actions[area][id]();
 // A menu entry for a command: the label and key come from the table.
-export const entry = (area, id, more = {}) => ({ label: command(area, id).label, keys: hintFor(area, id), do: () => run(area, id), ...more });
+export const entry = (area, id, more = {}) => ({ label: command(area, id).label, hint: COMMAND_HINTS[area + ":" + id], keys: hintFor(area, id), do: () => run(area, id), ...more });
 // Runs what the pressed key stands for. False when it stands for nothing here.
 export function press(area, combo, allowed = () => true) {
   const c = TABLE.find(x => x.area === area && keysOf(x).includes(combo) && allowed(x));

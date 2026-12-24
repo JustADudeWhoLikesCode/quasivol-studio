@@ -1,7 +1,8 @@
 // The node editor for the material of a volume.
 import { provide } from "./shortcuts.js";
-import { S, $, h, edit, touch, remember, num, clamp, on, api, complain } from "./core.js";
+import { S, $, h, tip, edit, touch, remember, num, clamp, on, api, complain } from "./core.js";
 import { toHex, fromHex } from "./controls.js";
+import { NODE_HINTS, SOCKET_HINTS } from "./hints.js";
 
 const N = { x: 40, y: 40, zoom: 1, sel: new Set(), drag: null, key: "", els: new Map() };
 let defs = {};
@@ -43,14 +44,15 @@ function build(g) {
     const d = defs[n.type] || { title: n.type, inputs: [], outputs: [], options: [], width: 160 }, refresh = [];
     const opt = o => n.options[o.key] ?? o.choices[0];
     const rows = [];
-    const socket = (kind, s) => h("button", { type: "button", class: "socket " + kind, style: { background: SOCKET[s.type] }, "data-node": n.id, "data-key": s.key, "data-kind": kind, "data-type": s.type, "aria-label": `${kind === "in" ? "Input" : "Output"} ${s.label} of ${d.title}`, title: s.label });
-    for (const o of d.outputs) rows.push(h("div", { class: "nrow out" }, h("span", {}, o.label), socket("out", o)));
+    const socket = (kind, s) => h("button", { type: "button", class: "socket " + kind, style: { background: SOCKET[s.type] }, "data-node": n.id, "data-key": s.key, "data-kind": kind, "data-type": s.type, "aria-label": `${kind === "in" ? "Input" : "Output"} ${s.label} of ${d.title}` });
+    const row = (key, label, props, ...kids) => { const el = h("div", props, ...kids); tip(el, SOCKET_HINTS[n.type + "." + key] || SOCKET_HINTS[label], label); return el; };
+    for (const o of d.outputs) rows.push(h("div", { class: "nrow out", title: "What this node gives. Drag the dot to the input of another node." }, h("span", {}, o.label), socket("out", o)));
     for (const o of d.options) {
       const list = o.key === "grid" ? [...new Set([...grids(), opt(o)])] : o.choices, s = h("select", { "aria-label": o.label });
       s.append(...list.map(c => new Option(c, c)));
       s.value = opt(o);
       s.onchange = () => edit(null, () => { n.options[o.key] = s.value; });
-      rows.push(h("div", { class: "nrow" }, d.options.length > 1 || o.key !== "op" ? h("span", {}, o.label) : null, s));
+      rows.push(row(o.key, o.label, { class: "nrow" }, d.options.length > 1 || o.key !== "op" ? h("span", {}, o.label) : null, s));
     }
     if (d.ramp) rows.push(ramp(n, refresh));
     for (const i of d.inputs) {
@@ -72,9 +74,9 @@ function build(g) {
         });
         field = h("span", { class: "nvals" }, boxes);
       }
-      rows.push(h("div", { class: "nrow in" }, socket("in", i), h("span", {}, i.label), field));
+      rows.push(row(i.key, i.label, { class: "nrow in" }, socket("in", i), h("span", {}, i.label), field));
     }
-    const head = h("div", { class: "nhead cat-" + (d.category || "").toLowerCase(), title: d.help || "" }, n.label || d.title);
+    const head = h("div", { class: "nhead cat-" + (d.category || "").toLowerCase(), title: NODE_HINTS[n.type] || d.help }, n.label || d.title);
     const el = h("div", { class: "node" + (n.muted ? " muted" : ""), style: { width: d.width + "px" } }, head, rows);
     head.onpointerdown = e => {
       if (e.button) return;
@@ -91,8 +93,8 @@ function build(g) {
   }));
 }
 function ramp(n, refresh) {
-  const cv = h("canvas", { width: 220, height: 18, class: "ramp", title: "Click to pick or add a color" }), pos = h("input", { type: "number", step: "any", min: 0, max: 1, "aria-label": "Position" }), col = h("input", { type: "color", "aria-label": "Color" });
-  const mode = h("select", { "aria-label": "Interpolation" }, ["Linear", "Ease", "Smooth", "Constant"].map(m => new Option(m, m)));
+  const cv = h("canvas", { width: 220, height: 18, class: "ramp", title: "Click to pick or add a color" }), pos = h("input", { type: "number", step: "any", min: 0, max: 1, title: SOCKET_HINTS.Position, "aria-label": "Position" }), col = h("input", { type: "color", title: "The color at the chosen mark", "aria-label": "Color" });
+  const mode = h("select", { title: SOCKET_HINTS.Interpolation, "aria-label": "Interpolation" }, ["Linear", "Ease", "Smooth", "Constant"].map(m => new Option(m, m)));
   let k = 0;
   const R = () => n.ramp, stop = () => R().stops[k = Math.min(k, R().stops.length - 1)], ed = fn => edit("ramp" + n.id + k, fn);
   cv.onpointerdown = e => {
@@ -183,7 +185,7 @@ export function addMenu(x, y) {
   const fill = () => {
     const t = find.value.toLowerCase(), groups = {};
     for (const d of Object.values(defs)) if (d.type !== "output" && (d.title + d.category).toLowerCase().includes(t)) (groups[d.category] ||= []).push(d);
-    list.replaceChildren(...Object.entries(groups).flatMap(([c, ds]) => [h("b", {}, c), ...ds.map(d => h("button", { type: "button", title: d.help || "", onclick: () => { closeAdd(); addNode(d.type, p); $("nodes").focus({ preventScroll: true }); } }, d.title))]));
+    list.replaceChildren(...Object.entries(groups).flatMap(([c, ds]) => [h("b", {}, c), ...ds.map(d => h("button", { type: "button", title: NODE_HINTS[d.type] || d.help, onclick: () => { closeAdd(); addNode(d.type, p); $("nodes").focus({ preventScroll: true }); } }, d.title))]));
   };
   find.oninput = fill;
   find.onkeydown = e => { if (e.key === "Enter") list.querySelector("button")?.click(); if (e.key === "Escape") closeAdd(); e.stopPropagation(); };

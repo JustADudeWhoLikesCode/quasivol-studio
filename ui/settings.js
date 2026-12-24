@@ -6,9 +6,11 @@ import { FACTORY, pref, setPref, unsaved, saveDefaults, revertPrefs, factoryPref
 import { SHORTCUTS, AREAS, keysOf, setKeys, clashes, comboOf, pretty } from "./shortcuts.js";
 import { renderPanels } from "./page_render.js";
 import { fractalPanels, startRows } from "./page_fractal.js";
+import { bakePanels } from "./page_bake.js";
 import { fractalVolume } from "./viewport.js";
 import { CHANNELS, SPEC, isMoving } from "./channels.js";
 import { MODES } from "./curves.js";
+import { HINTS, COMMAND_HINTS } from "./hints.js";
 import { modeName, HANDLE_OPTS } from "./graph.js";
 import { resetLayout } from "./layout.js";
 
@@ -49,7 +51,7 @@ function takeScene() {
 }
 
 // ---------- the panel ----------
-const P = (key, make, o) => make({ ...o, get: () => pref(key), set: v => { setPref(key, v); refresh(); } });
+const P = (key, make, o) => make({ ...o, get: () => pref(key), set: v => { setPref(key, typeof FACTORY[key] === "number" ? +v : v); refresh(); } });
 const seconds = [[0, "Off"], [5, "Every 5 seconds"], [20, "Every 20 seconds"], [60, "Every minute"], [300, "Every 5 minutes"]];
 const found = (what, missing) => note(() => { const p = what(); return p ? "Found: " + p : missing; });
 
@@ -73,7 +75,7 @@ function keyboard() {
     box.replaceChildren(...AREAS.flatMap(([area, title]) => [h("p", { class: "keyhead" }, title), ...SHORTCUTS.filter(c => c.area === area).map(c => {
       const keys = keysOf(c), own = !!pref("keys")[c.name];
       const key = (k, i) => { const on = waiting === c.name + i; const b = h("button", { type: "button", class: (on ? "wait " : "") + (own ? "own" : ""), title: "Click, then press the new keys. Backspace removes it, Esc leaves it.", "aria-label": `${c.label}: ${k ? pretty(k) : "no key"}`, onclick: () => { waiting = c.name + i; draw(); }, onkeydown: e => on && catchKey(c, i, e), onblur: () => { if (waiting === c.name + i) { waiting = null; setTimeout(draw); } } }, on ? "Press keys…" : k ? pretty(k) : "+"); if (on) setTimeout(() => b.focus()); return b; };
-      return h("div", { class: "keyrow" }, h("span", {}, c.label), ...keys.map(key), waiting === c.name + keys.length || !keys.length ? key("", keys.length) : h("button", { type: "button", class: "small", title: "Another shortcut for the same", "aria-label": "Add a shortcut for " + c.label, onclick: () => { waiting = c.name + keys.length; draw(); } }, "+"),
+      return h("div", { class: "keyrow", title: COMMAND_HINTS[c.name] }, h("span", {}, c.label), ...keys.map(key), waiting === c.name + keys.length || !keys.length ? key("", keys.length) : h("button", { type: "button", class: "small", title: "Another shortcut for the same", "aria-label": "Add a shortcut for " + c.label, onclick: () => { waiting = c.name + keys.length; draw(); } }, "+"),
         own ? h("button", { type: "button", class: "small", title: "The usual shortcut again", "aria-label": "Reset the shortcut for " + c.label, onclick: () => { setPref("keys", setKeys(c, null)); draw(); } }, "↺") : null);
     })]));
   }
@@ -96,9 +98,10 @@ function sections() {
         own,
         mac ? P("scale", select, { label: "Size of everything", options: [75, 90, 100, 110, 125, 150].map(x => [x, x + "%"]) }) : note("To make everything larger or smaller, use your browser's zoom."),
         P("motion", check, { label: "Small animations" }),
+        P("tips", select, { label: "Descriptions like this one", options: [[150, "At once"], [500, "After a moment"], [1200, "After a longer rest"], [0, "Never"]] }),
       ]),
       named("Layout", [
-        P("startPage", select, { label: "Start on the page", options: [["fractal", "Fractal"], ["scene", "Scene"], ["shading", "Shading"], ["render", "Render"]] }),
+        P("startPage", select, { label: "Start on the page", options: [["fractal", "Fractal"], ["bake", "Bake"], ["scene", "Scene"], ["shading", "Shading"], ["render", "Render"]] }),
         P("startPreview", select, { label: "Fractal page shows", options: [["sketch", "The instant sketch"], ["volume", "The real volume"]] }),
         P("allAdvanced", check, { label: "Always show every advanced setting" }), P("outlines", check, { label: "Show outlines and handles in the scene" }),
         note("Drag the lines between the panels to resize them. Their sizes are remembered by themselves."), buttons([{ label: "Reset the panel sizes", do: resetLayout }]),
@@ -106,7 +109,7 @@ function sections() {
     ]],
     ["Live view", "What runs while you work. Final renders and bakes have their own settings.", [
       named("Speed and sharpness", [
-        P("device", select, { label: "Calculate on", options: () => [["auto", "Automatic"], ...S.hello.devices.map(d => [d.id, d.name])], hint: "Also used for final renders." }),
+        P("device", select, { label: "Calculate on", options: () => [["auto", "Automatic"], ...S.hello.devices.map(d => [d.id, d.name])] }),
         P("threads", number, { label: "Processor threads", min: 0, slider: false, step: 1, whole: true, hint: `0 uses all ${S.hello.cpus}.`, show: true }),
         P("quality", select, { label: "Sharpness of the scene", options: [["half", "Half (fastest)"], ["standard", "Standard"], ["full", "Full"]] }),
         select({ label: "Draft of the fractal", options: [[96, "96 (fastest)"], [160, "160"], [256, "256"], [384, "384 (sharpest)"], [512, "512 (slow)"]], get: () => pref("draft"), set: v => { setPref("draft", +v); refresh(); } }),
@@ -119,8 +122,8 @@ function sections() {
       ]),
     ]],
     ["New projects", "The fractal's settings and bake options every new project starts with. The open project stays as it is.", [
-      named("Take over from the open project", [note("Set up a project the way you like it, then make it the starting point."), buttons([{ label: "Use its settings", hint: "Fractal, bake, render and look", do: () => { takeValues(); resync(); redraw(); } }, { label: "Use its scene", hint: "Lights, camera, surroundings and material", do: () => { takeScene(); resync(); redraw(); } }, { label: "Factory start", do: () => { setPref("start", {}); resync(); redraw(); } }])]),
-      ...make(() => startRows()).map(p => key(p, "defaults " + p.title)), ...make(() => fractalPanels(true)).map(p => key(p, "defaults " + p.title)),
+      named("Take over from the open project", [note("Set up a project the way you like it, then make it the starting point."), buttons([{ label: "Use its settings", do: () => { takeValues(); resync(); redraw(); } }, { label: "Use its scene", do: () => { takeScene(); resync(); redraw(); } }, { label: "Factory start", do: () => { setPref("start", {}); resync(); redraw(); } }])]),
+      ...make(() => startRows()).map(p => key(p, "defaults " + p.title)), ...make(() => [...fractalPanels(true), ...bakePanels(true)]).map(p => key(p, "defaults " + p.title)),
     ]],
     ["Rendering", "The image, quality and look every new project starts with.", [
       ...make(() => renderPanels(true)).map(p => key(p, "defaults " + p.title)),
@@ -136,7 +139,7 @@ function sections() {
       ]),
       named("Undo", [
         P("undoKeep", check, { label: "Keep the undo steps for the next time a project is opened" }),
-        P("undoMB", number, { label: "Undo cache, at most", min: 0.5, max: 50, step: 0.5, hardMax: 1000, unit: "MB", hint: "For all projects together. The oldest steps go first." }),
+        P("undoMB", number, { label: "Undo cache, at most", min: 0.5, max: 50, step: 0.5, hardMax: 1000, unit: "MB" }),
         P("undoSteps", number, { label: "Steps, at most", min: 10, max: 2000, step: 10, whole: true }),
         note(() => `This project: ${history.past.length} steps, ${kb(history.size)}. Kept on this computer: ${kb(U.bytes)} for ${U.count} project${U.count === 1 ? "" : "s"}.`),
         buttons([{ label: "Empty the undo cache", do: async () => { await api("history", { clear: true }); askUndo(); } }]),
@@ -158,16 +161,16 @@ function sections() {
 }
 const kb = n => n < 1e6 ? Math.round((n || 0) / 1000) + " KB" : bytes(n);
 // The color picker for an accent of one's own.
-const own = { el: h("div", { class: "row" }, h("label", { for: "own_color" }, "Your own color"), h("input", { type: "color", id: "own_color", oninput: e => setPref("accent", e.target.value) })), refresh() { this.el.querySelector("input").value = pref("accent"); } };
+const own = { label: "Your own color", el: h("div", { class: "row" }, h("label", { for: "own_color" }, "Your own color"), h("input", { type: "color", id: "own_color", oninput: e => setPref("accent", e.target.value) })), refresh() { this.el.querySelector("input").value = pref("accent"); } };
 
 let redraw = () => {}, resync = () => {};
 export function openSettings(where) {
   if (document.querySelector("dialog.settings")) return;
   const all = sections().map(([title, about, panels]) => ({ title, panels, el: h("section", { "aria-label": title }, h("h3", {}, title), about ? h("p", { class: "note" }, about) : null, panels.map(p => p.el)) }));
   const nav = h("nav", { "aria-label": "Sections" }), list = h("div", { class: "sections" }, all.map(s => s.el)), search = h("input", { type: "search", placeholder: "Find a setting", "aria-label": "Find a setting" }), state = h("p", { class: "note", role: "status" });
-  const revert = h("button", { type: "button", onclick: () => { revertPrefs(); resync(); redraw(); toast("Back to your saved defaults."); } }, "Revert settings"), save = h("button", { type: "button", class: "primary", onclick: () => saveDefaults().then(() => { redraw(); toast("Saved. The app and new projects start with these settings.", "good"); }).catch(complain) }, "Save defaults");
-  const factory = h("button", { type: "button", onclick: async () => { if (await dialog("Back to the factory settings?", h("p", {}, "Every setting here, with your shortcuts, goes back to how the app came. Your saved defaults stay until you press Save defaults."), [["Cancel", undefined], ["Factory settings", true, "primary"]])) { factoryPrefs(); resync(); redraw(); } } }, "Factory settings");
-  const d = h("dialog", { class: "settings", "aria-label": "Settings" }, h("header", {}, h("h2", {}, "Settings"), search, h("button", { type: "button", "aria-label": "Close", onclick: () => close() }, "✕")), nav, list, h("footer", {}, factory, state, revert, save));
+  const revert = h("button", { type: "button", title: HINTS["Revert settings"], onclick: () => { revertPrefs(); resync(); redraw(); toast("Back to your saved defaults."); } }, "Revert settings"), save = h("button", { type: "button", class: "primary", title: HINTS["Save defaults"], onclick: () => saveDefaults().then(() => { redraw(); toast("Saved. The app and new projects start with these settings.", "good"); }).catch(complain) }, "Save defaults");
+  const factory = h("button", { type: "button", title: HINTS["Factory settings"], onclick: async () => { if (await dialog("Back to the factory settings?", h("p", {}, "Every setting here, with your shortcuts, goes back to how the app came. Your saved defaults stay until you press Save defaults."), [["Cancel", undefined], ["Factory settings", true, "primary"]])) { factoryPrefs(); resync(); redraw(); } } }, "Factory settings");
+  const d = h("dialog", { class: "settings", "aria-label": "Settings" }, h("header", {}, h("h2", {}, "Settings"), search, h("button", { type: "button", "aria-label": "Close", title: "Close the settings", onclick: () => close() }, "✕")), nav, list, h("footer", {}, factory, state, revert, save));
   const close = () => { stops.forEach(f => f()); redraw = () => {}; d.close(); d.remove(); if (unsaved().length) toast("These settings last until you quit. “Save defaults” keeps them."); refresh(true); };
   nav.append(...all.map(s => h("button", { type: "button", onclick: () => { search.value = ""; filter(); s.el.scrollIntoView(); mark(s); } }, s.title)));
   const mark = s => [...nav.children].forEach((b, i) => b.setAttribute("aria-current", all[i] === s));

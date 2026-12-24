@@ -60,6 +60,19 @@ for (const a of ["app", "graph", "view", "nodes"]) {
   const seen = new Map();
   for (const c of table.filter(c => c.area === a)) for (const k of c.keys) { check("shortcut used twice", !seen.has(k), `${a} ${k}: ${seen.get(k)}, ${c.id}`); seen.set(k, c.id); }
 }
+// ---- every setting, button, command and choice has a description
+{
+  const { HINTS, COMMAND_HINTS, PARTS, CHOICES, NODE_HINTS } = await load("hints.js"), html = fs.readFileSync(path.join(ui, "index.html"), "utf8");
+  for (const f of files.filter(f => /^(page_\w+|settings|channels)\.js$/.test(f))) for (const line of fs.readFileSync(path.join(ui, f), "utf8").split("\n"))
+    for (const m of line.matchAll(/\{ label: "([^"]+)"/g)) check("description", HINTS[m[1]] || Object.keys(HINTS).some(k => k.endsWith("/" + m[1])) || /\bhint: |\.\.\.P\(/.test(line), `${m[1]} in ${f}`);
+  for (const c of table) check("description of a command", COMMAND_HINTS[`${c.area}:${c.id}`], `${c.area}:${c.id}`);
+  for (const k of Object.keys(COMMAND_HINTS)) check("description without its command", table.some(c => `${c.area}:${c.id}` === k), k);
+  for (const k of Object.keys(PARTS)) check("description of a part that is gone", html.includes(`id="${k}"`), k);
+  for (const k of Object.keys(CHOICES)) { const [id, v] = k.split("/"); check("description of a choice that is gone", html.includes(`id="${id}"`) && (html.includes(`data-v="${v}"`) || html.includes(`data-page="${v}"`)), k); }
+  for (const t of [...Object.values(PARTS), ...Object.values(CHOICES)]) if (/^(app|graph|view|nodes):/.test(t)) check("description refers to a command", COMMAND_HINTS[t], t);
+  check("tabs in the order of the work", [...html.matchAll(/data-page="(\w+)"/g)].map(m => m[1]).join() === "fractal,bake,scene,shading,render");
+  check("node descriptions", Object.keys(NODE_HINTS).length > 8);
+}
 check("no leftover test files", !files.some(f => f.startsWith("zz")), files.filter(f => f.startsWith("zz")).join());
 check("nothing from the internet", !/(src|href|import|fetch|url)\W{1,3}https?:/.test(all + fs.readFileSync(path.join(ui, "index.html"), "utf8") + fs.readFileSync(path.join(ui, "style.css"), "utf8")));
 

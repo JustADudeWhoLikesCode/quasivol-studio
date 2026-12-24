@@ -4,7 +4,7 @@ import { S, api, emit, complain, limits } from "./core.js";
 
 export const FACTORY = {
   // look
-  scale: 100, accent: "#c4183c", startPage: "fractal", startPreview: "sketch", allAdvanced: false, motion: true,
+  scale: 100, accent: "#c4183c", startPage: "fractal", startPreview: "sketch", allAdvanced: false, motion: true, tips: 500,
   // live view and drafts
   device: "auto", threads: 0, quality: "standard", draft: 160, sketch: "standard", outlines: true, turnSpeed: 100, zoomSpeed: 100,
   // keyframes

@@ -1,5 +1,6 @@
 // State shared by every page: the open project, undo, talking to the program.
 import { History } from "./history.js";
+import { COMMAND_HINTS } from "./hints.js";
 
 export const $ = id => document.getElementById(id);
 // h("div", { class: "a", onclick }, child, "text")
@@ -8,12 +9,24 @@ export function h(tag, props, ...kids) {
   for (const [k, v] of Object.entries(props || {})) {
     if (v === undefined || v === null || v === false) continue;
     if (k === "class") e.className = v;
+    else if (k === "title") tip(e, v);
     else if (k === "style" && typeof v === "object") Object.assign(e.style, v);
     else if (k in e && k !== "list" && k !== "form") e[k] = v;
     else e.setAttribute(k, v === true ? "" : v);
   }
   e.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false));
   return e;
+}
+// The description that appears when the pointer rests on something (see tips.js).
+// text may also name a command, such as "view:camera".
+export function tip(el, text, name) {
+  if (!text) { delete el.dataset.tip; return; }
+  el.dataset.tip = text;
+  if (name) el.dataset.name = name;
+  // The same for people who listen to the page.
+  const full = COMMAND_HINTS[text] || text, main = el.matches("button, input, select, canvas, [tabindex], [role]") ? el : el.querySelector("[data-main], input, select");
+  if (el.tagName === "BUTTON" && !el.textContent.trim() && !el.hasAttribute("aria-label")) el.setAttribute("aria-label", full);
+  else if (main && main.getAttribute("aria-label") !== full) main.setAttribute("aria-description", full);
 }
 export const clone = x => structuredClone(x);
 export const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
@@ -135,7 +148,7 @@ export function bind(o) {
 
 // ---------- messages and small windows ----------
 export function toast(text, how = "") {
-  const t = h("div", { class: "toast " + how, role: how === "bad" ? "alert" : "status" }, h("span", {}, text), h("button", { type: "button", "aria-label": "Dismiss", onclick: () => t.remove() }, "✕"));
+  const t = h("div", { class: "toast " + how, role: how === "bad" ? "alert" : "status" }, h("span", {}, text), h("button", { type: "button", "aria-label": "Dismiss", title: "Close this message", onclick: () => t.remove() }, "✕"));
   const box = $("toasts");
   box.append(t);
   // Opened again each time, so that it is also above a dialog.

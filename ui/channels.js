@@ -1,6 +1,6 @@
 // The fractal's settings, and those of them that can move: numbers, formulas
 // or keyframe curves, all stored as the text that the bake engine reads.
-import { S, remember, snapshot, touch, refresh, on } from "./core.js";
+import { S, remember, snapshot, touch, refresh, on, emit } from "./core.js";
 import { pref } from "./prefs.js";
 import { compile, curveFrom, curveText, calcHandles, bakeCurve, newKey, nextKeyId, tidy, MODES } from "./curves.js";
 
@@ -18,15 +18,15 @@ export const CHANNELS = {
   theta_phase: { label: "Theta twist", unit: "°", color: "#5fd0c5", min: -360, max: 360, step: 1, adv: true, hint: "Added to the polar angle at every step." },
   phi_phase: { label: "Phi twist", unit: "°", color: "#ffa24d", min: -360, max: 360, step: 1, hint: "Added to the turn around the axis at every step." },
   julia_mix: { label: "Julia blend", color: "#e879c6", min: 0, max: 1, step: 0.01, adv: true, hint: "0 is the Mandelbulb, 1 the Julia set, and between them a mixture." },
-  julia_x: { label: "Julia X", color: "#ff7f66", min: -1.5, max: 1.5, step: 0.01 },
-  julia_y: { label: "Julia Y", color: "#7ccf5a", min: -1.5, max: 1.5, step: 0.01 },
-  julia_z: { label: "Julia Z", color: "#6d8bff", min: -1.5, max: 1.5, step: 0.01 },
-  rotation_x: { label: "Rotation X", unit: "°", color: "#ff9b9b", min: -360, max: 360, step: 1 },
-  rotation_y: { label: "Rotation Y", unit: "°", color: "#a9e283", min: -360, max: 360, step: 1 },
-  rotation_z: { label: "Rotation Z", unit: "°", color: "#9db2ff", min: -360, max: 360, step: 1 },
+  julia_x: { label: "Julia X", color: "#ff7f66", min: -1.5, max: 1.5, step: 0.01, hint: "The first of the three numbers that shape a Julia set. Small changes can make a very different shape." },
+  julia_y: { label: "Julia Y", color: "#7ccf5a", min: -1.5, max: 1.5, step: 0.01, hint: "The second of the three numbers that shape a Julia set." },
+  julia_z: { label: "Julia Z", color: "#6d8bff", min: -1.5, max: 1.5, step: 0.01, hint: "The third of the three numbers that shape a Julia set." },
+  rotation_x: { label: "Rotation X", unit: "°", color: "#ff9b9b", min: -360, max: 360, step: 1, hint: "Turns the fractal around the X axis inside the volume. X comes first, then Y, then Z, as in Blender." },
+  rotation_y: { label: "Rotation Y", unit: "°", color: "#a9e283", min: -360, max: 360, step: 1, hint: "Turns the fractal around the Y axis inside the volume." },
+  rotation_z: { label: "Rotation Z", unit: "°", color: "#9db2ff", min: -360, max: 360, step: 1, hint: "Turns the fractal around the Z axis, the one that points up, inside the volume." },
   edge: { label: "Edge softness", unit: "voxels", color: "#d7b98e", min: 0, max: 4, step: 0.1, hint: "How far the density fades out beyond the surface. 0 is a hard edge." },
-  density_scale: { label: "Density scale", color: "#b6a1ff", min: 0, max: 4, step: 0.01, adv: true },
-  trap_radius: { label: "Trap radius", color: "#9fb35f", min: 0, max: 2, step: 0.01, adv: true },
+  density_scale: { label: "Density scale", color: "#b6a1ff", min: 0, max: 4, step: 0.01, adv: true, hint: "Multiplies the stored density. 1 means the inside of the fractal has the density 1." },
+  trap_radius: { label: "Trap radius", color: "#9fb35f", min: 0, max: 2, step: 0.01, adv: true, hint: "The size of the sphere that is used as the trap shape." },
   glow_radius: { label: "Glow radius", color: "#f0d264", min: 0.005, max: 0.5, step: 0.005, hint: "How far the glow grid reaches out from the surface." },
 };
 export const CHANS = Object.keys(CHANNELS);
@@ -107,6 +107,18 @@ export function selectNone() { for (const c of Object.values(C())) for (const k 
 export function setAnimated(yes) {
   F().animated = yes;
   if (yes && T().end <= T().start) T().end = T().start + 119;
+  if (yes) emit("animate");
+}
+// A first curve: from one value to another, over all frames.
+export function startCurve(key, from, to) {
+  remember(); selectNone();
+  setAnimated(true);
+  if (isMoving(key) && !C()[key]) put(key, String(from));  // was a formula
+  delete C()[key];
+  const [a, b] = frameRange();
+  putKey(key, a, from); putKey(key, b, to).s = true;
+  A.ch = key; A.hidden.delete(key); A.locked.delete(key);
+  changed();
 }
 export function putKey(key, f, v) {
   if (isMoving(key) && !C()[key]) return null;  // a formula can't take keyframes

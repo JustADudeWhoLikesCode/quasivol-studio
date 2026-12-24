@@ -1,15 +1,23 @@
 // Panels made of rows. Rows marked `adv` only show while the panel's "Advanced"
 // box is ticked; `when` hides rows that don't apply right now.
-import { S, h, num, clamp, edit, pick, saveState, complain, baseName, bind } from "./core.js";
+import { S, h, tip, num, clamp, edit, pick, saveState, complain, baseName, bind } from "./core.js";
 import { pref } from "./prefs.js";
+import { HINTS } from "./hints.js";
 
 let count = 0;
 const advanced = title => pref("allAdvanced") || !!(S.settings.advanced || {})[title];
+
+// What a setting does: its own text, or the one in hints.js, or what the program says about it.
+const hintOf = (panel, o) => o.hint || HINTS[`${panel}/${o.label}`] || HINTS[o.label] || o.about || "";
 
 export class Panel {
   constructor(title, rows, { open = true, help, id, key = title } = {}) {
     this.title = title; this.key = key;
     this.rows = rows.filter(Boolean);
+    for (const r of this.rows) {
+      if (r.label) tip(r.el, hintOf(title, r), r.label);
+      for (const [el, b] of r.list || []) tip(el, hintOf(title, b));
+    }
     this.body = h("div", { class: "rows" }, this.rows.map(r => r.el));
     const hasAdv = this.rows.some(r => r.adv);
     this.tick = hasAdv ? h("input", { type: "checkbox", checked: advanced(key), onchange: () => { saveState({ advanced: { ...S.settings.advanced, [key]: this.tick.checked } }); this.refresh(); } }) : null;
@@ -28,7 +36,7 @@ export class Panel {
   }
 }
 const row = (o, control, refresh) => {
-  const id = "c" + ++count, label = h("label", { for: id, title: o.hint || "" }, o.label);
+  const id = "c" + ++count, label = h("label", { for: id }, o.label);
   const input = control.matches?.("input, select, textarea") ? control : control.querySelector?.("[data-main]") || control;
   input.id = id;
   return { ...o, el: h("div", { class: "row" + (o.wide ? " wide" : "") }, label, control, o.hint && o.show ? h("p", { class: "hint" }, o.hint) : null), refresh };
@@ -83,7 +91,7 @@ export function check(o) {
   const b = h("input", { type: "checkbox" }), id = "c" + ++count;
   b.id = id;
   b.onchange = () => o.set(b.checked);
-  return { ...o, el: h("div", { class: "row check" }, b, h("label", { for: id, title: o.hint || "" }, o.label), o.hint && o.show ? h("p", { class: "hint" }, o.hint) : null), refresh: () => { b.checked = !!o.get(); } };
+  return { ...o, el: h("div", { class: "row check" }, b, h("label", { for: id }, o.label), o.hint && o.show ? h("p", { class: "hint" }, o.hint) : null), refresh: () => { b.checked = !!o.get(); } };
 }
 export function text(o) {
   o = bind(o);
@@ -97,7 +105,8 @@ export function path(o) {
   const b = h("input", { type: "text", placeholder: o.placeholder || "Not chosen", spellcheck: false, "data-main": "" });
   b.onchange = () => o.set(b.value.trim());
   const go = h("button", { type: "button", onclick: async () => { try { const p = await pick({ mode: o.mode || "open", title: o.label, types: o.types || [], start: o.get() || (o.start ? o.start() : ""), name: o.name ? o.name() : "" }); if (p) o.set(p); } catch (e) { complain(e); } } }, "Choose…");
-  return row({ ...o, wide: true }, h("div", { class: "pathrow" }, b, go), () => { same(b, o.get() || ""); b.title = o.get() || ""; b.scrollLeft = 1e6; });
+  const r = row({ ...o, wide: true }, h("div", { class: "pathrow" }, b, go), () => { same(b, o.get() || ""); r.el.dataset.more = o.get() || ""; b.scrollLeft = 1e6; });
+  return r;
 }
 // Colors are linear in the project and sRGB on screen.
 export const toHex = c => "#" + c.slice(0, 3).map(x => { x = clamp(x, 0, 1); return Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)).toString(16).padStart(2, "0"); }).join("");
@@ -112,8 +121,8 @@ export const note = (t, o = {}) => { ({ t, ...o } = bind({ t, ...o })); const el
 export const custom = (el, refresh, o = {}) => ({ ...bind({ ...o, refresh }), el });
 export const buttons = (list, o = {}) => {
   list = list.map(bind); o = bind(o);
-  const els = list.map(b => h("button", { type: "button", class: b.how || "", title: b.hint || "", onclick: () => Promise.resolve(b.do()).catch(complain) }, b.label));
-  return { ...o, el: h("div", { class: "btns" }, els), refresh: () => list.forEach((b, i) => { if (b.when) els[i].classList.toggle("hidden", !b.when()); if (b.off) els[i].disabled = b.off(); if (b.text) els[i].textContent = b.text(); }) };
+  const els = list.map(b => h("button", { type: "button", class: b.how || "", onclick: () => Promise.resolve(b.do()).catch(complain) }, b.label));
+  return { ...o, list: els.map((el, i) => [el, list[i]]), el: h("div", { class: "btns" }, els), refresh: () => list.forEach((b, i) => { if (b.when) els[i].classList.toggle("hidden", !b.when()); if (b.off) els[i].disabled = b.off(); if (b.text) els[i].textContent = b.text(); }) };
 };
 // Shortcut for a field of an object in the project: field(() => doc.scene.render, "samples", number, {...})
 export function field(object, key, make, o) {

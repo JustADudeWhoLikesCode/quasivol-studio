@@ -1,0 +1,65 @@
+// Bakes, renders and other work in progress: a card for each, on the page it belongs to.
+import { S, $, h, api, raw, complain, bytes, duration, on } from "./core.js";
+import { isBaked } from "./viewport.js";
+
+const cards = new Map();
+// Bakes show on the Bake page and renders on the Render page. Anything else, such as saving, shows everywhere.
+export const jobBoxes = { bake: h("div", { class: "jobbox" }), render: h("div", { class: "jobbox" }) };
+const pageOf = { bake: "bake", "bake-estimate": "bake", render: "render", estimate: "render" };
+const PHASES = { scan: "Finding the surface", evaluate: "Calculating" };
+export function drawJobs() {
+  const list = Object.values(S.jobs).filter(j => !(["estimate", "bake-estimate"].includes(j.kind) && j.state !== "running")).sort((a, b) => b.id - a.id);
+  // A job that was started again takes the place of its older card.
+  const target = j => j.kind + "|" + (j.info?.path || j.info?.folder || j.id);
+  for (const j of [...list]) if (j.state !== "running" && list.some(o => o.id > j.id && target(o) === target(j))) { list.splice(list.indexOf(j), 1); api("forget", { id: j.id }).catch(() => {}); }
+  for (const [id, c] of cards) if (!list.some(j => j.id === id)) { c.el.remove(); cards.delete(id); }
+  for (const j of list) {
+    let c = cards.get(j.id);
+    if (!c) {
+      c = { bar: h("i"), text: h("p", { class: "note" }), title: h("b"), log: h("pre", { class: "log" }), img: h("img", { alt: "Current state of the image", class: "hidden" }), shown: 0 };
+      c.stop = h("button", { type: "button", title: "app:run.stop", onclick: () => api("stop", { id: j.id }).catch(complain) }, "Stop"); c.close = h("button", { type: "button", "aria-label": "Remove from the list", title: "Remove this from the list. The files stay.", onclick: () => api("forget", { id: j.id }) }, "✕");
+      c.show = h("button", { type: "button", title: "Shows the finished files in their folder.", onclick: () => { const x = S.jobs[j.id]; api("reveal", { path: x.result.last?.file || x.result.done?.path || x.info.path || x.info.folder }); } }, "Show files");
+      c.el = h("div", { class: "job" }, h("div", { class: "jobhead" }, c.title, c.show, c.stop, c.close), h("div", { class: "bar" }, c.bar), c.text, c.img, h("details", {}, h("summary", {}, "Details"), c.log));
+      (jobBoxes[pageOf[j.kind]] || $("jobs")).prepend(c.el);
+      cards.set(j.id, c);
+    }
+    const p = j.progress || {}, on = j.state === "running", n = p.count || j.result.start?.frames || 1, i = p.index || 1, f = p.fraction ?? 0;
+    c.title.textContent = j.title; c.el.className = "job " + j.state;
+    c.bar.style.width = (on ? 100 * clamp01(((i - 1) + f) / n) : j.state === "done" ? 100 : 0) + "%";
+    const left = p.totalEta || p.eta;
+    c.text.textContent = on ? [j.stopping ? "Stopping…" : PHASES[p.phase] || p.phase || "Starting", n > 1 ? `frame ${p.frame} (${i} of ${n})` : "", p.samples ? `${p.samples} of ${p.targetSamples} samples` : p.fraction !== undefined ? Math.round(f * 100) + "%" : "", left > 0 ? `about ${duration(left)} left` : "", p.ram ? bytes(p.ram) + " in use" : ""].filter(Boolean).join(" · ") + (n > 1 && j.kind === "bake" && j.result.last ? `\nLast frame: ${bytes(j.result.last.bytes)}` : "")
+      : j.state === "done" ? [`Done in ${duration(j.seconds)}`, j.kind === "bake" && j.result.done?.bytes ? bytes(j.result.done.bytes) + (j.result.done.frames > 1 ? ` in ${j.result.done.frames} files` : "") : ""].filter(Boolean).join(" · ") : j.state === "stopped" ? "Stopped. Start it again to carry on with the remaining frames." : j.result.error || "Failed.";
+    c.stop.classList.toggle("hidden", !on); c.close.classList.toggle("hidden", on);
+    c.show.classList.toggle("hidden", !(j.result.last?.file || j.result.done?.path || (j.state === "done" && j.info.path)));
+    c.log.textContent = j.log.join("\n");
+    if (j.result.previews && j.result.previews !== c.shown) { c.shown = j.result.previews; showPreview(j.id, c.img); }
+  }
+  $("job_panel").classList.toggle("hidden", !list.some(j => !pageOf[j.kind]));
+  const now = list.find(j => j.state === "running"), chip = $("job_chip");
+  chip.classList.toggle("hidden", !now);
+  chip.dataset.page = (now && pageOf[now.kind]) || "";
+  if (now) chip.textContent = `${now.title}  ${percent(now)}`;
+  drawSteps();
+}
+const percent = j => { const p = j.progress || {}; return Math.round(100 * clamp01((((p.index || 1) - 1) + (p.fraction || 0)) / (p.count || 1))) + "%"; };
+// The page tabs also tell how far each step is: a check once baked, the percentage while something runs.
+export function drawSteps() {
+  if (!S.doc) return;
+  for (const b of $("tabs").children) {
+    const on = Object.values(S.jobs).find(j => j.state === "running" && pageOf[j.kind] === b.dataset.page), baked = b.dataset.page === "bake" && isBaked();
+    const mark = on ? (on.kind.includes("estimate") ? "…" : percent(on)) : baked ? "✓" : "";
+    let e = b.querySelector(".mark");
+    if (!e) b.append(e = h("span", { class: "mark" }));
+    if (e.textContent !== mark) { e.textContent = mark; e.setAttribute("aria-label", on ? "running" : baked ? "baked" : ""); }
+  }
+}
+const clamp01 = x => Math.min(1, Math.max(0, x || 0));
+async function showPreview(id, img) {
+  const r = await raw("preview?job=" + id);
+  if (r.status !== 200) return;
+  const old = img.src;
+  img.src = URL.createObjectURL(await r.blob());
+  img.classList.remove("hidden");
+  if (old) URL.revokeObjectURL(old);
+}
+on("jobs", drawJobs); on("change", drawSteps);

@@ -55,10 +55,15 @@ const ICONS = {
   shown: '<path d="M1.500 8C4 4 12 4 14.500 8 12 12 4 12 1.500 8z"/><circle cx="8" cy="8" r="1.800"/>', hidden: '<path d="M1.500 7c2.500 3.600 10.500 3.600 13 0M4 9.600 3 11.500M8 10.200v2.200M12 9.600l1 1.900"/>',
 };
 const icon = k => { const s = h("span", { class: "ico", "aria-hidden": "true" }); s.innerHTML = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">${ICONS[k]}</svg>`; return s; };
+const OBJECT_HINTS = {
+  volume: "A volume in the scene. Click to select it and change where it is, how large and how dense.",
+  point: "A lamp that shines in all directions. Click to change its strength, color and place.", spot: "A lamp that shines in a cone. Click to change its strength, color, angle and place.", sun: "Light from far away, the same everywhere. Click to change its strength, color and direction.",
+  camera: "Where the final picture is taken from. Click to change its place, lens and blur.", world: "What is behind everything, and the light that comes from all around.",
+};
 const list = h("div", { class: "objects", role: "listbox", "aria-label": "Objects" });
 function drawList() {
-  const item = (id, kind, name, o) => h("div", { class: "object" + (S.selection === id ? " on" : ""), role: "option", "aria-selected": S.selection === id, tabIndex: 0, onclick: () => choose(id), onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(id); } if (e.key === "Delete" || e.key === "Backspace") { choose(id); removeObject(); } } }, icon(kind), h("span", { class: "grow" }, name),
-    o ? h("button", { type: "button", title: o.visible ? "Hide" : "Show", "aria-label": (o.visible ? "Hide " : "Show ") + name, onclick: e => { e.stopPropagation(); edit(null, () => { o.visible = !o.visible; }, true); } }, icon(o.visible ? "shown" : "hidden")) : null);
+  const item = (id, kind, name, o) => h("div", { class: "object" + (S.selection === id ? " on" : ""), role: "option", "aria-selected": S.selection === id, tabIndex: 0, title: OBJECT_HINTS[kind], onclick: () => choose(id), onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(id); } if (e.key === "Delete" || e.key === "Backspace") { choose(id); removeObject(); } } }, icon(kind), h("span", { class: "grow" }, name),
+    o ? h("button", { type: "button", title: o.visible ? "Hide it, also in renders" : "Show it again", "aria-label": (o.visible ? "Hide " : "Show ") + name, onclick: e => { e.stopPropagation(); edit(null, () => { o.visible = !o.visible; }, true); } }, icon(o.visible ? "shown" : "hidden")) : null);
   list.replaceChildren(...scene().volumes.map(v => item(v.id, "volume", v.name + (v.id === "fractal" ? (isBaked() ? "" : "  (draft)") : ""), v)), ...scene().lights.map(l => item(l.id, l.kind, l.name, l)), item("camera", "camera", "Camera"), item("environment", "world", "Surroundings"));
 }
 
@@ -68,8 +73,8 @@ function transformRows(kinds) {
     vector({ label: "Position", step: 0.1, get: () => transformOf(s()).position, set: v => set("position", v) }),
     vector({ label: "Rotation", step: 1, get: () => transformOf(s()).rotation, set: v => set("rotation", v) }),
     kinds === "volume" ? vector({ label: "Scale", step: 0.1, get: () => transformOf(s()).scale, set: v => set("scale", v) }) : null,
-    kinds === "volume" ? number({ label: "Size", min: 0.05, max: 5, step: 0.01, get: () => transformOf(s()).scale[0], set: v => { const c = transformOf(s()).scale, k = v / (c[0] || 1); set("scale", c.map(x => +(x * k).toFixed(5))); }, hint: "All three scales together" }) : null,
-    buttons([{ label: "", text: () => { const o = s()?.o; return o?.keys.some(k => k.frame === S.frame) ? "◆ Remove keyframe" : "◇ Keyframe here"; }, do: () => toggleObjectKey(s()) }, { label: "Clear keyframes", when: () => s()?.o.keys.length > 0, do: () => edit(null, () => { const o = s().o, t = structuredClone(transformOf(s())); o.keys = []; o.transform = t; }, true) }]),
+    kinds === "volume" ? number({ label: "Size", min: 0.05, max: 5, step: 0.01, get: () => transformOf(s()).scale[0], set: v => { const c = transformOf(s()).scale, k = v / (c[0] || 1); set("scale", c.map(x => +(x * k).toFixed(5))); } }) : null,
+    buttons([{ label: "", hint: "Remembers or forgets where this object is at this frame. With two or more keyframes it moves.", text: () => { const o = s()?.o; return o?.keys.some(k => k.frame === S.frame) ? "◆ Remove keyframe" : "◇ Keyframe here"; }, do: () => toggleObjectKey(s()) }, { label: "Clear keyframes", when: () => s()?.o.keys.length > 0, do: () => edit(null, () => { const o = s().o, t = structuredClone(transformOf(s())); o.keys = []; o.transform = t; }, true) }]),
   ];
 }
 export function scenePanels() {
@@ -94,10 +99,10 @@ export function scenePanels() {
     const v = () => selected()?.o, f = (key, make, o) => field(v, key, make, o), fractal = s.o.id === "fractal", b = () => S.bounds[S.selection];
     out.push(new Panel(fractal ? "Fractal in the scene" : "Volume", [
       f("name", text, { label: "Name", structure: true }),
-      fractal ? note(() => isBaked() ? `Shows the baked file ${baseName(S.doc.fractal.baked.path)}.` : "Shows a quick draft. Bake it on the Fractal page for full detail.") : f("path", path, { label: "File", types: ["vdb", "zip"], structure: true, hint: "A .vdb file, a folder, a ZIP, or name_####.vdb for a sequence." }),
+      fractal ? note(() => isBaked() ? `Shows the baked file ${baseName(S.doc.fractal.baked.path)}.` : "Shows a quick draft. Bake it on the Bake page for full detail.") : f("path", path, { label: "File", types: ["vdb", "zip"], structure: true }),
       ...transformRows("volume"),
-      f("origin", vector, { label: "Pivot", adv: true, hint: "The point of the file that sits at the position." }),
-      f("undoBakedRotation", check, { label: "The rotation above is already in the file", adv: true, hint: "For volumes placed with a cube whose rotation was baked: it is then not applied twice." }),
+      f("origin", vector, { label: "Pivot", adv: true }),
+      f("undoBakedRotation", check, { label: "The rotation above is already in the file", adv: true }),
       f("interpolation", select, { label: "Between voxels", options: [["closest", "Blocky"], ["linear", "Smooth"], ["cubic", "Smoothest"]] }),
       f("precision", select, { label: "Memory", options: [["auto", "Automatic"], ["lossless", "Exact"], ["compact", "Compact"]], adv: true }),
       f("frameOffset", number, { label: "Start later by", unit: "frames", slider: false, step: 1, whole: true, hardMin: -1e6, adv: true }),
@@ -111,7 +116,7 @@ export function scenePanels() {
       f("kind", select, { label: "Kind", options: [["point", "Point"], ["spot", "Spot"], ["sun", "Sun"]], structure: true }),
       number({ label: "Power", min: 0, max: s.o.kind === "sun" ? 20 : 1000, step: s.o.kind === "sun" ? 0.1 : 1, digits: 2, get: () => valueOf(selected()), set: v => edit("power" + S.selection, () => setTransform(selected(), {}, v)) }),
       f("color", color, { label: "Color" }),
-      f("radius", number, { label: "Radius", min: 0, max: 2, when: () => l()?.kind !== "sun", hint: "Larger lights give softer shadows." }),
+      f("radius", number, { label: "Radius", min: 0, max: 2, when: () => l()?.kind !== "sun" }),
       f("spotAngle", number, { label: "Cone", min: 1, max: 175, step: 1, unit: "°", when: kind("spot") }), f("spotBlend", number, { label: "Soft edge", min: 0, max: 1, when: kind("spot") }),
       f("sunAngle", number, { label: "Sun size", min: 0, max: 20, step: 0.1, unit: "°", adv: true, when: kind("sun") }),
       ...transformRows("light"),
@@ -119,11 +124,11 @@ export function scenePanels() {
   } else if (S.selection === "camera") {
     const c = () => scene().camera, f = (key, make, o) => field(c, key, make, o);
     out.push(new Panel("Camera", [
-      buttons([{ label: "", text: () => View.camera ? "Leave the camera" : "Look through it", do: toggleCamera }, { label: "Put it where I'm looking from", when: () => !View.camera, do: cameraToView }]),
+      buttons([{ label: "", hint: "Switches between your own view and what the camera sees, which is what gets rendered.", text: () => View.camera ? "Leave the camera" : "Look through it", do: toggleCamera }, { label: "Put it where I'm looking from", when: () => !View.camera, do: cameraToView }]),
       check({ label: "Moves with the view", when: () => View.camera, get: () => View.lock, set: v => { View.lock = v; refresh(); } }),
       number({ label: "Focal length", unit: "mm", min: 10, max: 200, step: 1, digits: 2, hardMin: 1, get: () => valueOf(selected("camera")), set: v => edit("focal", () => setTransform(selected("camera"), {}, v)) }),
       f("depthOfField", check, { label: "Depth of field" }),
-      f("focusDistance", number, { label: "Focus distance", min: 0.1, max: 30, when: () => c().depthOfField }), f("fStop", number, { label: "f-stop", min: 0.1, max: 22, step: 0.1, when: () => c().depthOfField, hint: "Smaller numbers blur more." }),
+      f("focusDistance", number, { label: "Focus distance", min: 0.1, max: 30, when: () => c().depthOfField }), f("fStop", number, { label: "f-stop", min: 0.1, max: 22, step: 0.1, when: () => c().depthOfField }),
       f("sensorWidth", number, { label: "Sensor width", unit: "mm", min: 1, slider: false, step: 1, adv: true }),
       ...transformRows("camera"),
     ]));

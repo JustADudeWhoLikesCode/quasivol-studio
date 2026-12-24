@@ -1,10 +1,11 @@
-// The Render and Shading pages' panels, and the list of running jobs.
+// The Render and Shading pages' panels.
 import { home, pref, setPref } from "./prefs.js";
 import { S, $, h, api, raw, edit, refresh, toast, complain, dialog, num, bytes, duration, baseName, dirName, on, pick } from "./core.js";
 import { Panel, number, select, check, text, path, color, note, buttons, custom, field } from "./controls.js";
 import { T } from "./channels.js";
 import { liveScene, ensureDraft, isBaked, fractalVolume, View, frameSelected } from "./viewport.js";
-import { bake } from "./page_fractal.js";
+import { bake } from "./page_bake.js";
+import { jobBoxes } from "./jobs.js";
 import { fitNodes, resetMaterial, addMenu, materialVolume } from "./nodes.js";
 
 const scene = () => S.doc.scene;
@@ -49,6 +50,7 @@ export function renderPanels(defaults) {
     new Panel("Render", [
       !defaults && buttons([{ label: "Render", how: "primary", text: () => T().end > T().start ? `Render ${Math.floor((T().end - T().start) / Math.max(1, T().step)) + 1} frames` : "Render the image", off: () => !!running("render", "estimate"), do: () => render() }, { label: "Estimate the time", off: () => !!running("render", "estimate"), do: () => render({ estimate: true }) }]),
       !defaults && o("folder", path, { label: "Save images in", mode: "folder", placeholder: "Chosen when you render", start: () => S.path ? dirName(S.path) : home() }),
+      !defaults && custom(jobBoxes.render),
       select({ label: "Size", options: SIZES, get: () => { const k = `${O().width}x${O().height}`; return SIZES.some(x => x[0] === k) ? k : ""; }, set: v => { if (v) edit(null, () => { [O().width, O().height] = v.split("x").map(Number); }); } }),
       o("width", number, { label: "Width", min: 16, hardMax: 32768, slider: false, step: 2, whole: true, unit: "px" }), o("height", number, { label: "Height", min: 16, hardMax: 32768, slider: false, step: 2, whole: true, unit: "px" }),
       o("percent", number, { label: "Scale", min: 5, max: 200, step: 5, whole: true, unit: "%", adv: true }),
@@ -58,19 +60,19 @@ export function renderPanels(defaults) {
       o("baseName", text, { label: "File name", adv: true }),
       field(T, "step", number, { label: "Every Nth frame", min: 1, slider: false, step: 1, whole: true, adv: true }),
       o("saveRawEXR", check, { label: "Also save the image before denoising (EXR)", adv: true }), o("overwrite", check, { label: "Replace existing images", adv: true }), o("reuseIdentical", check, { label: "Copy frames that would look the same", adv: true }),
-      o("checkpointSeconds", number, { label: "Save progress every", min: 0, slider: false, step: 10, whole: true, unit: "s", adv: true, hint: "So that a stopped render can carry on. 0 turns it off." }),
+      o("checkpointSeconds", number, { label: "Save progress every", min: 0, slider: false, step: 10, whole: true, unit: "s", adv: true }),
     ]),
     new Panel("Quality", [
-      r("samples", number, { label: "Most samples", min: 16, max: 2048, step: 16, whole: true, hardMin: 1, hint: "More samples give less noise and take longer." }),
+      r("samples", number, { label: "Most samples", min: 16, max: 2048, step: 16, whole: true, hardMin: 1 }),
       r("noiseThreshold", number, { label: "Stop when noise is below", min: 0.001, max: 0.1, step: 0.001, when: () => R().adaptive }),
       r("denoise", select, { label: "Remove noise", options: [["off", "Off"], ["color", "From the image alone"], ["albedo", "With surface color"], ["full", "With color and direction (best)"]] }),
       note(() => S.hello.denoiser ? "" : "Open Image Denoise wasn't found, so noise can't be removed. The README explains how to add it.", { when: () => !S.hello.denoiser && R().denoise !== "off" }),
       r("mode", select, { label: "Method", options: [["unbiased", "Exact (unbiased)"], ["biased", "Ray marching (faster, approximate)"]], adv: true }),
       r("adaptive", check, { label: "Spend samples where they are needed", adv: true }), r("minSamples", number, { label: "Fewest samples", min: 1, max: 256, step: 1, whole: true, adv: true, when: () => R().adaptive }),
-      r("maxBounces", number, { label: "Light bounces", min: 0, max: 128, step: 1, whole: true, hint: "How often light can scatter. Thick clouds need more." }), r("rouletteStart", number, { label: "Drop faint light after", min: 0, max: 32, step: 1, whole: true, unit: "bounces", adv: true }),
-      r("clampIndirect", number, { label: "Limit bright spots", min: 0, max: 50, step: 0.5, adv: true, hint: "0 is off." }), r("clampDirect", number, { label: "Limit direct light", min: 0, max: 50, step: 0.5, adv: true, hint: "0 is off." }),
+      r("maxBounces", number, { label: "Light bounces", min: 0, max: 128, step: 1, whole: true }), r("rouletteStart", number, { label: "Drop faint light after", min: 0, max: 32, step: 1, whole: true, unit: "bounces", adv: true }),
+      r("clampIndirect", number, { label: "Limit bright spots", min: 0, max: 50, step: 0.5, adv: true }), r("clampDirect", number, { label: "Limit direct light", min: 0, max: 50, step: 0.5, adv: true }),
       r("stepRate", number, { label: "Step size", min: 0.1, max: 4, adv: true, when: () => R().mode === "biased" }), r("shadowStepRate", number, { label: "Shadow step size", min: 0.1, max: 8, adv: true, when: () => R().mode === "biased" }), r("maxSteps", number, { label: "Most steps", min: 16, max: 4096, step: 16, whole: true, adv: true, when: () => R().mode === "biased" }),
-      r("simplifyAfter", number, { label: "Soften scattering after", min: 0, max: 32, step: 1, whole: true, unit: "bounces", adv: true, hint: "0 is off. Speeds up thick volumes." }), r("simplifyAmount", number, { label: "Softening", min: 0, max: 1, adv: true, when: () => R().simplifyAfter > 0 }),
+      r("simplifyAfter", number, { label: "Soften scattering after", min: 0, max: 32, step: 1, whole: true, unit: "bounces", adv: true }), r("simplifyAmount", number, { label: "Softening", min: 0, max: 1, adv: true, when: () => R().simplifyAfter > 0 }),
       r("emissionResolution", number, { label: "Emission detail", min: 5, max: 100, step: 5, unit: "%", adv: true }), r("filterWidth", number, { label: "Pixel filter", min: 0.5, max: 4, unit: "px", adv: true }),
       r("prefilter", select, { label: "Clean the guides", options: [["none", "No"], ["fast", "Fast"], ["accurate", "Accurate"]], adv: true, when: () => R().denoise !== "off" }), r("denoiseQuality", select, { label: "Denoiser quality", options: [["fast", "Fast"], ["balanced", "Balanced"], ["high", "High"]], adv: true, when: () => R().denoise !== "off" }),
       r("seed", number, { label: "Noise pattern", min: 0, slider: false, step: 1, whole: true, adv: true }), r("animateSeed", check, { label: "New noise pattern in every frame", adv: true }),
@@ -84,8 +86,8 @@ export function renderPanels(defaults) {
     new Panel("Live view", [
       select({ label: "Sharpness", options: [["half", "Half (fastest)"], ["standard", "Standard"], ["full", "Full"]], get: () => pref("quality"), set: v => { setPref("quality", v); refresh(); } }),
       r("viewportSamples", number, { label: "Samples", min: 1, max: 1024, step: 1, whole: true }), r("viewportDenoise", check, { label: "Remove noise in the live view" }),
-      select({ label: "Runs on", options: () => [["auto", "Automatic"], ...S.hello.devices.map(d => [d.id, d.name])], get: () => pref("device"), set: v => { setPref("device", v); refresh(); }, hint: "Also used for final renders." }),
-      number({ label: "Processor threads", min: 0, slider: false, step: 1, whole: true, adv: true, get: () => pref("threads"), set: v => setPref("threads", v), hint: "0 uses all of them." }),
+      select({ label: "Runs on", options: () => [["auto", "Automatic"], ...S.hello.devices.map(d => [d.id, d.name])], get: () => pref("device"), set: v => { setPref("device", v); refresh(); } }),
+      number({ label: "Processor threads", min: 0, slider: false, step: 1, whole: true, adv: true, get: () => pref("threads"), set: v => setPref("threads", v) }),
     ].slice(defaults ? 1 : 0, defaults ? 3 : undefined), { open: false }),
   ];
 }
@@ -107,55 +109,8 @@ function quick() {
   const linked = k => () => !!p() && !g().links.some(l => l.to === p().id && l.input === k), val = (n, k, d = 0) => ({ get: () => (n()?.values[k] || [d])[0], set: x => edit("q" + k, () => { n().values[k] = [x]; }) }), col = k => ({ get: () => p()?.values[k] || [1, 1, 1], set: x => edit("q" + k, () => { p().values[k] = x; }) });
   return [
     number({ label: "Density", min: 0, max: 200, step: 0.5, when: () => !!m(), ...val(m, "b", 1) }), color({ label: "Color", when: linked("color"), ...col("color") }),
-    number({ label: "Direction of scattering", min: -0.95, max: 0.95, hardMax: 0.95, when: linked("anisotropy"), hint: "Above 0 light goes on ahead, below 0 back.", ...val(p, "anisotropy") }),
+    number({ label: "Direction of scattering", min: -0.95, max: 0.95, hardMax: 0.95, when: linked("anisotropy"), ...val(p, "anisotropy") }),
     number({ label: "Glow strength", min: 0, max: 20, step: 0.1, when: linked("strength"), ...val(p, "strength") }), color({ label: "Glow color", when: linked("emission"), ...col("emission") }), color({ label: "Absorbed color", adv: true, when: linked("absorption"), ...col("absorption") }),
     note("This material has no Principled Volume node.", { when: () => !p() }),
   ];
 }
-
-// ---------- jobs ----------
-const cards = new Map();
-const PHASES = { scan: "Finding the surface", evaluate: "Calculating" };
-export function drawJobs() {
-  const box = $("jobs"), list = Object.values(S.jobs).filter(j => !(["estimate", "bake-estimate"].includes(j.kind) && j.state !== "running")).sort((a, b) => b.id - a.id);
-  // A job that was started again takes the place of its older card.
-  const target = j => j.kind + "|" + (j.info?.path || j.info?.folder || j.id);
-  for (const j of [...list]) if (j.state !== "running" && list.some(o => o.id > j.id && target(o) === target(j))) { list.splice(list.indexOf(j), 1); api("forget", { id: j.id }).catch(() => {}); }
-  for (const [id, c] of cards) if (!list.some(j => j.id === id)) { c.el.remove(); cards.delete(id); }
-  for (const j of list) {
-    let c = cards.get(j.id);
-    if (!c) {
-      c = { bar: h("i"), text: h("p", { class: "note" }), title: h("b"), log: h("pre", { class: "log" }), img: h("img", { alt: "Current state of the image", class: "hidden" }), shown: 0 };
-      c.stop = h("button", { type: "button", onclick: () => api("stop", { id: j.id }).catch(complain) }, "Stop"); c.close = h("button", { type: "button", "aria-label": "Remove from the list", onclick: () => api("forget", { id: j.id }) }, "✕");
-      c.show = h("button", { type: "button", onclick: () => { const x = S.jobs[j.id]; api("reveal", { path: x.result.last?.file || x.result.done?.path || x.info.path || x.info.folder }); } }, "Show files");
-      c.el = h("div", { class: "job" }, h("div", { class: "jobhead" }, c.title, c.show, c.stop, c.close), h("div", { class: "bar" }, c.bar), c.text, c.img, h("details", {}, h("summary", {}, "Details"), c.log));
-      box.prepend(c.el);
-      cards.set(j.id, c);
-    }
-    const p = j.progress || {}, on = j.state === "running", n = p.count || j.result.start?.frames || 1, i = p.index || 1, f = p.fraction ?? 0;
-    c.title.textContent = j.title; c.el.className = "job " + j.state;
-    c.bar.style.width = (on ? 100 * clamp01(((i - 1) + f) / n) : j.state === "done" ? 100 : 0) + "%";
-    const left = p.totalEta || p.eta;
-    c.text.textContent = on ? [j.stopping ? "Stopping…" : PHASES[p.phase] || p.phase || "Starting", n > 1 ? `frame ${p.frame} (${i} of ${n})` : "", p.samples ? `${p.samples} of ${p.targetSamples} samples` : p.fraction !== undefined ? Math.round(f * 100) + "%" : "", left > 0 ? `about ${duration(left)} left` : "", p.ram ? bytes(p.ram) + " in use" : ""].filter(Boolean).join(" · ")
-      : j.state === "done" ? `Done in ${duration(j.seconds)}` : j.state === "stopped" ? "Stopped. Start it again to carry on with the remaining frames." : j.result.error || "Failed.";
-    c.stop.classList.toggle("hidden", !on); c.close.classList.toggle("hidden", on);
-    c.show.classList.toggle("hidden", !(j.result.last?.file || j.result.done?.path || (j.state === "done" && j.info.path)));
-    c.log.textContent = j.log.join("\n");
-    if (j.result.previews && j.result.previews !== c.shown) { c.shown = j.result.previews; showPreview(j.id, c.img); }
-  }
-  $("job_panel").classList.toggle("hidden", !list.length);
-  const now = list.find(j => j.state === "running"), chip = $("job_chip");
-  chip.classList.toggle("hidden", !now);
-  if (now) { const p = now.progress || {}, n = p.count || 1; chip.textContent = `${now.title}  ${Math.round(100 * clamp01((((p.index || 1) - 1) + (p.fraction || 0)) / n))}%`; }
-}
-const clamp01 = x => Math.min(1, Math.max(0, x || 0));
-async function showPreview(id, img) {
-  const r = await raw("preview?job=" + id);
-  if (r.status !== 200) return;
-  const old = img.src;
-  img.src = URL.createObjectURL(await r.blob());
-  img.classList.remove("hidden");
-  if (old) URL.revokeObjectURL(old);
-}
-on("jobs", drawJobs);
-export { View, frameSelected, num, custom };

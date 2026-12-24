@@ -1,22 +1,27 @@
 // Starts the page and ties its parts together.
-import { S, $, api, on, emit, edit, refresh, listen, complain, bytes, toast } from "./core.js";
-import { C, T, F, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves } from "./channels.js";
-import { initGraph, refreshGraph, fitView, graphModal } from "./graph.js";
+import { S, $, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast } from "./core.js";
+import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves } from "./channels.js";
+import { initGraph, refreshGraph, fitView, graphModal, graphReady } from "./graph.js";
 import { initSketch, drawSketch, lookFrom } from "./sketch.js";
 import { View, initViewport, update, frames, frameSelected, toggleCamera, overlay, viewModal, selected, isBaked } from "./viewport.js";
 import { initCatalog, initNodes, refreshNodes, fitNodes } from "./nodes.js";
-import { fractalPanels, bake } from "./page_fractal.js";
+import { fractalPanels } from "./page_fractal.js";
+import { bakePanels, bake } from "./page_bake.js";
 import { scenePanels, removeObject, duplicateObject } from "./page_scene.js";
-import { renderPanels, shadingPanels, drawJobs, render } from "./page_render.js";
+import { renderPanels, shadingPanels, render } from "./page_render.js";
+import { drawJobs } from "./jobs.js";
 import { initFiles, newProject, open, offerRestore, mayLeave } from "./files.js";
 import { openSettings } from "./settings.js";
-import { initLayout, paintSliders, toggle, hidden, fullScreen, resetLayout } from "./layout.js";
+import { initLayout, paintSliders, toggle, hidden, fullScreen, resetLayout, editorOf, switchEditor, toggleEditor } from "./layout.js";
 import { provide, press, comboOf } from "./shortcuts.js";
 import { pref, setPref, applyPrefs } from "./prefs.js";
+import { initTips } from "./tips.js";
 
 let panels = [], shape = "", playing = false, preview = "sketch";
 const customFormula = () => (F().settings.engine || "cpp") !== "cpp" || !!F().settings.kernel;
 const showsSketch = () => S.page === "fractal" && preview === "sketch" && !customFormula();
+// On these pages the picture is only for looking: there is nothing to select or move.
+const onShape = () => S.page === "fractal" || S.page === "bake";
 const opened = {};
 
 function setPage(p) {
@@ -24,7 +29,7 @@ function setPage(p) {
   for (const b of $("tabs").children) { b.setAttribute("aria-selected", b.dataset.page === p); b.tabIndex = b.dataset.page === p ? 0 : -1; }
   shape = "";
   refresh(true);
-  if (p === "shading") requestAnimationFrame(() => requestAnimationFrame(fitNodes));
+  if (editorOf() === "nodes") requestAnimationFrame(() => requestAnimationFrame(fitNodes));
 }
 function buildPanels() {
   const s = selected(), key = [S.page, S.selection, s && s.kind, s && s.o.kind, S.project].join();
@@ -32,7 +37,7 @@ function buildPanels() {
   shape = key;
   for (const p of panels) opened[S.lastPage + p.title] = p.el.open;
   S.lastPage = S.page;
-  panels = { fractal: fractalPanels, scene: scenePanels, shading: shadingPanels, render: renderPanels }[S.page]();
+  panels = { fractal: fractalPanels, bake: bakePanels, scene: scenePanels, shading: shadingPanels, render: renderPanels }[S.page]();
   for (const p of panels) if (opened[S.page + p.title] !== undefined) p.el.open = opened[S.page + p.title];
   $("panels").replaceChildren(...panels.map(p => p.el));
 }
@@ -42,26 +47,29 @@ on("page", setPage);
 on("change", () => {
   if (!S.doc) return;
   syncCurves();
-  const sketch = showsSketch(), graph = S.page === "fractal" && isAnim(), nodes = S.page === "shading";
-  const was = $("view").classList.contains("hidden");
+  const sketch = showsSketch(), open = editorOf(), graph = open === "graph", nodes = open === "nodes";
+  const hadNodes = !$("nodes").classList.contains("hidden"), was = $("view").classList.contains("hidden");
   $("sketchbox").classList.toggle("hidden", !sketch); $("view").classList.toggle("hidden", sketch);
   $("graphdock").classList.toggle("hidden", !graph); $("nodes").classList.toggle("hidden", !nodes);
   $("dock").classList.toggle("off", !graph && !nodes); $("splitter").classList.toggle("off", !graph && !nodes);
-  const moves = graph || S.page !== "fractal";
+  const moves = isAnim() || !onShape(), count = isAnim() ? CHANS.filter(isMoving).length : 0;
+  for (const b of $("editors").querySelectorAll("button")) b.setAttribute("aria-expanded", b.dataset.v === open);
+  $("ed_count").textContent = count || ""; tip($("ed_count"), count === 1 ? "One setting moves" : `${count} settings move`);
+  $("ed_hint").textContent = !open && !count && S.page === "fractal" ? "Make any setting move over time" : "";
   $("time").classList.toggle("hidden", !moves);
   $("seg_preview").classList.toggle("hidden", S.page !== "fractal" || customFormula()); $("sk_view").classList.toggle("hidden", !sketch);
-  for (const id of ["seg_tool", "b_camera", "b_frame", "b_overlay", "b_pass"]) $(id).classList.toggle("hidden", sketch || (S.page === "fractal" && id !== "b_frame"));
+  for (const id of ["seg_tool", "b_camera", "b_frame", "b_overlay", "b_pass"]) $(id).classList.toggle("hidden", sketch || (onShape() && id !== "b_frame"));
   for (const b of $("seg_preview").children) b.setAttribute("aria-pressed", b.dataset.v === preview);
   for (const b of $("seg_tool").children) b.setAttribute("aria-pressed", b.dataset.v === View.tool);
   $("b_camera").setAttribute("aria-pressed", View.camera); $("b_overlay").setAttribute("aria-pressed", View.overlays); $("b_pass").value = View.pass;
   for (const p of panels) p.refresh();
   paintSliders();
-  $("project").textContent = S.name + (S.dirty ? " · not saved" : ""); $("project").title = S.path;
+  $("project").textContent = S.name + (S.dirty ? " · not saved" : ""); tip($("project"), S.path);
   document.title = (S.dirty ? "• " : "") + S.name + " – QuasiVol Studio";
   drawTime();
   if (sketch) drawSketch(playing);
   if (graph) refreshGraph();
-  if (nodes) refreshNodes();
+  if (nodes) { refreshNodes(); if (!hadNodes) requestAnimationFrame(() => requestAnimationFrame(fitNodes)); }
   if (!sketch && was) { update(); frames(); }
   liveText();
 });
@@ -92,8 +100,8 @@ function drawTime() {
   g.fillStyle = css.getPropertyValue("--accent"); g.fillRect(x(Math.min(Math.max(S.frame, a), b)) - 1, 0, 2, H);
 }
 function keyFrames() {
-  const s = S.page !== "fractal" && selected(), all = new Set(s ? s.o.keys.map(k => k.frame) : []);
-  if (S.page === "fractal") for (const c of Object.values(C())) for (const k of c.keys) all.add(Math.round(k.f));
+  const s = !onShape() && selected(), all = new Set(s ? s.o.keys.map(k => k.frame) : []);
+  if (onShape()) for (const c of Object.values(C())) for (const k of c.keys) all.add(Math.round(k.f));
   return [...all];
 }
 let t0 = 0, f0 = 1;
@@ -115,20 +123,19 @@ on("prefs", () => refresh());
 
 // ---------- keyboard ----------
 let over = "";
-const PAGES = ["fractal", "scene", "shading", "render"];
+const PAGES = ["fractal", "bake", "scene", "shading", "render"];  // in the order of the work
 provide("app", {
   ...Object.fromEntries(PAGES.map(p => ["page." + p, () => setPage(p)])),
   "view.preview": () => { if (S.page !== "fractal") setPage("fractal"); preview = preview === "sketch" ? "volume" : "sketch"; refresh(); },
-  "view.side": () => toggle("hideSide"), "view.dock": () => toggle("hideDock"), "view.full": fullScreen, "view.reset": resetLayout, "view.advanced": () => setPref("allAdvanced", !pref("allAdvanced")),
+  "view.side": () => toggle("hideSide"), "view.dock": toggleEditor, "view.graph": () => switchEditor("graph"), "view.nodes": () => switchEditor("nodes"), "view.full": fullScreen, "view.reset": resetLayout, "view.advanced": () => setPref("allAdvanced", !pref("allAdvanced")),
   "time.play": () => play(!playing), "time.previous": () => setFrame(S.frame - 1), "time.next": () => setFrame(S.frame + 1), "time.first": () => setFrame(frameRange()[0]), "time.last": () => setFrame(frameRange()[1]),
   "time.keyNext": () => jumpKey(1, keyFrames()), "time.keyPrevious": () => jumpKey(-1, keyFrames()),
-  "run.bake": () => bake(), "run.estimateBake": () => bake({ estimate: true }), "run.render": () => render(), "run.estimateRender": () => render({ estimate: true }),
+  "run.bake": () => { setPage("bake"); return bake(); }, "run.estimateBake": () => { setPage("bake"); return bake({ estimate: true }); }, "run.render": () => render(), "run.estimateRender": () => render({ estimate: true }),
   "run.stop": () => { const on = Object.values(S.jobs).filter(j => j.state === "running"); if (!on.length) return toast("Nothing is running."); return Promise.all(on.map(j => api("stop", { id: j.id }))); },
 });
 provide("view", { duplicate: duplicateObject, delete: removeObject });
-// On the Fractal page the view only shows the draft: there is nothing to select or move.
 const LOOKING = new Set(["focus", "all", "front", "side", "top"]);
-const inReach = c => c.area !== "view" || S.page !== "fractal" || LOOKING.has(c.id);
+const inReach = c => c.area === "graph" ? graphReady() : c.area !== "view" || !onShape() || LOOKING.has(c.id);
 const TEXT_KEYS = /^(Shift\+)?Mod\+[ZYXCVA]$/;
 function onKey(e) {
   if (document.querySelector("dialog[open]")) return;
@@ -152,7 +159,7 @@ async function start() {
   initSpecs(S.hello.params); initCatalog(S.hello.nodes);
   initFiles(); initSketch(); initGraph(); initViewport(); initNodes();
   for (const b of $("tabs").children) b.onclick = () => setPage(b.dataset.page);
-  $("tabs").onkeydown = e => { const l = [...$("tabs").children], i = l.indexOf(document.activeElement), n = e.key === "ArrowRight" ? l[(i + 1) % 4] : e.key === "ArrowLeft" ? l[(i + 3) % 4] : null; if (n) { n.focus(); n.click(); e.stopPropagation(); e.preventDefault(); } };
+  $("tabs").onkeydown = e => { const l = [...$("tabs").children], i = l.indexOf(document.activeElement), n = e.key === "ArrowRight" ? l[(i + 1) % l.length] : e.key === "ArrowLeft" ? l[(i + l.length - 1) % l.length] : null; if (n) { n.focus(); n.click(); e.stopPropagation(); e.preventDefault(); } };
   for (const b of $("seg_preview").children) b.onclick = () => { preview = b.dataset.v; refresh(); };
   for (const b of $("seg_tool").children) b.onclick = () => { View.tool = b.dataset.v; refresh(); };
   $("sk_view").onchange = e => lookFrom(e.target.value);
@@ -164,8 +171,9 @@ async function start() {
   for (const [id, key, lo] of [["t_a", "start", -1e6], ["t_b", "end", -1e6], ["t_fps", "fps", 1]]) $(id).onchange = e => { const v = Math.round(+e.target.value); if (Number.isFinite(v) && v >= lo) edit(null, () => { T()[key] = v; if (key === "start" && T().end < v) T().end = v; if (key === "end" && T().start > v) T().start = v; }); };
   const track = $("track"), scrub = e => { const [a, b] = frameRange(), r = track.getBoundingClientRect(); play(false); setFrame(a + (e.clientX - r.left - 8) / (r.width - 16) * (b - a)); };
   track.onpointerdown = e => { track.setPointerCapture(e.pointerId); scrub(e); track.onpointermove = scrub; }; track.onpointerup = () => { track.onpointermove = null; };
-  $("job_chip").onclick = () => { if (hidden("hideSide")) toggle("hideSide"); $("side").scrollTop = 0; };
-  initLayout();
+  for (const b of $("editors").querySelectorAll("button")) b.onclick = () => switchEditor(b.dataset.v);
+  $("job_chip").onclick = e => { if (e.currentTarget.dataset.page) setPage(e.currentTarget.dataset.page); if (hidden("hideSide")) toggle("hideSide"); $("side").scrollTop = 0; };
+  initLayout(); initTips();
   for (const [id, name] of [["view", "view"], ["graphdock", "graph"], ["nodes", "nodes"]]) { $(id).addEventListener("pointerenter", () => { over = name; }); $(id).addEventListener("pointerleave", () => { if (over === name) over = ""; }); $(id).addEventListener("focusin", () => { over = name; }); }
   document.addEventListener("keydown", onKey);
   document.addEventListener("pointerdown", e => { const m = $("menu"); if (m && !m.contains(e.target) && e.target !== $("gc")) m.remove(); });
