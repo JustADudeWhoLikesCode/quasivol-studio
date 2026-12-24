@@ -78,7 +78,7 @@ export function renderPanels(defaults) {
       o("percent", number, { label: "Scale", min: 5, max: 200, step: 5, whole: true, unit: "%", adv: true }),
       o("format", select, { label: "Format", options: [["png8", "PNG 8-bit"], ["png16", "PNG 16-bit"], ["exr16", "OpenEXR 16-bit float"], ["exr32", "OpenEXR 32-bit float"], ["tiff16", "TIFF 16-bit"], ["jpeg", "JPEG"]] }),
       o("transparent", check, { label: "Transparent background" }),
-      o("transparentGlow", check, { label: "Glow adds to transparency", adv: true, when: () => O().transparent }), o("alphaMode", select, { label: "Alpha", options: [["straight", "Straight"], ["premultiplied", "Premultiplied"]], adv: true, when: () => O().transparent }),
+      o("transparentGlow", check, { label: "Keep light on a transparent background", adv: true, when: () => O().transparent }), o("alphaMode", select, { label: "Transparency stored as", options: [["straight", "Straight"], ["premultiplied", "Premultiplied"]], adv: true, when: () => O().transparent }),
       o("baseName", text, { label: "File name", adv: true }),
       field(T, "step", number, { label: "Every Nth frame", min: 1, slider: false, step: 1, whole: true, adv: true }),
       o("saveRawEXR", check, { label: "Also save the image before denoising (EXR)", adv: true }), o("overwrite", check, { label: "Replace existing images", adv: true }), o("reuseIdentical", check, { label: "Copy frames that would look the same", adv: true }),
@@ -94,21 +94,21 @@ export function renderPanels(defaults) {
       r("maxBounces", number, { label: "Light bounces", min: 0, max: 128, step: 1, whole: true }), r("rouletteStart", number, { label: "Drop faint light after", min: 0, max: 32, step: 1, whole: true, unit: "bounces", adv: true }),
       r("clampIndirect", number, { label: "Limit bright spots", min: 0, max: 50, step: 0.5, adv: true }), r("clampDirect", number, { label: "Limit direct light", min: 0, max: 50, step: 0.5, adv: true }),
       r("stepRate", number, { label: "Step size", min: 0.1, max: 4, adv: true, when: () => R().mode === "biased" }), r("shadowStepRate", number, { label: "Shadow step size", min: 0.1, max: 8, adv: true, when: () => R().mode === "biased" }), r("maxSteps", number, { label: "Most steps", min: 16, max: 4096, step: 16, whole: true, adv: true, when: () => R().mode === "biased" }),
-      r("simplifyAfter", number, { label: "Soften scattering after", min: 0, max: 32, step: 1, whole: true, unit: "bounces", adv: true }), r("simplifyAmount", number, { label: "Softening", min: 0, max: 1, adv: true, when: () => R().simplifyAfter > 0 }),
-      r("emissionResolution", number, { label: "Emission detail", min: 5, max: 100, step: 5, unit: "%", adv: true }), r("filterWidth", number, { label: "Pixel filter", min: 0.5, max: 4, unit: "px", adv: true }),
-      r("prefilter", select, { label: "Clean the guides", options: [["none", "No"], ["fast", "Fast"], ["accurate", "Accurate"]], adv: true, when: () => R().denoise !== "off" }), r("denoiseQuality", select, { label: "Denoiser quality", options: [["fast", "Fast"], ["balanced", "Balanced"], ["high", "High"]], adv: true, when: () => R().denoise !== "off" }),
+      r("simplifyAfter", number, { label: "Soften scattering after", min: 0, max: 32, step: 1, whole: true, unit: "bounces", adv: true }), r("simplifyAmount", number, { label: "Amount of softening", min: 0, max: 1, adv: true, when: () => R().simplifyAfter > 0 }),
+      r("emissionResolution", number, { label: "Detail of the volume's light", min: 5, max: 100, step: 5, unit: "%", adv: true }), r("filterWidth", number, { label: "Pixel filter", min: 0.5, max: 4, unit: "px", adv: true }),
+      r("prefilter", select, { label: "Clean color and direction first", options: [["none", "No"], ["fast", "Fast"], ["accurate", "Accurate"]], adv: true, when: () => R().denoise !== "off" }), r("denoiseQuality", select, { label: "Denoiser quality", options: [["fast", "Fast"], ["balanced", "Balanced"], ["high", "High"]], adv: true, when: () => R().denoise !== "off" }),
       r("seed", number, { label: "Noise pattern", min: 0, slider: false, step: 1, whole: true, adv: true }), r("animateSeed", check, { label: "New noise pattern in every frame", adv: true }),
     ]),
     new Panel("Look", [
       o("view", select, { label: "Color look", options: [["agx", "AgX (soft highlights)"], ["filmic", "Filmic (ACES style)"], ["standard", "Standard"], ["raw", "Raw"]] }),
-      o("exposure", number, { label: "Exposure", min: -5, max: 5, hardMin: -20 }), o("contrast", number, { label: "Contrast", min: 0.5, max: 2 }), o("saturation", number, { label: "Saturation", min: 0, max: 2 }), o("gamma", number, { label: "Gamma", min: 0.3, max: 3, adv: true }),
-      b("enabled", check, { label: "Glow around bright parts" }), b("intensity", number, { label: "Glow strength", min: 0, max: 1, when: glow }), b("size", number, { label: "Glow size", min: 0, max: 1, when: glow }),
-      b("threshold", number, { label: "Glow starts at", min: 0, max: 5, adv: true, when: glow }), b("knee", number, { label: "Soft start", min: 0, max: 1, adv: true, when: glow }), b("tint", color, { label: "Glow tint", adv: true, when: glow }),
+      o("exposure", number, { label: "Exposure", min: -5, max: 5, hardMin: -20 }), o("contrast", number, { label: "Contrast", min: 0.5, max: 2 }), o("saturation", number, { label: "Saturation", min: 0, max: 2 }), o("gamma", number, { label: "Middle tones (gamma)", min: 0.3, max: 3, adv: true }),
+      b("enabled", check, { label: "Shine around bright parts (bloom)" }), b("intensity", number, { label: "Shine strength", min: 0, max: 1, when: glow }), b("size", number, { label: "Shine size", min: 0, max: 1, when: glow }),
+      b("threshold", number, { label: "Shine starts at", min: 0, max: 5, adv: true, when: glow }), b("knee", number, { label: "Shine starts softly", min: 0, max: 1, adv: true, when: glow }), b("tint", color, { label: "Shine tint", adv: true, when: glow }),
     ]),
     new Panel("Live view", [
       select({ label: "Sharpness", options: [["half", "Half (fastest)"], ["standard", "Standard"], ["full", "Full"]], get: () => pref("quality"), set: v => { setPref("quality", v); refresh(); } }),
       r("viewportSamples", number, { label: "Samples", min: 1, max: 1024, step: 1, whole: true }), r("viewportDenoise", check, { label: "Remove noise in the live view" }),
-      select({ label: "Runs on", options: () => [["auto", "Automatic"], ...S.hello.devices.map(d => [d.id, d.name])], get: () => pref("device"), set: v => { setPref("device", v); refresh(); } }),
+      select({ label: "Calculate on", options: () => [["auto", "Automatic"], ...S.hello.devices.map(d => [d.id, d.name])], get: () => pref("device"), set: v => { setPref("device", v); refresh(); } }),
       number({ label: "Processor threads", min: 0, slider: false, step: 1, whole: true, adv: true, get: () => pref("threads"), set: v => setPref("threads", v) }),
     ].slice(defaults ? 1 : 0, defaults ? 3 : undefined), { open: false }),
   ];
@@ -133,7 +133,7 @@ function quick() {
   return [
     number({ label: "Density", min: 0, max: 200, step: 0.5, when: () => !!m(), ...val(m, "b", 1) }), color({ label: "Color", when: linked("color"), ...col("color") }),
     number({ label: "Direction of scattering", min: -0.95, max: 0.95, hardMax: 0.95, when: linked("anisotropy"), ...val(p, "anisotropy") }),
-    number({ label: "Glow strength", min: 0, max: 20, step: 0.1, when: linked("strength"), ...val(p, "strength") }), color({ label: "Glow color", when: linked("emission"), ...col("emission") }), color({ label: "Absorbed color", adv: true, when: linked("absorption"), ...col("absorption") }),
+    number({ label: "Own light", min: 0, max: 20, step: 0.1, when: linked("strength"), ...val(p, "strength") }), color({ label: "Own light color", when: linked("emission"), ...col("emission") }), color({ label: "Color of thick parts", adv: true, when: linked("absorption"), ...col("absorption") }),
     note("This material has no Principled Volume node.", { when: () => !p() }),
   ];
 }

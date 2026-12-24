@@ -2,7 +2,7 @@
  "app": "QuasiVol Studio",
  "format": 1,
  "title": "Glowing halo",
- "about": "The glow grid surrounds the surface and gives off light, with bloom from the Render page.",
+ "about": "A halo is stored around the surface and gives off light. The Render page adds a shine (bloom) around bright parts.",
  "order": 6,
  "fractal": {
   "settings": {

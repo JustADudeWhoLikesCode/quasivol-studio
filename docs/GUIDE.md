@@ -47,10 +47,10 @@ and **Render** (images). A check mark on **Bake** means that the file is up to d
 
 | Setting | |
 | --- | --- |
-| **Fractal** | the Mandelbulb, or a Julia set. *Julia blend* (Advanced) goes smoothly from one to the other |
+| **Fractal** | the Mandelbulb, or a Julia set. *Mandelbulb to Julia* (Advanced) goes smoothly from one to the other |
 | **Power** | the exponent; 8 is the classic. Whole numbers from 2 to 16 are fastest |
 | **Detail (iterations)** | more gives finer detail, and needs a higher resolution to show it. Fractions blend smoothly |
-| **Phi twist, theta twist** | turn the shape into itself; good for animation |
+| **Twist, Fold** | twist the shape around its axis, or fold it from pole to pole (phi and theta); good for animation |
 
 *Calculated with* chooses the language of the formula: C++ (built in), Python or Lean 4, and lets you write
 [your own](KERNELS.md). Only the settings that a formula reads are shown.
@@ -117,7 +117,7 @@ The **Bake** page calculates the volume and saves it as an OpenVDB file, which o
 | --- | --- |
 | **Resolution** | voxels along the longest side |
 | **Edge softness** | how many voxels the surface takes to fade out. 0 gives a hard edge |
-| **Grids** | what is stored: `density`, and for coloring `trap`, `iteration` and `glow` |
+| **What to store** | the grids of the file: density, and for color and light the color pattern (`trap`), steps (`iteration`) and halo (`glow`) |
 
 | Resolution | Size of the file | Time on an Apple M4 |
 | --- | --- | --- |
@@ -144,7 +144,7 @@ In the picture, click an object and press `G`, `R` or `S` to move, rotate or sca
 `0` looks through the camera, and *Put it where I'm looking from* sets it to your view.
 
 **Depth of field** (select the camera) blurs what is nearer or farther. *Focus on* chooses the volume that stays sharp, and a
-smaller *f-stop* blurs more.
+smaller *Lens opening (f-stop)* blurs more.
 
 **Surroundings** are one color, a gradient, a physical sky with sun, or a picture (`.hdr`, `.exr` or an ordinary image).
 
@@ -157,8 +157,8 @@ smaller *f-stop* blurs more.
 The most used values are under *Quick settings*. The node editor below the picture has everything: drag from dot to dot to
 connect, right-click to add a node, `M` turns one off, `X` deletes it.
 
-* **Volume Grid** reads `density` or another grid of the file. Bake `trap` or `glow` with the fractal to color by them.
-* **Principled Volume** makes smoke-like material with color, density and glow. **Color Ramp** turns numbers into colors.
+* **Volume Grid** reads `density` or another grid of the file. Bake the color pattern or the halo with the fractal to use them here.
+* **Principled Volume** makes smoke-like material with color, density and light of its own (emission). **Color Ramp** turns numbers into colors.
 
 The nodes have the same names and meaning as in Blender, and become Blender nodes when you send the project there.
 
@@ -173,7 +173,7 @@ picture. Choose a size and a format, and press **Render**. **Estimate the time**
 | --- | --- |
 | **Most samples** | rays per pixel. More is cleaner and slower |
 | **Stop when noise is below** | pixels that are clean enough stop early. 0.01 is very clean, 0.05 quick |
-| **Light bounces** | bright, dense clouds need many; dark or glowing ones few |
+| **Light bounces** | bright, dense clouds need many; dark ones, or ones with their own light, few |
 | **Color look** | *AgX* looks like Blender's. It and *Filmic* treat bright light like a camera does, *Standard* doesn't. OpenEXR always stores plain light |
 | **Transparent background** | PNG, TIFF and OpenEXR. For other programs *Straight* alpha is usual for PNG, *Premultiplied* for OpenEXR |
 
@@ -222,7 +222,7 @@ sidebar (`N`), which writes a cube as a `.config`.
 **QuasiVol** menu that imports projects and saves a cube.
 
 The path tracer works like Cycles, so a scene looks nearly the same in both. In Maya the material is a simpler version:
-density, color and glow, without the nodes.
+density, color and own light, without the nodes.
 
 ## Settings, shortcuts and undo
 
@@ -272,7 +272,7 @@ Settings, rescue copies and undo steps are in `~/Library/Application Support/Qua
 | --- | --- |
 | The picture is black | Is there a light, and is *Exposure* 0? Is the density above 0? |
 | It looks blocky | You see the draft. Bake it, or raise *Draft of the fractal* in the settings |
-| Holes in the shape | Lower *Distance safety* (Volume, Advanced). Formulas of your own need this more often |
+| Holes in the shape | Lower *Skip empty space by* (Bake > Speed and memory, Advanced). Formulas of your own need this more often |
 | Not enough memory | Lower the resolution, or set *Memory* of the volume to *Compact* |
 | Bright dots in the image | Lower *Limit bright spots* (Quality, Advanced), or use more samples |
 | Python, Lean, a compiler or Blender isn't found | Set its path under *Edit > Settings > Programs* |

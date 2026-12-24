@@ -3,7 +3,7 @@
 import { home, pref, setPref } from "./prefs.js";
 import { S, h, api, edit, touch, refresh, toast, complain, pick, num, bytes, duration, baseName, dirName, on, emit, bind, quietly } from "./core.js";
 import { Panel, number, select, check, text, path, note, buttons, custom } from "./controls.js";
-import { F, T, get, put, isAnim, isMoving, CHANS, setAnimated } from "./channels.js";
+import { F, T, GRIDS, get, put, isAnim, isMoving, CHANS, setAnimated } from "./channels.js";
 import { fractalSettings, contentKey, isBaked, retryDraft } from "./viewport.js";
 import { P, channelRow, askKernel } from "./page_fractal.js";
 import { jobBoxes } from "./jobs.js";
@@ -86,11 +86,11 @@ function estimateCard() {
 export function bakePanels(defaults) {
   const channel = channelRow(defaults), animated = defaults ? () => true : isAnim;
   const size = { label: "Resolution", min: 64, max: 2048, step: 16, whole: true, hardMin: 16, hardMax: 8192, ...P("resolution") };
-  const grids = custom(h("div", { class: "row" }, h("label", {}, "Grids"), h("div", { class: "checks" }, ["density", "trap", "iteration", "glow"].map(g => {
+  const grids = custom(h("div", { class: "row" }, h("label", {}, "What to store"), h("div", { class: "checks" }, ["density", "trap", "iteration", "glow"].map(g => {
     const b = h("input", { type: "checkbox", value: g });
     b.onchange = bind({ f: () => edit(null, () => { const now = get("grids").split(/[\s,]+/).filter(Boolean), next = ["density", "trap", "iteration", "glow"].filter(x => x === g ? b.checked : now.includes(x)); put("grids", next.join(",") || "density"); }) }).f;
-    return h("label", { title: { density: "How thick the volume is.", trap: "How close the orbit came to a shape; good for color.", iteration: "How many steps the point took; good for color.", glow: "A halo around the surface, for emission. Makes files much larger." }[g] }, b, " " + g);
-  }))), () => { const now = get("grids").split(/[\s,]+/); for (const b of grids.el.querySelectorAll("input")) b.checked = now.includes(b.value) || now.includes("all"); }, { label: "Grids" });
+    return h("label", { title: { density: "How thick the volume is.", trap: "How close each point came to a chosen shape on its way; makes color patterns.", iteration: "How many steps the point took; good for color.", glow: "A soft halo around the surface, for light. Makes files much larger." }[g] }, b, " " + GRIDS[g]);
+  }))), () => { const now = get("grids").split(/[\s,]+/); for (const b of grids.el.querySelectorAll("input")) b.checked = now.includes(b.value) || now.includes("all"); }, { label: "What to store" });
   const status = note(() => {
     const b = F().baked;
     if (S.draft.ask && !isBaked()) return "This project's formula hasn't run yet. Draw it to be asked about it.";
@@ -112,13 +112,13 @@ export function bakePanels(defaults) {
     new Panel("Volume", [
       number(size), channel("edge"), grids,
       channel("density_scale"), channel("glow_radius", { when: () => /glow|all/.test(get("grids")) }),
-      select({ label: "Trap shape", options: [["origin", "Point in the middle"], ["x", "X plane"], ["y", "Y plane"], ["z", "Z plane"], ["sphere", "Sphere"]], adv: true, ...P("trap") }),
-      channel("trap_radius", { when: () => get("trap") === "sphere" }),
-      number({ label: "Threshold", min: 0, max: 0.1, step: 0.001, adv: true, ...P("threshold") }),
+      select({ label: "Color pattern from", options: [["origin", "Distance to the middle"], ["x", "Distance to the X plane"], ["y", "Distance to the Y plane"], ["z", "Distance to the Z plane"], ["sphere", "Distance to a sphere"]], adv: true, when: () => /trap|all/.test(get("grids")), ...P("trap") }),
+      channel("trap_radius", { when: () => /trap|all/.test(get("grids")) && get("trap") === "sphere" }),
+      number({ label: "Density cutoff", min: 0, max: 0.1, step: 0.001, adv: true, ...P("threshold") }),
       number({ label: "Voxel size", min: 0, slider: false, step: 0.001, adv: true, ...P("voxel_size") }),
-      text({ label: "Bounds", adv: true, ...P("bounds") }),
+      text({ label: "Area to bake", adv: true, ...P("bounds") }),
       check({ label: "Same box in every frame", adv: true, ...P("cube") }),
-      number({ label: "Padding", min: 0, slider: false, step: 1, unit: "voxels", adv: true, ...P("padding") }),
+      number({ label: "Empty border", min: 0, slider: false, step: 1, unit: "voxels", adv: true, ...P("padding") }),
       number({ label: "Size of one unit", min: 0.001, slider: false, step: 0.1, adv: true, ...P("scale") }),
     ]),
     new Panel("File", [
@@ -142,8 +142,8 @@ export function bakePanels(defaults) {
     new Panel("Speed and memory", [
       number({ label: "Processor threads", min: 0, slider: false, step: 1, whole: true, ...P("threads") }),
       number({ label: "Memory limit", unit: "GB", min: 0.1, slider: false, step: 0.5, ...P("memory_limit") }),
-      number({ label: "Distance safety", min: 0.1, max: 1, step: 0.05, adv: true, ...P("de_safety") }),
-      check({ label: "Exact interior test", adv: true, ...P("exact_interior") }),
+      number({ label: "Skip empty space by", min: 0.1, max: 1, step: 0.05, adv: true, ...P("de_safety") }),
+      check({ label: "Check every inside point", adv: true, ...P("exact_interior") }),
     ], { open: false }),
   ];
 }

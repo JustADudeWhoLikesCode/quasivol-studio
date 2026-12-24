@@ -184,7 +184,7 @@ export function openSettings(where) {
       for (const p of s.panels) {
         const whole = p.title.toLowerCase().includes(q);
         let some = false;
-        for (const r of p.rows) { const hit = whole || r.el.textContent.toLowerCase().includes(q); r.el.classList.toggle("hidden", !hit); some ||= hit; for (const k of r.el.querySelectorAll?.(".keyrow") || []) k.classList.toggle("hidden", !whole && !k.textContent.toLowerCase().includes(q)); }
+        for (const r of p.rows) { const hit = whole || (r.el.textContent + " " + (r.el.dataset.tip || "")).toLowerCase().includes(q); r.el.classList.toggle("hidden", !hit); some ||= hit; for (const k of r.el.querySelectorAll?.(".keyrow") || []) k.classList.toggle("hidden", !whole && !k.textContent.toLowerCase().includes(q)); }
         p.el.classList.toggle("hidden", !some); if (some) p.el.open = true;
         any ||= some;
       }

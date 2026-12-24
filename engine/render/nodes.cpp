@@ -146,7 +146,7 @@ const std::vector<Def>& catalog() {
                  {c("color", "Color", 0.8f, 0.8f, 0.8f), f("density", "Density", 1, 0), f("anisotropy", "Anisotropy", 0, -0.95f, 0.95f),
                   c("absorption", "Absorption Color", 0, 0, 0), f("strength", "Emission Strength", 0, 0), c("emission", "Emission Color", 1, 1, 1),
                   f("blackbody", "Blackbody Intensity", 0, 0), c("tint", "Blackbody Tint", 1, 1, 1), f("temperature", "Temperature", 1000, 0)},
-                 {{"shader", "Volume", 'S'}}, {{"glow", "Glow", {"Follows density", "Independent"}}}, false, "Scattering, absorption and emission in one node.",
+                 {{"shader", "Volume", 'S'}}, {{"glow", "Emission", {"Follows density", "Independent"}}}, false, "Scattering, absorption and emission in one node.",
                  [](Emit& e) -> Out {
                    GraphCompiler& g = e.c;
                    std::vector<Operand> parts;
@@ -170,7 +170,7 @@ const std::vector<Def>& catalog() {
     d.push_back({"absorb", "Volume Absorption", "Shader", 170, {c("color", "Color", 0.8f, 0.8f, 0.8f), f("density", "Density", 1, 0)}, {{"shader", "Volume", 'S'}}, {}, false, "",
                  [](Emit& e) -> Out { return {{"shader", e.c.call(Op::s_absorb, {e["color"], e["density"]})}}; }});
     d.push_back({"emission", "Emission", "Shader", 170, {c("color", "Color", 1, 1, 1), f("strength", "Strength", 1, 0)}, {{"shader", "Emission", 'S'}}, {}, false,
-                 "Pure glow. Connect a grid to Strength to shape it.", [](Emit& e) -> Out {
+                 "Only gives off light. Connect a grid to Strength to shape it.", [](Emit& e) -> Out {
                    e.c.emission = true;
                    return {{"shader", e.c.call(Op::s_emit, {e["color"], e["strength"]})}};
                  }});

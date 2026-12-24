@@ -1,8 +1,8 @@
 {
  "app": "QuasiVol Studio",
  "format": 1,
- "title": "Colored by its orbit",
- "about": "The trap grid stores how close each point's path came to the center. Here it picks the color; see the Shading page.",
+ "title": "Sunset colors",
+ "about": "The color pattern (the “trap” grid) stores how close each point's path came to the center. Here it picks the color; see the Shading page.",
  "order": 2,
  "fractal": {
   "settings": {

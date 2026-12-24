@@ -123,7 +123,7 @@ export function scenePanels() {
     out.push(new Panel("Light", [
       f("name", text, { label: "Name", structure: true }),
       f("kind", select, { label: "Kind", options: [["point", "Point"], ["spot", "Spot"], ["sun", "Sun"]], structure: true }),
-      number({ label: "Power", min: 0, max: s.o.kind === "sun" ? 20 : 1000, step: s.o.kind === "sun" ? 0.1 : 1, digits: 2, get: () => valueOf(selected()), set: v => edit("power" + S.selection, () => setTransform(selected(), {}, v)) }),
+      number({ label: "Brightness", min: 0, max: s.o.kind === "sun" ? 20 : 1000, step: s.o.kind === "sun" ? 0.1 : 1, digits: 2, get: () => valueOf(selected()), set: v => edit("power" + S.selection, () => setTransform(selected(), {}, v)) }),
       f("color", color, { label: "Color" }),
       f("radius", number, { label: "Radius", min: 0, max: 2, when: () => l()?.kind !== "sun" }),
       f("spotAngle", number, { label: "Cone", min: 1, max: 175, step: 1, unit: "°", when: kind("spot") }), f("spotBlend", number, { label: "Soft edge", min: 0, max: 1, when: kind("spot") }),
@@ -143,7 +143,7 @@ export function scenePanels() {
         if (d) { c().focusDistance = d; if (c().fStop === S.hello.defaults.scene.camera.fStop) c().fStop = Math.max(0.1, +(c().focalLength / 1000 / (0.025 * d)).toFixed(2)); }
       }, true) }),
       select({ label: "Focus on", options: () => [["", "Choose a volume…"], ...scene().volumes.map(v => [v.id, v.name])], when: () => c().depthOfField && scene().volumes.length > 0, get: () => "", set: id => { const d = id && focusDepth(id); if (d) edit(null, () => { c().focusDistance = d; }); } }),
-      f("focusDistance", number, { label: "Focus distance", min: 0.1, max: 30, when: () => c().depthOfField }), f("fStop", number, { label: "f-stop", min: 0.1, max: 22, step: 0.1, when: () => c().depthOfField }),
+      f("focusDistance", number, { label: "Focus distance", min: 0.1, max: 30, when: () => c().depthOfField }), f("fStop", number, { label: "Lens opening (f-stop)", min: 0.1, max: 22, step: 0.1, when: () => c().depthOfField }),
       f("sensorWidth", number, { label: "Sensor width", unit: "mm", min: 1, slider: false, step: 1, adv: true }),
       ...transformRows("camera"),
     ]));

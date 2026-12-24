@@ -1,7 +1,7 @@
 // The node editor for the material of a volume.
 import { provide } from "./shortcuts.js";
 import { S, $, h, tip, edit, touch, remember, num, clamp, on, api, complain, toast } from "./core.js";
-import { get, put } from "./channels.js";
+import { get, put, GRIDS } from "./channels.js";
 import { MATERIALS } from "./materials.js";
 import { toHex, fromHex } from "./controls.js";
 import { NODE_HINTS, SOCKET_HINTS } from "./hints.js";
@@ -52,10 +52,10 @@ function build(g) {
     for (const o of d.outputs) rows.push(h("div", { class: "nrow out", title: "What this node gives. Drag the dot to the input of another node." }, h("span", {}, o.label), socket("out", o)));
     for (const o of d.options) {
       const list = o.key === "grid" ? [...new Set([...grids(), opt(o)])] : o.choices, s = h("select", { "aria-label": o.label });
-      s.append(...list.map(c => new Option(c, c)));
+      s.append(...list.map(c => new Option(o.key === "grid" && GRIDS[c] || c, c)));
       s.value = opt(o);
       s.onchange = () => edit(null, () => { n.options[o.key] = s.value; });
-      rows.push(row(o.key, o.label, { class: "nrow" }, d.options.length > 1 || o.key !== "op" ? h("span", {}, o.label) : null, s));
+      rows.push(row(o.key, o.label, { class: "nrow" }, d.options.length > 1 || !["op", "grid"].includes(o.key) ? h("span", {}, o.label) : null, s));
     }
     if (d.ramp) rows.push(ramp(n, refresh));
     for (const i of d.inputs) {

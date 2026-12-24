@@ -1,7 +1,7 @@
 {
  "app": "QuasiVol Studio",
  "format": 1,
- "title": "Bulb to Julia",
+ "title": "Mandelbulb to Julia",
  "about": "Blends from a Mandelbulb into a Julia set and back.",
  "order": 5,
  "fractal": {

@@ -14,7 +14,7 @@ function graph(density, look, extra = [], links = []) {
     links: all.map(l => { const [, from, output, to, input] = /^(\d+)\.(\w+) > (\d+)\.(\w+)$/.exec(l); return { from: +from, output, to: +to, input }; }),
   };
 }
-// Colors by the orbit trap.
+// Colors by the pattern in the “trap” grid.
 const byOrbit = (density, look, stops, from = 0.3, to = 1.1, target = "color") => graph(density, look,
   [[5, "grid", -260, 330, { options: { grid: "trap" } }], [6, "maprange", 20, 330, range(from, to)], [7, "ramp", 270, 330, ramp(...stops)]], ["5.value > 6.value", "6.value > 7.fac", `7.color > 2.${target}`]);
 
@@ -36,7 +36,7 @@ export function materialOf(g) {
 }
 export const MATERIALS = [
   { id: "plain", name: "Plain cloud", needs: [], make: () => graph(40, {}) },
-  { id: "orbit", name: "Orbit colors", needs: ["trap"], make: () => byOrbit(70, {}, [[0, .03, .08, .22], [.35, .1, .45, .6], [.65, .95, .7, .35], [1, .85, .2, .08]]) },
+  { id: "orbit", name: "Sunset colors", needs: ["trap"], make: () => byOrbit(70, {}, [[0, .03, .08, .22], [.35, .1, .45, .6], [.65, .95, .7, .35], [1, .85, .2, .08]]) },
   { id: "cherry", name: "Cherry cream", needs: ["trap"], make: () => byOrbit(70, {}, [[0, .35, .005, .02], [.4, .75, .03, .08], [.7, .95, .5, .5], [1, .98, .9, .85]]) },
   { id: "forest", name: "Moss and gold", needs: ["trap"], make: () => byOrbit(70, {}, [[0, .02, .09, .04], [.45, .12, .35, .1], [.75, .75, .6, .12], [1, .98, .88, .55]]) },
   { id: "embers", name: "Embers", needs: ["trap"], make: () => byOrbit(60, { color: [.06, .05, .05], strength: [6] }, [[0, 1, .55, .12], [.25, .9, .12, .01], [.5, .08, .003, 0], [1, 0, 0, 0]], 0.3, 1.0, "emission") },

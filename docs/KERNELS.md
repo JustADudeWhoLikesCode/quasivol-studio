@@ -80,11 +80,11 @@ For every point it returns:
 | --- | --- |
 | step | the step at which the point was outside the bailout radius; `-1` if it never was |
 | radius | its distance from the origin at that step |
-| derivative | the running derivative, starting at 1. It gives the distance to the surface, so it matters for the edge and the glow |
+| derivative | the running derivative, starting at 1. It gives the distance to the surface, so it matters for the edge and the halo |
 | trap | the smallest distance to the orbit trap |
 
 If you can't work out the derivative, return a value that is too *large* rather than too small: the engine skips space that
-it believes to be empty, and a small one can cut holes. **Distance safety** (Advanced) makes it more careful.
+it believes to be empty, and a small one can cut holes. Lowering **Skip empty space by** (Bake page, Advanced) makes it more careful.
 
 ## The messages
 

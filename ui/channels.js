@@ -14,10 +14,10 @@ export function initSpecs(list) { for (const p of list) SPEC[p.name] = p; }
 export const CHANNELS = {
   power: { label: "Power", color: "#ff4d6d", min: 1, max: 16, step: 0.01, hint: "The exponent. 8 is the classic Mandelbulb. Whole numbers from 2 to 16 are fastest; anything from 1 to 32 works." },
   iterations: { label: "Detail (iterations)", color: "#ecd9dd", min: 1, max: 40, step: 1, hint: "How often the formula repeats. More gives finer detail. Fractions blend smoothly." },
-  bailout: { label: "Bailout", color: "#a8909a", min: 1.1, max: 8, step: 0.01, adv: true, hint: "Points that get farther out than this have escaped." },
-  theta_phase: { label: "Theta twist", unit: "°", color: "#5fd0c5", min: -360, max: 360, step: 1, adv: true, hint: "Added to the polar angle at every step." },
-  phi_phase: { label: "Phi twist", unit: "°", color: "#ffa24d", min: -360, max: 360, step: 1, hint: "Added to the turn around the axis at every step." },
-  julia_mix: { label: "Julia blend", color: "#e879c6", min: 0, max: 1, step: 0.01, adv: true, hint: "0 is the Mandelbulb, 1 the Julia set, and between them a mixture." },
+  bailout: { label: "Escape distance", color: "#a8909a", min: 1.1, max: 8, step: 0.01, adv: true, hint: "Points that get farther out than this don't belong to the shape. Fractal programs call it bailout. 2 is usual." },
+  theta_phase: { label: "Fold", unit: "°", color: "#5fd0c5", min: -360, max: 360, step: 1, adv: true, hint: "Folds the shape from pole to pole: an angle added to theta, the angle from the pole, at every step." },
+  phi_phase: { label: "Twist", unit: "°", color: "#ffa24d", min: -360, max: 360, step: 1, hint: "Twists the shape around its upright axis: an angle added to phi, the angle around the axis, at every step." },
+  julia_mix: { label: "Mandelbulb to Julia", color: "#e879c6", min: 0, max: 1, step: 0.01, adv: true, hint: "0 is the Mandelbulb, 1 the Julia set, and between them a mixture." },
   julia_x: { label: "Julia X", color: "#ff7f66", min: -1.5, max: 1.5, step: 0.01, hint: "The first of the three numbers that shape a Julia set. Small changes can make a very different shape." },
   julia_y: { label: "Julia Y", color: "#7ccf5a", min: -1.5, max: 1.5, step: 0.01, hint: "The second of the three numbers that shape a Julia set." },
   julia_z: { label: "Julia Z", color: "#6d8bff", min: -1.5, max: 1.5, step: 0.01, hint: "The third of the three numbers that shape a Julia set." },
@@ -26,9 +26,11 @@ export const CHANNELS = {
   rotation_z: { label: "Rotation Z", unit: "°", color: "#9db2ff", min: -360, max: 360, step: 1, hint: "Turns the fractal around the Z axis, the one that points up, inside the volume." },
   edge: { label: "Edge softness", unit: "voxels", color: "#d7b98e", min: 0, max: 4, step: 0.1, hint: "How far the density fades out beyond the surface. 0 is a hard edge." },
   density_scale: { label: "Density scale", color: "#b6a1ff", min: 0, max: 4, step: 0.01, adv: true, hint: "Multiplies the stored density. 1 means the inside of the fractal has the density 1." },
-  trap_radius: { label: "Trap radius", color: "#9fb35f", min: 0, max: 2, step: 0.01, adv: true, hint: "The size of the sphere that is used as the trap shape." },
-  glow_radius: { label: "Glow radius", color: "#f0d264", min: 0.005, max: 0.5, step: 0.005, hint: "How far the glow grid reaches out from the surface." },
+  trap_radius: { label: "Pattern sphere size", color: "#9fb35f", min: 0, max: 2, step: 0.01, adv: true, hint: "The size of the sphere that the color pattern is measured from." },
+  glow_radius: { label: "Halo size", color: "#f0d264", min: 0.005, max: 0.5, step: 0.005, hint: "How far the halo reaches out from the surface, in fractal units." },
 };
+// What the grids of a file hold. Their names in the file stay as other programs know them.
+export const GRIDS = { density: "density", trap: "color pattern (trap)", iteration: "steps (iteration)", glow: "halo (glow)" };
 // What the engine accepts, which can be more than the slider shows.
 const LIMITS = { power: [1, 32], iterations: [1, 500], bailout: [1.05, 1000], edge: [0, 64], density_scale: [0, Infinity], glow_radius: [0.0001, Infinity] };
 export const limitsOf = key => LIMITS[key] || [-Infinity, Infinity];

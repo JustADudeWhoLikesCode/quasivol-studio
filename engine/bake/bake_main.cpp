@@ -325,7 +325,7 @@ bool computeGeometry(ThreadPool& pool, const ParamSet& params, const std::vector
       }
     }
     if (!any) {
-      err = "nothing is visible with these parameters (every probe escaped); check power/bailout/julia values";
+      err = "nothing is visible with these settings, because every point escapes. Check the power, the escape distance (bailout) and the Julia values";
       return false;
     }
   } else {
