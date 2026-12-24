@@ -6,7 +6,8 @@ import { isBaked } from "./viewport.js";
 const cards = new Map();
 // Bakes show on the Bake page and renders on the Render page. Anything else, such as saving, shows everywhere.
 export const jobBoxes = { bake: h("div", { class: "jobbox" }), render: h("div", { class: "jobbox" }) };
-const pageOf = { bake: "bake", "bake-estimate": "bake", render: "render", estimate: "render" };
+const pageOf = { bake: "bake", "bake-estimate": "bake", render: "render", estimate: "render", video: "render" };
+const titleOf = j => { const t = j.title.replace(/_?#+(?=\.\w+$)/, ""); return j.state === "done" ? t.replace(/^(Baking|Rendering to|Making) /, "") : t; };
 const PHASES = { scan: "Finding the surface", evaluate: "Calculating" };
 export function drawJobs() {
   const list = Object.values(S.jobs).filter(j => !(["estimate", "bake-estimate"].includes(j.kind) && j.state !== "running")).sort((a, b) => b.id - a.id);
@@ -27,7 +28,7 @@ export function drawJobs() {
       cards.set(j.id, c);
     }
     const p = j.progress || {}, on = j.state === "running", n = p.count || j.result.start?.frames || 1, i = p.index || 1, f = p.fraction ?? 0;
-    c.title.textContent = j.title.replace(/_?#+(?=\.\w+$)/, ""); c.el.className = "job " + j.state;
+    c.title.textContent = titleOf(j); c.el.className = "job " + j.state;
     c.bar.style.width = (on ? 100 * clamp01(((i - 1) + f) / n) : j.state === "done" ? 100 : 0) + "%";
     const left = p.totalEta || p.eta;
     c.text.textContent = on ? [j.stopping ? "Stopping…" : PHASES[p.phase] || p.phase || "Starting", n > 1 && p.frame !== undefined ? `frame ${p.frame} (${i} of ${n})` : "", p.samples ? `${p.samples} of ${p.targetSamples} samples` : p.fraction !== undefined ? Math.round(f * 100) + "%" : "", left > 0 ? `about ${duration(left)} left` : "", p.ram ? bytes(p.ram) + " in use" : ""].filter(Boolean).join(" · ") + (n > 1 && j.kind === "bake" && j.result.last ? `\nLast frame: ${bytes(j.result.last.bytes)}` : "")
@@ -42,7 +43,7 @@ export function drawJobs() {
   const now = list.find(j => j.state === "running"), chip = $("job_chip");
   chip.classList.toggle("hidden", !now);
   chip.dataset.page = (now && pageOf[now.kind]) || "";
-  if (now) chip.textContent = `${now.title.replace(/_?#+(?=\.\w+$)/, "")}  ${percent(now)}`;
+  if (now) chip.textContent = `${titleOf(now)}  ${percent(now)}`;
   drawSteps();
 }
 const percent = j => { const p = j.progress || {}; return Math.round(100 * clamp01((((p.index || 1) - 1) + (p.fraction || 0)) / (p.count || 1))) + "%"; };

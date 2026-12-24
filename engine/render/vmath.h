@@ -7,16 +7,29 @@
 
 namespace qv {
 
-// Not more than 16: that is what memory from the Windows allocator is aligned to, whatever holds the vector.
-typedef double double3 __attribute__((ext_vector_type(3), aligned(16)));
-inline double3 d3(double x, double y, double z) { double3 r; r.x = x, r.y = y, r.z = z; return r; }
+// Plain numbers and not a Clang vector: those want 32-byte alignment, which objects made with
+// make_shared don't get on Windows.
+struct double3 {
+  double x, y, z;
+  double operator[](int i) const { return i == 0 ? x : i == 1 ? y : z; }
+  double3 operator-() const { return {-x, -y, -z}; }
+#define QV_D3(op)                                                                                        \
+  friend double3 operator op(double3 a, double3 b) { return {a.x op b.x, a.y op b.y, a.z op b.z}; }      \
+  friend double3 operator op(double3 a, double b) { return {a.x op b, a.y op b, a.z op b}; }             \
+  friend double3 operator op(double a, double3 b) { return {a op b.x, a op b.y, a op b.z}; }             \
+  double3& operator op##=(double3 b) { return *this = *this op b; }                                      \
+  double3& operator op##=(double b) { return *this = *this op b; }
+  QV_D3(+) QV_D3(-) QV_D3(*) QV_D3(/)
+#undef QV_D3
+};
+inline double3 d3(double x, double y, double z) { return {x, y, z}; }
 inline double3 d3(double x) { return d3(x, x, x); }
 inline double3 d3(float3 v) { return d3(double(v.x), double(v.y), double(v.z)); }
 inline double3 lower(double3 a, double3 b) { return d3(std::fmin(a.x, b.x), std::fmin(a.y, b.y), std::fmin(a.z, b.z)); }
 inline double3 upper(double3 a, double3 b) { return d3(std::fmax(a.x, b.x), std::fmax(a.y, b.y), std::fmax(a.z, b.z)); }
 inline double dot(double3 a, double3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 inline double length(double3 a) { return std::sqrt(dot(a, a)); }
-inline double3 cross(double3 a, double3 b) { return a.yzx * b.zxy - a.zxy * b.yzx; }
+inline double3 cross(double3 a, double3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 inline float3 f3(double3 v) { return msl::vec<float3>(float(v.x), float(v.y), float(v.z)); }
 
 struct Affine {

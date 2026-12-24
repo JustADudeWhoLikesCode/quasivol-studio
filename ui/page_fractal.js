@@ -26,7 +26,7 @@ function movingRow(key, more = {}) {
   box.onchange = () => { box.value = round4(valueAt(key)); };
   box.onkeydown = e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); set(valueAt(key) + (e.key === "ArrowUp" ? 1 : -1) * c.step * (e.shiftKey ? 10 : 1)); box.value = round4(valueAt(key)); } };
   dia.onclick = () => (isMoving(key) && !C()[key] ? bakeChannel(key) : toggleKey(key));
-  fx.onclick = () => { typing = !typing; refresh(); if (typing) setTimeout(() => line.focus(), 40); };
+  fx.onclick = () => { typing = !typing; refresh(); if (typing) requestAnimationFrame(() => requestAnimationFrame(() => { line.focus(); line.select(); })); };
   line.onchange = () => edit(null, () => { setText(key, line.value); A.ch = key; });
   line.onkeydown = e => { if (e.key === "Enter") line.blur(); };
   const label = h("label", { for: id }, h("i", { style: { background: c.color } }), c.label);

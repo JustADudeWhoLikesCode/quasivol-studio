@@ -147,13 +147,14 @@ export function bind(o) {
 }
 
 // ---------- messages and small windows ----------
-export function toast(text, how = "") {
-  const t = h("div", { class: "toast " + how, role: how === "bad" ? "alert" : "status" }, h("span", {}, text), h("button", { type: "button", "aria-label": "Dismiss", title: "Close this message", onclick: () => t.remove() }, "✕"));
+// act: ["Label", function] adds a button.
+export function toast(text, how = "", act) {
+  const t = h("div", { class: "toast " + how, role: how === "bad" ? "alert" : "status" }, h("span", {}, text), act ? h("button", { type: "button", class: "act", onclick: () => { t.remove(); act[1](); } }, act[0]) : null, h("button", { type: "button", "aria-label": "Dismiss", title: "Close this message", onclick: () => t.remove() }, "✕"));
   const box = $("toasts");
   box.append(t);
   // Opened again each time, so that it is also above a dialog.
   if (box.showPopover) { if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); }
-  setTimeout(() => t.remove(), how === "bad" ? 12000 : 5000);
+  setTimeout(() => t.remove(), how === "bad" || act ? 12000 : 5000);
 }
 export const complain = e => { if (e instanceof TypeError || e instanceof ReferenceError) console.error(e); if (e && e.message !== "stopped") toast(e.message || String(e), "bad"); };
 // buttons: [["Label", value, "primary"]]. Resolves to the value, or undefined when dismissed.

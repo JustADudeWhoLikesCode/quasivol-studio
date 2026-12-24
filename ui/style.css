@@ -201,7 +201,7 @@ dialog h2 { margin: 0 0 10px; font-size: 16px; } dialog h3 { margin: 14px 0 4px;
 #toasts { position: fixed; inset: auto auto 20px 50%; margin: 0; padding: 0; border: none; background: none; color: inherit; overflow: visible; transform: translateX(-50%); gap: 6px; z-index: 60; width: max-content; max-width: min(640px, 92vw); }
 .toast { display: flex; gap: 12px; align-items: center; background: #1d1216; color: #f5ebed; border: 1px solid #57404a; border-radius: 8px; padding: 8px 8px 8px 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, .4); overflow-wrap: anywhere; }
 .toast.bad { border-color: var(--bad); } .toast.good { border-color: var(--good); }
-.toast button { background: none; border: none; color: inherit; opacity: .7; }
+.toast button { background: none; border: none; color: inherit; opacity: .7; } .toast .act { background: var(--accent); color: #fff; opacity: 1; white-space: nowrap; }
 #gone { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, .6); z-index: 80; place-items: center; } .gone #gone { display: grid; }
 #gone p { background: var(--panel); padding: 20px 26px; border-radius: 12px; }
 

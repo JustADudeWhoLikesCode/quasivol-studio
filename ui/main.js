@@ -1,6 +1,6 @@
 // Starts the page and ties its parts together.
 import { S, $, h, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast } from "./core.js";
-import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves } from "./channels.js";
+import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves, lastKeys, stretchKeys } from "./channels.js";
 import { initGraph, refreshGraph, fitView, graphModal, graphReady } from "./graph.js";
 import { initSketch, drawSketch, lookFrom } from "./sketch.js";
 import { View, initViewport, update, frames, frameSelected, toggleCamera, overlay, viewModal, selected, isBaked } from "./viewport.js";
@@ -179,7 +179,9 @@ async function start() {
   $("t_play").onclick = () => play(!playing); $("t_start").onclick = () => setFrame(frameRange()[0]); $("t_end").onclick = () => setFrame(frameRange()[1]);
   $("t_prev").onclick = () => jumpKey(-1, keyFrames()); $("t_next").onclick = () => jumpKey(1, keyFrames());
   $("t_frame").oninput = e => e.target.value !== "" && setFrame(+e.target.value, true);
-  for (const [id, key, lo] of [["t_a", "start", -1e6], ["t_b", "end", -1e6], ["t_fps", "fps", 1]]) $(id).onchange = e => { const v = Math.round(+e.target.value); if (Number.isFinite(v) && v >= lo) edit(null, () => { T()[key] = v; if (key === "start" && T().end < v) T().end = v; if (key === "end" && T().start > v) T().start = v; }); if (key !== "fps") setFrame(Math.min(Math.max(S.frame, T().start), T().end)); };
+  for (const [id, key, lo] of [["t_a", "start", -1e6], ["t_b", "end", -1e6], ["t_fps", "fps", 1]]) $(id).onchange = e => { const v = Math.round(+e.target.value), was = [T().start, T().end], keys = lastKeys(); if (Number.isFinite(v) && v >= lo) edit(null, () => { T()[key] = v; if (key === "start" && T().end < v) T().end = v; if (key === "end" && T().start > v) T().start = v; }); if (key === "fps") return; setFrame(Math.min(Math.max(S.frame, T().start), T().end));
+    // Keyframes that filled the old range and are cut off now, or end early.
+    if (keys && keys[0] === was[0] && keys[1] === was[1] && (T().start !== was[0] || T().end !== was[1]) && T().end > T().start) toast(`The keyframes still go from frame ${was[0]} to ${was[1]}.`, "", [`Fit them to ${T().start}–${T().end}`, () => stretchKeys(...was, T().start, T().end)]); };
   const track = $("track"), scrub = e => { const [a, b] = frameRange(), r = track.getBoundingClientRect(); play(false); setFrame(a + (e.clientX - r.left - 8) / (r.width - 16) * (b - a)); };
   track.onpointerdown = e => { track.setPointerCapture(e.pointerId); scrub(e); track.onpointermove = scrub; }; track.onpointerup = () => { track.onpointermove = null; };
   for (const b of $("editors").querySelectorAll("button")) b.onclick = () => switchEditor(b.dataset.v);

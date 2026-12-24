@@ -1,6 +1,6 @@
 // The fractal's settings, and those of them that can move: numbers, formulas
 // or keyframe curves, all stored as the text that the bake engine reads.
-import { S, remember, snapshot, touch, refresh, on, emit } from "./core.js";
+import { S, remember, snapshot, touch, refresh, on, emit, edit } from "./core.js";
 import { pref } from "./prefs.js";
 import { compile, curveFrom, curveText, calcHandles, bakeCurve, newKey, nextKeyId, tidy, MODES } from "./curves.js";
 
@@ -103,6 +103,19 @@ export function commitCurve(key) {
 // ---------- keyframes ----------
 export const eachSel = fn => { for (const key of editable()) for (const k of C()[key].keys) if (k.s || k.sl || k.sr) fn(k, C()[key], key); };
 export function changed(keys) { for (const k of keys || Object.keys(C())) commitCurve(k); touch(); }
+// Moves all keyframes so that a range of frames becomes another one.
+export function stretchKeys(a0, b0, a1, b1) {
+  const at = f => a1 + (f - a0) * (b1 - a1) / Math.max(b0 - a0, 1e-6);
+  edit(null, () => {
+    for (const [key, c] of Object.entries(C())) {
+      for (const k of c.keys) { k.f = tidy(at(k.f), 3); k.l[0] = at(k.l[0]); k.r[0] = at(k.r[0]); }
+      commitCurve(key);
+    }
+    const s = S.doc.scene;
+    for (const o of [...s.volumes, ...s.lights, s.camera]) for (const k of o.keys || []) k.frame = Math.round(at(k.frame));
+  }, true);
+}
+export const lastKeys = () => { const s = S.doc.scene, f = [...Object.values(C()).flatMap(c => c.keys.map(k => k.f)), ...[...s.volumes, ...s.lights, s.camera].flatMap(o => (o.keys || []).map(k => k.frame))]; return f.length ? [Math.min(...f), Math.max(...f)] : null; };
 export function selectNone() { for (const c of Object.values(C())) for (const k of c.keys) k.s = k.sl = k.sr = false; }
 export function setAnimated(yes) {
   F().animated = yes;
@@ -117,6 +130,7 @@ export function startCurve(key, from, to) {
   delete C()[key];
   const [a, b] = frameRange();
   putKey(key, a, from); putKey(key, b, to).s = true;
+  if (key.startsWith("rotation_") && from !== to && (to - from) % 360 === 0) keyAt(key, a).mode = "linear";  // whole turns look right at an even speed
   A.ch = key; A.hidden.delete(key); A.locked.delete(key);
   changed();
 }
@@ -168,7 +182,12 @@ export function setValue(key, v) {
   else if (!isMoving(key)) put(key, String(v));
   A.ch = key;
 }
-export function setText(key, t) { put(key, t.trim()); if (key === "julia_mix" && !t.trim()) put(key, ""); syncCurves(); }
+export function setText(key, t) {
+  put(key, t.trim());
+  // A formula with t, time or frame is meant to move, like a keyframe.
+  if (!isAnim() && isMoving(key)) setAnimated(true);
+  syncCurves();
+}
 export function setFrame(f, loose) {
   const [a, b] = frameRange();
   f = Math.round(f);
