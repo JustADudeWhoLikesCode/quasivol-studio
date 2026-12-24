@@ -2,7 +2,7 @@
 // or keyframe curves, all stored as the text that the bake engine reads.
 import { S, remember, snapshot, touch, refresh, on, emit, edit } from "./core.js";
 import { pref } from "./prefs.js";
-import { compile, curveFrom, curveText, calcHandles, bakeCurve, newKey, nextKeyId, tidy, MODES } from "./curves.js";
+import { compile, curveFrom, curveText, calcHandles, bakeCurve, newKey, nextKeyId, tidy, retime, MODES } from "./curves.js";
 
 export const F = () => S.doc.fractal;
 export const C = () => F().curves;
@@ -29,6 +29,21 @@ export const CHANNELS = {
   trap_radius: { label: "Trap radius", color: "#9fb35f", min: 0, max: 2, step: 0.01, adv: true, hint: "The size of the sphere that is used as the trap shape." },
   glow_radius: { label: "Glow radius", color: "#f0d264", min: 0.005, max: 0.5, step: 0.005, hint: "How far the glow grid reaches out from the surface." },
 };
+// What the engine accepts, which can be more than the slider shows.
+const LIMITS = { power: [1, 32], iterations: [1, 500], bailout: [1.05, 1000], edge: [0, 64], density_scale: [0, Infinity], glow_radius: [0.0001, Infinity] };
+export const limitsOf = key => LIMITS[key] || [-Infinity, Infinity];
+export const within = (key, v) => Math.min(limitsOf(key)[1], Math.max(limitsOf(key)[0], v));
+export const limitText = key => { const [a, b] = limitsOf(key), n = CHANNELS[key].label; return b === Infinity ? `${n} can't be less than ${a}.` : `${n} goes from ${a} to ${b}.`; };
+// The first frame at which a formula or curve leaves those limits, or null.
+export function leavesLimits(key) {
+  if (!LIMITS[key]) return null;
+  const c = compile(chanText(key)), [a, b] = isAnim() ? frameRange() : [S.frame, S.frame], out = v => Number.isFinite(v) && (v < LIMITS[key][0] - 1e-9 || v > LIMITS[key][1] + 1e-9);
+  if (c.error) return null;
+  if (c.constant) return out(c.fn(ctxAt(a))) ? { frame: a, value: c.fn(ctxAt(a)) } : null;
+  const step = Math.max(1, Math.floor((b - a) / 2000));
+  for (let f = a; f <= b; f += step) { const v = c.fn(ctxAt(f)); if (out(v)) return { frame: f, value: v }; }
+  return null;
+}
 export const CHANS = Object.keys(CHANNELS);
 export const A = { ch: "power", hidden: new Set(), locked: new Set() };  // the active channel; hidden and locked curves
 
@@ -108,7 +123,7 @@ export function stretchKeys(a0, b0, a1, b1) {
   const at = f => a1 + (f - a0) * (b1 - a1) / Math.max(b0 - a0, 1e-6);
   edit(null, () => {
     for (const [key, c] of Object.entries(C())) {
-      for (const k of c.keys) { k.f = tidy(at(k.f), 3); k.l[0] = at(k.l[0]); k.r[0] = at(k.r[0]); }
+      retime(c, at);
       commitCurve(key);
     }
     const s = S.doc.scene;

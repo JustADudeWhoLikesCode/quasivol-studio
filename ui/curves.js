@@ -230,6 +230,11 @@ export const newKey = (f, v, mode = "bezier", ease = "auto") =>
 // Blender's automatic easing: ease in, except back / bounce / elastic, which ease out.
 export const easeOf = k => k.ease !== "auto" ? k.ease : ["back", "bounce", "elastic"].includes(k.mode) ? "out" : "in";
 export const tidy = (x, d = 6) => String(+(+x).toFixed(d));
+// Moves every keyframe of a curve, with its handles, to another time.
+export function retime(c, at) {
+  for (const k of c.keys) { k.f = +tidy(at(k.f), 3); k.l = [at(k.l[0]), k.l[1]]; k.r = [at(k.r[0]), k.r[1]]; }
+  calcHandles(c);
+}
 
 export function calcHandles(c) {
   const K = c.keys, isAuto = t => t === "auto" || t === "auto_clamped";

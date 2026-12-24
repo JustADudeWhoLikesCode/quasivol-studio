@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const ui = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "ui");
 const load = f => import(pathToFileURL(path.join(ui, f)));
-const { compile, curveFrom, curveText, calcHandles, bakeCurve } = await load("curves.js");
+const { compile, curveFrom, curveText, calcHandles, bakeCurve, retime } = await load("curves.js");
 
 if (process.argv[2] === "values") {
   const jobs = JSON.parse(fs.readFileSync(0, "utf8"));
@@ -93,6 +93,15 @@ for (let i = 0; i < 300; i++) {
   const text = curveText(c), one = compile(text), back = curveFrom(one.curve), two = compile(curveText(back));
   check("curve text", !one.error, one.error + " " + text);
   for (let x = -20; x < f + 40; x += 3.7) { const a = one.fn({ frame: x }), b = two.fn({ frame: x }); if (!(Math.abs(a - b) < 1e-3 * (1 + Math.abs(a)))) { check("curve round trip", false, `${text} at ${x}: ${a} ${b}`); break; } }
+}
+// ---- keyframes fitted to another range keep their shape
+for (const text of ["keys(1 5 bezier 47.459 5 73.541 9, 120 9)", "keys(1 0 linear, 40 3 bezier 60 4 80 2, 120 9)"]) {
+  const c = curveFrom(compile(text).curve);
+  for (const k of c.keys) if (k.tl.startsWith("auto")) k.tl = k.tr = "free";
+  const before = compile(curveText(c)).fn;
+  retime(c, f => 1 + (f - 1) * 5 / 119);
+  const now = compile(curveText(c)), far = now.error ? Infinity : Math.max(...Array.from({ length: 120 }, (_, i) => Math.abs(before({ frame: i + 1 }) - now.fn({ frame: 1 + i * 5 / 119 }))));
+  check("fitted keyframes", !now.error && far < 0.02, `${now.error || far} ${curveText(c)}`);
 }
 const wave = f => 30 * Math.sin(f / 9) + f * 0.2, baked = compile(curveText(bakeCurve(wave, 1, 120))).fn;
 for (let f = 1; f <= 120; f++) check("formula to keyframes", Math.abs(baked({ frame: f }) - wave(f)) < 0.05, `${f}: ${baked({ frame: f })} ${wave(f)}`);

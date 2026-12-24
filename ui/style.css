@@ -97,6 +97,8 @@ main { flex: 1; display: flex; min-height: 0; }
 .chanrow button { border: none; background: none; padding: 1px 2px; color: var(--muted); display: inline-grid; } .chanrow button:hover { color: var(--ink); } .chanrow .ico { display: inline-grid; }
 #menu hr { border: none; border-top: 1px solid var(--line); margin: 4px 0; } #menu kbd { font: inherit; opacity: .6; } #menu button:disabled { opacity: .4; }
 .graphrow { flex: 1; display: flex; min-height: 0; }
+/* Nothing moves yet: all the room for the first step. */
+#graphdock:has(#g_start:not(.hidden)) > .dockbar, .graphrow:has(#g_start:not(.hidden)) > :not(.graph) { display: none; }
 .graph { flex: 1; position: relative; min-width: 0; overflow: hidden; }
 #gc { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .tip { position: absolute; left: 60px; bottom: 8px; color: #d9c6cb; pointer-events: none; font-size: 12px; }
@@ -211,10 +213,12 @@ dialog h2 { margin: 0 0 10px; font-size: 16px; } dialog h3 { margin: 14px 0 4px;
 .split::before { content: ""; position: absolute; } .split[aria-orientation=vertical]::before { inset: 0 -4px; } .split[aria-orientation=horizontal]::before { inset: -4px 0; }
 .split:hover, .split.on, .split:focus-visible { background: var(--bright); box-shadow: 0 0 0 1px var(--bright); outline: none; }
 .nokey #keypanel, .nokey #key_split, .nochan #chanlist, .nochan #chan_split, .off, .noside #side, .noside #side_split { display: none !important; }
-@media (max-width: 860px) { body > header { grid-template-columns: auto 1fr auto; gap: 0 10px; } #tabs { justify-self: center; } #tabs button { padding: 5px 10px; } #menus .menubutton { padding: 4px 6px; } #live_text { flex-basis: 100%; } }
+@media (max-width: 1060px) { body > header { grid-template-columns: auto 1fr auto; gap: 0 10px; } #tabs { justify-self: center; } #tabs button { padding: 5px 10px; } #menus .menubutton { padding: 4px 6px; } }
+@media (max-width: 860px) { #live_text { flex-basis: 100%; } }
+@media (min-width: 701px) and (max-width: 1060px) { #chanlist { width: clamp(90px, var(--chan), 21%); } .key { width: clamp(140px, var(--key), 33%); } }
 /* Narrow windows: one column that scrolls, with the picture staying in sight. */
 @media (max-width: 700px) {
-  main { display: block; overflow-y: auto; }
+  main { display: block; overflow-y: auto; scroll-padding-top: calc(min(46vh, 90vw + 70px) + 8px); }
   #work { display: contents; }
   #stage { position: sticky; top: 0; z-index: 10; height: min(46vh, 90vw + 70px); min-height: 170px; border-bottom: 1px solid var(--line); }
   #dock { height: 300px; } .graphrow { flex-direction: column; } .graph { flex: 1 1 150px; } .key { width: auto; max-height: 110px; } #chanlist { width: auto; max-height: 90px; }

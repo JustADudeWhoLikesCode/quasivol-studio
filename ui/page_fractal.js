@@ -2,7 +2,7 @@
 import { home, pref, setPref } from "./prefs.js";
 import { S, $, h, api, edit, touch, refresh, remember, tip, dialog, toast, complain, pick, num, bytes, duration, baseName, dirName, on, emit, bind, quietly } from "./core.js";
 import { Panel, number, select, check, text, path, note, buttons, custom } from "./controls.js";
-import { F, C, T, A, CHANNELS, SPEC, get, put, chanText, valueAt, isMoving, isAnim, errorOf, keyAt, toggleKey, bakeChannel, setValue, setText, setAnimated, round4, syncCurves } from "./channels.js";
+import { F, C, T, A, CHANNELS, SPEC, get, put, chanText, valueAt, isMoving, isAnim, errorOf, keyAt, toggleKey, bakeChannel, setValue, setText, setAnimated, round4, syncCurves, within, limitText, leavesLimits } from "./channels.js";
 import { fractalSettings, contentKey, isBaked, fractalVolume, frameSoon, retryDraft } from "./viewport.js";
 import { bakeCurve, curveText, tidy } from "./curves.js";
 import { lookFrom } from "./sketch.js";
@@ -20,10 +20,11 @@ function movingRow(key, more = {}) {
   const curve = h("button", { type: "button", class: "fx hidden", title: "Show this curve in the graph editor", "aria-label": "Show this curve in the graph editor", onclick: () => { A.ch = key; A.hidden.delete(key); showEditor("graph"); requestAnimationFrame(() => fitView()); } });
   curve.innerHTML = CURVE;
   let typing = false;
-  const set = v => Number.isFinite(v) && edit("ch" + key, () => setValue(key, +v.toFixed(5)));
+  let asked = null;
+  const set = v => { asked = v; if (Number.isFinite(v)) edit("ch" + key, () => setValue(key, within(key, +v.toFixed(5)))); };
   bar.oninput = () => set(+bar.value);
   box.oninput = () => box.value !== "" && set(+box.value);
-  box.onchange = () => { box.value = round4(valueAt(key)); };
+  box.onchange = () => { box.value = round4(valueAt(key)); if (Number.isFinite(asked) && within(key, asked) !== asked) toast(limitText(key)); asked = null; };
   box.onkeydown = e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); set(valueAt(key) + (e.key === "ArrowUp" ? 1 : -1) * c.step * (e.shiftKey ? 10 : 1)); box.value = round4(valueAt(key)); } };
   dia.onclick = () => (isMoving(key) && !C()[key] ? bakeChannel(key) : toggleKey(key));
   fx.onclick = () => { typing = !typing; refresh(); if (typing) requestAnimationFrame(() => requestAnimationFrame(() => { line.focus(); line.select(); })); };
@@ -45,7 +46,8 @@ function movingRow(key, more = {}) {
     const open = typing || formula || !!e;
     line.classList.toggle("hidden", !open); fx.classList.toggle("on", open);
     if (line !== document.activeElement) line.value = chanText(key);
-    bad.textContent = e; bad.classList.toggle("hidden", !e);
+    const far = e ? null : leavesLimits(key), says = e || (far ? `${limitText(key)} It is ${round4(far.value)}${moving && isAnim() ? ` at frame ${far.frame}` : ""}.` : "");
+    bad.textContent = says; bad.classList.toggle("hidden", !says);
     label.classList.toggle("active", A.ch === key && isAnim());
   } };
 }
@@ -54,7 +56,7 @@ const LANG = { cpp: "C++", python: "Python", lean: "Lean" };
 const custom_ = () => get("engine") !== "cpp" || !!get("kernel");
 
 // The same setting as a plain number, for the defaults of new projects.
-const still = (key, more = {}) => { const c = CHANNELS[key]; return number({ label: c.label, min: c.min, max: c.max, step: c.step, unit: c.unit, adv: c.adv, hint: c.hint, ...more, get: () => +get(key), set: v => edit(null, () => put(key, String(v))) }); };
+const still = (key, more = {}) => { const c = CHANNELS[key]; return number({ label: c.label, min: c.min, max: c.max, step: c.step, unit: c.unit, adv: c.adv, hint: c.hint, ...more, get: () => +get(key), set: v => edit(null, () => put(key, String(within(key, v)))) }); };
 export const channelRow = defaults => (defaults ? still : movingRow);
 export function startRows() {
   const t = (k, o) => number({ slider: false, step: 1, whole: true, ...o, get: () => T()[k], set: v => edit(null, () => { T()[k] = v; if (T().end < T().start) T()[k === "start" ? "end" : "start"] = v; }) });

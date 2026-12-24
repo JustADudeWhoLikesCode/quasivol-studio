@@ -148,7 +148,15 @@ export function bind(o) {
 
 // ---------- messages and small windows ----------
 // act: ["Label", function] adds a button.
+// What the computer says about files, in words that help.
+export function plain(text) {
+  const t = String(text ?? ""), file = /'([^']+)'/.exec(t)?.[1], folder = file ? `“${baseName(dirName(file))}”` : "this folder";
+  if (/Permission denied|Operation not permitted|Read-only file system|Access is denied/i.test(t) && /cannot (write|create)|can't write/i.test(t)) return `Nothing can be saved in the folder ${folder}. Choose another one.`;
+  if (/No space left|not enough space/i.test(t)) return "The disk is full. Make room, or choose a folder on another disk.";
+  return t;
+}
 export function toast(text, how = "", act) {
+  if (how === "bad") text = plain(text);
   const t = h("div", { class: "toast " + how, role: how === "bad" ? "alert" : "status" }, h("span", {}, text), act ? h("button", { type: "button", class: "act", onclick: () => { t.remove(); act[1](); } }, act[0]) : null, h("button", { type: "button", "aria-label": "Dismiss", title: "Close this message", onclick: () => t.remove() }, "✕"));
   const box = $("toasts");
   box.append(t);

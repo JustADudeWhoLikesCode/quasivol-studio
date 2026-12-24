@@ -90,7 +90,7 @@ function applyPlacement(p, hasSettings) {
 }
 
 const PACK = [["none", "None: fastest to save and load"], ["fast", "Fast: a little smaller"], ["balanced", "Balanced: about a quarter smaller"], ["smallest", "Smallest: slowest to save"]];
-const PRECISION = [["exact", "Exact: every value stays as it is"], ["high", "High: rounded to 1/1000 of the largest value"], ["compact", "Compact: rounded to 1/250, much smaller"]];
+const PRECISION = [["exact", "Exact: every value stays as it is"], ["high", "High: rounded to 1/1000 of the largest value"], ["compact", "Compact: rounded to 1/250, smaller still"]];
 export async function save(as) {
   try {
     const has = S.doc.scene.volumes.some(v => v.path) || isBaked();

@@ -1,5 +1,5 @@
 // Bakes, renders and other work in progress: a card for each, on the page it belongs to.
-import { S, $, h, tip, api, raw, complain, toast, baseName, bytes, duration, on } from "./core.js";
+import { S, plain, $, h, tip, api, raw, complain, toast, baseName, bytes, duration, on } from "./core.js";
 import { showPictures } from "./viewer.js";
 import { isBaked } from "./viewport.js";
 
@@ -32,7 +32,7 @@ export function drawJobs() {
     c.bar.style.width = (on ? 100 * clamp01(((i - 1) + f) / n) : j.state === "done" ? 100 : 0) + "%";
     const left = p.totalEta || p.eta;
     c.text.textContent = on ? [j.stopping ? "Stopping…" : PHASES[p.phase] || p.phase || "Starting", n > 1 && p.frame !== undefined ? `frame ${p.frame} (${i} of ${n})` : "", p.samples ? `${p.samples} of ${p.targetSamples} samples` : p.fraction !== undefined ? Math.round(f * 100) + "%" : "", left > 0 ? `about ${duration(left)} left` : "", p.ram ? bytes(p.ram) + " in use" : ""].filter(Boolean).join(" · ") + (n > 1 && j.kind === "bake" && j.result.last ? `\nLast frame: ${bytes(j.result.last.bytes)}` : "")
-      : j.state === "done" ? [`Done in ${duration(j.seconds)}`, j.kind === "render" && j.result.frames > 1 ? `${j.result.frames} pictures` : "", j.kind === "bake" && j.result.done?.bytes ? bytes(j.result.done.bytes) + (j.result.done.frames > 1 ? ` in ${j.result.done.frames} files` : "") : ""].filter(Boolean).join(" · ") : j.state === "stopped" ? "Stopped. Start it again to carry on with the remaining frames." : j.result.error || "Failed.";
+      : j.state === "done" ? [`Done in ${duration(j.seconds)}`, j.kind === "render" && j.result.frames > 1 ? `${j.result.frames} pictures` : "", j.kind === "bake" && j.result.done?.bytes ? bytes(j.result.done.bytes) + (j.result.done.frames > 1 ? ` in ${j.result.done.frames} files` : "") : ""].filter(Boolean).join(" · ") : j.state === "stopped" ? "Stopped. Start it again to carry on with the remaining frames." : plain(j.result.error || "Failed.");
     c.stop.classList.toggle("hidden", !on); c.close.classList.toggle("hidden", on);
     c.show.classList.toggle("hidden", !(j.result.last?.file || j.result.done?.path || (j.state === "done" && j.info.path)));
     c.view.classList.toggle("hidden", j.kind !== "render" || !j.result.last?.file); c.img.classList.toggle("large", !c.view.classList.contains("hidden"));

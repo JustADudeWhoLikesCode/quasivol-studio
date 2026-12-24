@@ -40,6 +40,7 @@ export const HINTS = {
   // Fractal: bake
   "Save the volume as": "Where the baked OpenVDB file goes. For animations, #### becomes the frame number.",
   "Bake": "Calculates the volume at full resolution and saves it as a file.",
+  "Bake one file instead": "Switches the animation off, so that a single volume is baked.",
   "Estimate size and time": "Tries a few small bakes and tells you how large the file gets and how long it takes. Saves nothing.",
   "Show file": "Shows the baked file in its folder.",
   "Draw the draft again": "Tries to calculate the quick draft once more.",
