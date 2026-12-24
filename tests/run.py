@@ -548,8 +548,9 @@ def check_hostile_files():
             s["output"].update(width=16, height=16, percent=1 if n > 1 else n)
         asked("numbers", "render", shot(volume(), absurd), "--output", os.path.join(d, f"n{i}"), "--device", "cpu", "--frames", "1")
     asked("a deep project", "project", "info", put("deep.quasi", '{"app":' * 100000), says="deep")
-    for i, f in enumerate(("(" * 5000, "-" * 30000 + "1", "2^" * 9000 + "2", "1" + "+1" * 50000, "sin(" * 4000, "keys(1 1" + ", 1 1" * 3000)):
-        asked("formula", "bake", "-q", "-r", "16", "--power=" + f[:100000], "-o", os.path.join(d, "f.vdb"), says="error")
+    # Windows allows 32,767 letters in a command.
+    for i, f in enumerate(("(" * 5000, "-" * 20000 + "1", "2^" * 9000 + "2", "1" + "+1" * 10000, "sin(" * 4000, "keys(1 1" + ", 1 1" * 3000)):
+        asked("formula", "bake", "-q", "-r", "16", "--power=" + f, "-o", os.path.join(d, "f.vdb"), says="error")
     # An entry that claims to be a thousand times larger than it can be.
     f = io.BytesIO()
     with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
