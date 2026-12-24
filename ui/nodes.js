@@ -170,7 +170,7 @@ function connect(from, output, to, input) {
   if (reaches(to, from)) return;
   edit(null, () => { g.links = g.links.filter(l => !(l.to === to && l.input === input)); g.links.push({ from, output, to, input }); });
 }
-export function removeSelected() {
+function removeSelected() {
   const g = graph(), gone = g.nodes.filter(n => N.sel.has(n.id) && n.type !== "output").map(n => n.id);
   if (gone.length) edit(null, () => { g.nodes = g.nodes.filter(n => !gone.includes(n.id)); g.links = g.links.filter(l => !gone.includes(l.from) && !gone.includes(l.to)); N.sel.clear(); });
 }
@@ -251,7 +251,6 @@ provide("nodes", {
   all: () => { const g = graph(); if (N.sel.size) N.sel.clear(); else g.nodes.forEach(n => N.sel.add(n.id)); refreshNodes(); }, fit: fitNodes,
   mute: () => edit(null, () => graph().nodes.forEach(n => { if (N.sel.has(n.id) && n.type !== "output") n.muted = !n.muted; })),
 });
-export const hasGraph = () => !!graph();
 export function initNodes() {
   const box = $("nodes");
   box.oncontextmenu = e => { e.preventDefault(); addMenu(e.clientX, e.clientY); };

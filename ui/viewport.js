@@ -116,7 +116,7 @@ export function retryDraft() { S.draft.key = S.draft.wanted = ""; refresh(); }
 
 // ================================================================ camera of the view
 const forward = a => mul(column(rotation(a), 2), -1);
-export function activeCamera() {
+function activeCamera() {
   if (View.camera) {
     const c = scene().camera, now = evaluate(c, S.frame, "focalLength");
     return { ...c, transform: now.transform, focalLength: c.keys.length ? now.value : c.focalLength, keys: [] };

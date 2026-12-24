@@ -50,7 +50,7 @@ export function drawJobs() {
 }
 const percent = j => { const p = j.progress || {}; return Math.round(100 * clamp01((((p.index || 1) - 1) + (p.fraction || 0)) / (p.count || 1))) + "%"; };
 // The page tabs also tell how far each step is: a check once baked, the percentage while something runs.
-export function drawSteps() {
+function drawSteps() {
   if (!S.doc) return;
   for (const b of $("tabs").children) {
     const on = Object.values(S.jobs).find(j => j.state === "running" && pageOf[j.kind] === b.dataset.page), baked = b.dataset.page === "bake" && isBaked();

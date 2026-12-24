@@ -18,6 +18,8 @@ It works **offline**. Nothing is sent anywhere: the window is a page that the pr
 
 ![The Fractal page with the graph editor](docs/images/fractal.jpg)
 
+![Meshes turned into fractals](docs/images/fractalize.jpg)
+
 ## Start
 
 There are no ready-made downloads yet; [building it](#build) takes about a minute. Then:
@@ -31,7 +33,8 @@ Tick **Advanced** in a panel to see all of its settings, and rest the pointer on
 defaults and changes any keyboard shortcut.
 
 **[The guide](docs/GUIDE.md)** explains every page; it is also in the app, under **Help > Guide**. Also: [keyboard shortcuts](docs/SHORTCUTS.md) ·
-[your own formulas](docs/KERNELS.md) · [the .quasi file](docs/FILE_FORMAT.md) · [how it is built](docs/ARCHITECTURE.md)
+[your own formulas](docs/KERNELS.md) · [the .quasi file](docs/FILE_FORMAT.md) · [how it is built](docs/ARCHITECTURE.md) ·
+[what is new](CHANGELOG.md)
 
 ## What it runs on
 
@@ -42,7 +45,7 @@ defaults and changes any keyboard shortcut.
 | Windows | Windows 10 or 11, 64-bit x86 with AVX2 | processor |
 
 Optional: Python with NumPy for Python formulas, a [Lean 4](https://lean-lang.org/install) toolchain for Lean formulas,
-Blender 4.2 or newer, Maya with Arnold, and Intel's Open Image Denoise to [remove noise](docs/GUIDE.md#removing-noise).
+Blender 4.2 or newer (also to Fractalize `.blend`, FBX, Alembic and USD files), Maya with Arnold, and Intel's Open Image Denoise to [remove noise](docs/GUIDE.md#removing-noise).
 
 > **How well tested is it?** Version 0.1 was made and used on a Mac with an Apple M4. On Linux and Windows the automatic checks
 > pass on GitHub's computers, and so does the Lean formula, but nobody has worked with the window there yet. Blender was tested
@@ -75,9 +78,14 @@ dist/quasivol-studio/install.sh     # adds it to your applications menu
 
 ```sh
 quasivol bake --resolution 512 --power 8 --output bulb.vdb
+quasivol bake --mesh horse.glb --freedom 0.4 --frames 1-48 --output horse_####.vdb
 quasivol render project.quasi --output frames --frames 1-120
 quasivol --help
 ```
+
+## Taking part
+
+Reports, ideas and changes are welcome: [how to](CONTRIBUTING.md) · [conduct](CODE_OF_CONDUCT.md) · [security problems](SECURITY.md)
 
 ## License
 

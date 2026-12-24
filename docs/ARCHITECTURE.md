@@ -20,6 +20,9 @@ serves to this computer only. On a Mac a small Swift app wraps that page; elsewh
 
 * **Bakes and final renders** run as separate `quasivol` processes, so stopping one can't harm the window.
 * **Kernels** are child processes that only iterate the formula; the engine makes the volume from their answers.
+* **Fractalize** (`engine/mesh`) works in the mesh's starting pose. For every point of a moving frame it looks up the distance to the
+  surface and the place it had at the start, so the pattern stays on the surface. The surface never moves farther than the
+  freedom allows. Blender's formats are first turned into one `.qvmesh` file by `integrations/blender/read_mesh.py`.
 * **Projects** are `.quasi` files ([FILE_FORMAT.md](FILE_FORMAT.md)): zip archives with a JSON project inside.
 * **The live view** renders in a thread of the server. Every change gets a number, and each picture says which change it shows,
   so an old picture never appears for a new scene.
@@ -35,4 +38,5 @@ serves to this computer only. On a Mac a small Swift app wraps that page; elsewh
 * The program listens on `127.0.0.1` only, answers only with the key of this start, and checks `Host` and `Origin`.
 * It never contacts another computer.
 * Programs that come with a project (kernels) run only after the person has agreed, each version once.
+* Files may be damaged or hostile: every size, index and number is checked when it is read, and `tests/run.py hostile` tries it.
 * The same settings give the same file, whatever the number of threads. A stopped and resumed render equals an uninterrupted one.

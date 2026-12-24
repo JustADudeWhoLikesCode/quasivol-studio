@@ -23,6 +23,5 @@ Picture readPicture(const std::string& path);
 
 // The file appears only once it is complete. premultiplied: noted in formats that can say so.
 void writePicture(const Picture& p, ImageFormat f, bool alpha, bool premultiplied, const std::string& path);
-std::string encodePng8(const uint8_t* rgba, int w, int h, bool alpha, int level = 3);
 
 }  // namespace qv

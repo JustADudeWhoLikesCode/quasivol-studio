@@ -59,7 +59,6 @@ class Renderer {
   bool sampleEmission = true;    // tests turn this off to compare with brute force
 
   FrameSource& source(const std::string& path);
-  void forgetSources() { sources_.clear(); }
   void releaseVolumes();
 
   // Brings everything in line with the scene. Only what changed is rebuilt.
@@ -81,7 +80,6 @@ class Renderer {
   Picture present(Resolved& r, Film& f, const OutputSettings& o, const BloomSettings& b, int w, int h, const PresentOptions& p);
 
   const std::vector<VTGridInfo>* grids(const std::string& volume) const;
-  bool worldBounds(const std::string& volume, double3& lo, double3& hi) const;
   bool localBounds(const std::string& volume, double3& lo, double3& hi) const;
   std::vector<double3> outline(const std::string& volume) const;  // points around what is really there, in the volume's own space
   struct BoundsCheck {

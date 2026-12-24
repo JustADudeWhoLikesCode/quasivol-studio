@@ -25,7 +25,7 @@ function inline(text, go) {
   if (at < text.length) out.push(text.slice(at));
   return out;
 }
-export function markdown(text, go) {
+function markdown(text, go) {
   const lines = text.replaceAll("\r", "").split("\n"), out = [];
   const cells = l => l.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(c => c.trim().replaceAll("\\|", "|"));
   for (let i = 0; i < lines.length;) {

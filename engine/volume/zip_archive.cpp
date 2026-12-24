@@ -182,7 +182,8 @@ struct VTZip {
     if (o > n || it.csize > n - o) throw Error(label + " is incomplete: " + it.name + " is cut off.");
     if (it.method != 0 && it.method != 8)
       throw Error("\"" + it.name + "\" uses a ZIP compression method that is not supported.");
-    if (it.method == 0 && it.csize != it.size) throw Error(label + " has a damaged entry: " + it.name);
+    // The method can't make anything more than 1032 times smaller, so such an entry lies about its size.
+    if ((it.method == 0 && it.csize != it.size) || it.size / 1040 > it.csize + 1) throw Error(label + " has a damaged entry: " + it.name);
     return p + o;
   }
 };

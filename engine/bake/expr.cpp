@@ -234,7 +234,9 @@ class Parser {
     n->value = v;
     return n;
   }
-  static NodeP bin(char op, NodeP a, NodeP b) {
+  NodeP bin(char op, NodeP a, NodeP b) {
+    if (++parts_ > 2000) fail("the formula is too long");
+    if (!err_.empty()) return a;
     auto n = std::make_shared<Expr::Node>();
     n->kind = Expr::Node::Bin;
     n->op = op;
@@ -323,7 +325,17 @@ class Parser {
       else return left;
     }
   }
+  // Every way to nest goes through here. A formula from a project of someone
+  // else must not use up the stack.
   NodeP unary() {
+    struct Level {
+      int& n;
+      ~Level() { --n; }
+    } level{++depth_};
+    if (depth_ > 200) {
+      fail("the formula is nested too deeply");
+      return num(0);
+    }
     if (accept('-')) {
       auto n = std::make_shared<Expr::Node>();
       n->kind = Expr::Node::Neg;
@@ -412,6 +424,7 @@ class Parser {
   size_t pos_ = 0;
   std::string err_;
   bool usesVar_ = false;
+  int depth_ = 0, parts_ = 0;
 };
 
 double evalNode(const Expr::Node& n, const ExprContext& ctx) {

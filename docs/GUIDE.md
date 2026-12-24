@@ -1,7 +1,8 @@
 # The guide
 
 [Install](#install) · [First steps](#first-steps) · [The window](#the-window) · [Fractal](#the-fractal-page) ·
-[Fractalize a mesh](#fractalize-a-mesh) · [Animation](#animation) · [Rotation and the cube](#rotation-and-the-cube) · [Baking](#baking) · [Scene](#the-scene-page) ·
+[Fractalize a mesh](#fractalize-a-mesh) · [Animation](#animation) · [Rotation and the cube](#rotation-and-the-cube) ·
+[Baking](#baking) · [Scene](#the-scene-page) ·
 [Shading](#the-shading-page) · [Rendering](#the-render-page) · [Files](#projects-and-files) ·
 [Blender and Maya](#blender-and-maya) · [Settings and undo](#settings-shortcuts-and-undo) ·
 [Commands](#without-the-window) · [Offline](#offline-and-private) · [Problems](#when-something-goes-wrong)
@@ -64,7 +65,11 @@ A Julia set can fall apart into dust. If it looks thin or full of holes, use few
 ![Above: a waving starfish at two moments, the pattern moves with it. Below: small copies of a ring on a ring, and a ball as a sponge](images/fractalize.jpg)
 
 Turns a mesh into a fractal that keeps its form. If the mesh moves, the fractal moves with it: the pattern sticks to the surface.
-On the **Fractal** page, open *Fractalize a mesh* and press
+
+![The Fractalize panel on the Fractal page](images/fractalize-page.jpg)
+
+To see one first, open **Examples > Fractal starfish**. For your own, go to *Fractalize a mesh* on the **Fractal** page, or press
+`Alt + I`, and choose
 
 * **Choose a mesh…** for a single file. If it is a `.blend` with several objects, you choose one. Every frame is taken with all
   modifiers. Your file is only read, never changed.
@@ -166,7 +171,7 @@ The **Bake** page calculates the volume and saves it as an OpenVDB file, which o
 * **Animations** are saved as one file per frame, `name_0001.vdb` and so on.
 * **Stopping** keeps the finished frames. Tick *Skip frames that are already there* to go on.
 * **ZIP every … frames** or *GB* (Advanced) collects the frames in ZIP files. The app opens those directly.
-* **Precision** *half* is enough for nearly everything; *float* doubles the size.
+* **Precision** *16-bit* is enough for nearly everything; *32-bit* doubles the size.
 
 If a setting that changes the shape is altered after baking, the app says so and shows a draft until you bake again.
 
@@ -292,6 +297,7 @@ picture shows for a few seconds what changed, and how long it took from the edit
 
 ```sh
 quasivol bake --resolution 1024 --power '4 + 4*t' --frames 1-120 --output bulb_####.vdb
+quasivol mesh scene.blend --object Horse --output horse.qvmesh   # with Blender; then bake --mesh horse.qvmesh
 quasivol render project.quasi --output frames --size 1920x1080 --samples 256
 quasivol render "frames/QuasiVol session.json"        # go on with a stopped render
 quasivol video frames bulb.mp4 --fps 24
@@ -311,7 +317,7 @@ project's checks runs it with the network switched off.
 Only these need the internet, and only when you use them: links that open in your browser, and building on Windows, which
 downloads zlib once.
 
-Settings, rescue copies and undo steps are in `~/Library/Application Support/QuasiVol Studio` (Mac),
+Settings, rescue copies, undo steps and meshes that came out of Blender files are in `~/Library/Application Support/QuasiVol Studio` (Mac),
 `~/.local/share/quasivol-studio` (Linux) or `%LOCALAPPDATA%\QuasiVol Studio` (Windows).
 
 **Before you share a project**, pack it. Then it names no folders of your computer. A formula of your own is inside in any case.
@@ -323,6 +329,9 @@ Settings, rescue copies and undo steps are in `~/Library/Application Support/Qua
 | The picture is black | Is there a light, and is *Exposure* 0? Is the density above 0? |
 | It looks blocky | You see the draft. Bake it, or raise *Draft of the fractal* in the settings |
 | Holes in the shape | Lower *Skip empty space by* (Bake > Speed and memory, Advanced). Formulas of your own need this more often |
+| A Fractalized mesh looks like the plain mesh | Raise *Freedom*, or bake at a higher resolution: the draft can't show fine details |
+| The pattern slides over a moving mesh | Its points change from frame to frame. Take the `.blend` itself instead of a folder of files |
+| "The mesh is far too large" in one frame | A damaged point far away. Look at that frame in the program that made it |
 | Not enough memory | Lower the resolution, or set *Memory* of the volume to *Compact* |
 | Bright dots in the image | Lower *Limit bright spots* (Quality, Advanced), or use more samples |
 | Python, Lean, a compiler or Blender isn't found | Set its path under *Edit > Settings > Programs* |

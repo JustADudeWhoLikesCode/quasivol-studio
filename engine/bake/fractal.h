@@ -57,7 +57,6 @@ class Evaluator {
 
   uint64_t iterations() const { return iters_; }
   uint64_t samples() const { return samples_; }
-  void resetCounters() { iters_ = samples_ = 0; }
   bool fastPath() const { return intPower_ > 0; }
 
   struct Lanes;

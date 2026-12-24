@@ -4,7 +4,7 @@ import { S, h, toast } from "./core.js";
 import { pref } from "./prefs.js";
 import { COMMAND_HINTS } from "./hints.js";
 
-export const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 export const AREAS = [["app", "Everywhere"], ["graph", "Graph editor"], ["view", "Scene view"], ["nodes", "Material nodes"]];
 // area, id, label, keys. "Mod" is Command on a Mac and Ctrl elsewhere.
 const TABLE = [

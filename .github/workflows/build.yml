@@ -1,4 +1,6 @@
 # Builds and checks every change on the three systems, and keeps the results for 30 days.
+# Everything that is downloaded has a fixed version, and a checksum where one is possible. To update an action,
+# look up the commit of its newest release and change both the commit and the comment behind it.
 name: Build
 on:
   push:
@@ -10,48 +12,72 @@ on:
         default: ""
 permissions:
   contents: read
+concurrency:  # a newer change to the same branch replaces the running check
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.only }}
+  cancel-in-progress: true
+env:
+  NUMPY: numpy==2.5.5
 jobs:
   mac:
     if: ${{ !inputs.only || contains(inputs.only, 'mac') }}
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - run: python3 -m pip install --break-system-packages numpy
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { persist-credentials: false }
+      - run: 'python3 -m pip install --break-system-packages --only-binary=:all: "$NUMPY"'
       - run: make -j4 -k && make app
       - run: make test
       - run: ditto -c -k --keepParent "dist/QuasiVol Studio.app" QuasiVol-Studio-mac.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with: { name: mac, path: QuasiVol-Studio-mac.zip, retention-days: 30 }
   linux:
     if: ${{ !inputs.only || contains(inputs.only, 'linux') }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { persist-credentials: false }
       - run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev python3-numpy
       - run: make -j4 -k && make app
       - run: make test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with: { name: linux, path: "dist/*.tar.gz", retention-days: 30 }
   windows:
     if: ${{ !inputs.only || contains(inputs.only, 'windows') }}
     runs-on: windows-2022
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: ilammy/msvc-dev-cmd@v1
-      - run: choco install ninja -y
-      - run: python -m pip install numpy
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { persist-credentials: false }
+      - name: Set up Visual Studio's tools
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $before = @{}; Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            $name, $value = $_ -split "=", 2
+            if ($name -and $before[$name] -ne $value) { "$name=$value" >> $env:GITHUB_ENV }
+          }
+      - run: 'python -m pip install --only-binary=:all: $env:NUMPY'
       - run: .\build.ps1 -Package -Test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with: { name: windows, path: "dist/*.zip", retention-days: 30 }
   lean:
     if: ${{ !inputs.only || contains(inputs.only, 'lean') }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { persist-credentials: false }
       - run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
-      - run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.37.1
+      - name: Install Lean 4.37.1 with elan 4.5.0
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfLO https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz
+          echo "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  elan-x86_64-unknown-linux-gnu.tar.gz" | sha256sum -c
+          tar xf elan-x86_64-unknown-linux-gnu.tar.gz
+          ./elan-init -y --default-toolchain leanprover/lean4:v4.37.1
           "$HOME/.elan/bin/lean" --version  # downloads Lean now, so that the test doesn't wait for it
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: make -j4 -k
-      - run: python3 tests/run.py languages
+      - run: python3 tests/run.py languages fractalize

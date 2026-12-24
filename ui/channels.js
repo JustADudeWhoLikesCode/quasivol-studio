@@ -40,7 +40,7 @@ export const CHANNELS = {
 export const GRIDS = { density: "density", trap: "color pattern (trap)", iteration: "steps (iteration)", glow: "halo (glow)" };
 // What the engine accepts, which can be more than the slider shows.
 const LIMITS = { power: [1, 32], iterations: [1, 500], bailout: [1.05, 1000], edge: [0, 64], density_scale: [0, Infinity], glow_radius: [0.0001, Infinity], freedom: [0, 1], detail_size: [0.02, 4], growth: [-1, 1], mesh_levels: [0, 8], roughness: [0, 1], spiral: [-20, 20], mesh_limit: [0, 100] };
-export const limitsOf = key => LIMITS[key] || [-Infinity, Infinity];
+const limitsOf = key => LIMITS[key] || [-Infinity, Infinity];
 export const within = (key, v) => Math.min(limitsOf(key)[1], Math.max(limitsOf(key)[0], v));
 export const limitText = key => { const [a, b] = limitsOf(key), n = CHANNELS[key].label; return b === Infinity ? `${n} can't be less than ${a}.` : `${n} goes from ${a} to ${b}.`; };
 // The first frame at which a formula or curve leaves those limits, or null.
@@ -187,7 +187,7 @@ export function toggleKey(key) {
   A.ch = key;
   changed();
 }
-export function removeKeys(key, test) {
+function removeKeys(key, test) {
   const c = C()[key], now = round4(valueAt(key));
   c.keys = c.keys.filter(k => !test(k));
   if (!c.keys.length) { delete C()[key]; put(key, String(now)); synced[key] = chanText(key); }

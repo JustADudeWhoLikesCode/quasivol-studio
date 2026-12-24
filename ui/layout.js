@@ -14,7 +14,7 @@ const boxOf = { side: "side", dock: "dock", key: "keypanel", chan: "chanlist" };
 const HIDE = { hideSide: "noside", hideKey: "nokey", hideChannels: "nochan" };
 const sizes = () => S.settings.layout ||= {};
 
-export function applyLayout() {
+function applyLayout() {
   const l = sizes(), root = document.documentElement;
   for (const [k, p] of Object.entries(PARTS)) root.style.setProperty("--" + k, (l[k] || p.start) + "px");
   for (const [k, c] of Object.entries(HIDE)) document.body.classList.toggle(c, !!l[k]);

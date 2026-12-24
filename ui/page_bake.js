@@ -13,7 +13,7 @@ const running = () => Object.values(S.jobs).some(j => ["bake", "bake-estimate"].
 const settingsKey = () => { const s = fractalSettings(); delete s.output; return JSON.stringify(s); };
 
 const named = p => (p.includes("#") ? `${baseName(p).replace(/_?#+/, "")}, one file per frame` : baseName(p));
-export function outputPath() {
+function outputPath() {
   const o = F().output || "";
   if (!o) return "";
   const p = o.replace(/\.vdb$/i, "");

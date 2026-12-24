@@ -26,7 +26,6 @@ class SpillStream {
   bool append(const uint8_t* data, size_t n);
   uint64_t size() const { return total_; }
   uint64_t bytesOnDisk() const { return onDisk_; }
-  uint64_t bytesInMemory() const { return memBytes_; }
   bool failed() const { return failed_; }
   const std::string& error() const { return err_; }
 

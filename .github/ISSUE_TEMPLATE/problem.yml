@@ -1,0 +1,48 @@
+name: Something doesn't work
+description: A crash, a wrong picture, or anything that isn't as you expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for telling us. Everything you write and attach here is public.
+        **Found a security problem?** Please don't report it here, see [SECURITY.md](../blob/main/SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A picture helps. If the app showed a message, copy it.
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      placeholder: |
+        1. Open Examples > Power morph
+        2. ...
+    validations: { required: true }
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your system
+      options: [Mac with Apple chip, Mac with Intel chip, Windows, Linux]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: Help > About shows the app's. Add that of your system, and of Blender or Maya if it is about them.
+      placeholder: QuasiVol Studio 0.1.0, macOS 15.5, Blender 4.2
+    validations: { required: true }
+  - type: textarea
+    id: file
+    attributes:
+      label: A project that shows it
+      description: Optional. Put the .quasi file in a .zip and drop it here. Unless it is packed, a project names the folders of the files it uses.
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before you send it
+      options:
+        - label: The text and files have nothing in them that should stay private.
+          required: true

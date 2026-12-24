@@ -76,6 +76,7 @@ OpenedProject openProject(const std::string& path) {
       }
       const int i = z->find("project.json");
       if (i < 0) throw Error(fileName(path) + " is not a QuasiVol project.");
+      if (z->entries[size_t(i)].size > (256u << 20)) throw Error(fileName(path) + " is damaged: its settings are far too large.");
       text = z->read(i)->text();
     }
     if (!Json::parse(text, r.doc, err) || !r.doc.isObject() || r.doc["app"].string("") != "QuasiVol Studio") throw Error(fileName(path) + " is not a QuasiVol project" + (err.empty() ? "." : ": " + err));

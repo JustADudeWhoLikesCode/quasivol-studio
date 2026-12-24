@@ -22,8 +22,10 @@ language; save it under a name of your own. The examples are in `kernels/`:
 Python needs NumPy. C++ and Lean are compiled the first time and kept, so later bakes start at once. If a tool isn't found,
 set its path under **Edit > Settings > Programs**.
 
+**On a mesh.** With *Fractalize a mesh* and the style *Fractal skin*, your formula is wrapped around the mesh.
+
 **Speed.** The built-in formula is by far the fastest. As an example, 256 voxels on an Apple M4 take 0.1 seconds built in,
-0.7 as a C++ kernel and 3 in Python. Use a small resolution while you try things.
+0.6 as a C++ kernel and 3 in Python. Use a small resolution while you try things.
 
 ## Python
 

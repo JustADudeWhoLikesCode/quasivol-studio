@@ -60,19 +60,27 @@ QV_INFO(float, 2) QV_INFO(float, 3) QV_INFO(float, 4) QV_INFO(int, 2) QV_INFO(in
 QV_INFO(uint, 2) QV_INFO(uint, 3) QV_INFO(uint, 4)
 #undef QV_INFO
 
+// As on the graphics card: too large numbers become the largest, NaN becomes 0.
+template <class E, class T>
+inline __attribute__((always_inline)) E toElement(T x) {
+  if constexpr (std::is_same_v<E, int> && std::is_same_v<T, float>)
+    return x >= 2147483648.f ? 2147483647 : x > -2147483648.f ? int(x) : x == x ? -2147483647 - 1 : 0;
+  else return E(x);
+}
+
 // vec<float3>(a, b, c), vec<float4>(xyz, w), vec<float3>(1), vec<uint3>(anInt3)
 template <class V, class... A>
 inline __attribute__((always_inline)) V vec(A... a) {
   using E = typename VecInfo<V>::E;
   V r;
   if constexpr (sizeof...(A) == 1 && ((VecInfo<A>::n == 1) && ...)) {
-    r = (V)((E(a), ...));
+    r = (V)((toElement<E>(a), ...));
   } else {
     int i = 0;
     auto put = [&](auto x) {
-      if constexpr (VecInfo<decltype(x)>::n == 1) r[i++] = E(x);
+      if constexpr (VecInfo<decltype(x)>::n == 1) r[i++] = toElement<E>(x);
       else
-        for (int k = 0; k < VecInfo<decltype(x)>::n; k++) r[i++] = E(x[k]);
+        for (int k = 0; k < VecInfo<decltype(x)>::n; k++) r[i++] = toElement<E>(x[k]);
     };
     (put(a), ...);
   }

@@ -91,7 +91,7 @@ function reads(key) {
 }
 const unread = () => ["power", "iterations", "phi_phase", "theta_phase", "bailout"].filter(k => !reads(k)).map(k => CHANNELS[k].label);
 const own = () => S.hello.kernels.filter(k => k.language === get("engine"));
-export const editFormula = () => editKernel(get("kernel") || own().find(k => /^mandelbulb\./i.test(k.name)).path);
+const editFormula = () => editKernel(get("kernel") || own().find(k => /^mandelbulb\./i.test(k.name)).path);
 on("edit-formula", editFormula);
 async function editKernel(path, fresh) {
   try {

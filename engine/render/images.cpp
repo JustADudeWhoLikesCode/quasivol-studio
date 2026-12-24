@@ -565,15 +565,6 @@ Picture readPicture(const std::string& path) {
   throw Error("The image " + fileName(path) + " has a format that can't be read here. Use an .hdr file, or an .exr with ZIP, RLE or no compression.");
 }
 
-std::string encodePng8(const uint8_t* rgba, int w, int h, bool alpha, int level) {
-  const int c = alpha ? 4 : 3;
-  Bytes b(size_t(w) * size_t(h) * size_t(c));
-  for (size_t i = 0; i < size_t(w) * size_t(h); i++)
-    for (int k = 0; k < c; k++) b[i * size_t(c) + size_t(k)] = rgba[i * 4 + size_t(k)];
-  const Bytes o = png(b, w, h, c, 8, level);
-  return {reinterpret_cast<const char*>(o.data()), o.size()};
-}
-
 void writePicture(const Picture& p, ImageFormat f, bool alpha, bool premultiplied, const std::string& path) {
   if (f == ImageFormat::exrHalf || f == ImageFormat::exrFull) return save(exr(p, f == ImageFormat::exrHalf, alpha), path);
   const int channels = alpha && f != ImageFormat::jpeg ? 4 : 3, bits = f == ImageFormat::png8 || f == ImageFormat::jpeg ? 8 : 16;

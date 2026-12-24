@@ -809,13 +809,6 @@ Picture Renderer::present(Resolved& r, Film& f, const OutputSettings& o, const B
 
 // ------------------------------------------------------------------ measuring
 
-bool Renderer::worldBounds(const std::string& id, double3& lo, double3& hi) const {
-  const auto i = volumes_.find(id);
-  if (i == volumes_.end() || i->second->gridKey.empty()) return false;
-  const Volume& s = *i->second;
-  s.refToWorld().box(d3(0), d3(s.boxDim[0], s.boxDim[1], s.boxDim[2]), lo, hi);
-  return true;
-}
 std::vector<double3> Renderer::outline(const std::string& id) const {
   std::vector<double3> r;
   if (const auto i = volumes_.find(id); i != volumes_.end())

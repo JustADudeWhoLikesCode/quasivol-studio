@@ -172,18 +172,19 @@ QV_NAMES(ImageFormat, "png8|PNG 8-bit", "png16|PNG 16-bit", "exr16|OpenEXR 16-bi
 QV_NAMES(AlphaMode, "straight|Straight", "premultiplied|Premultiplied")
 QV_NAMES(KeyCurve, "smooth|Smooth", "linear|Linear", "constant|Hold")
 
+// Projects can come from anyone: no number may become infinite or absurd.
+float sane(double v) { return std::isfinite(v) ? float(std::clamp(v, -1e12, 1e12)) : 0.f; }
 struct Reader {
   const Json& j;
   void operator()(const char* k, bool& v) { v = j[k].boolean(v); }
   void operator()(const char* k, int& v) { v = j[k].integer(v); }
   void operator()(const char* k, float& v) {
-    const double d = j[k].number(double(v));
-    if (std::isfinite(d)) v = float(d);
+    v = sane(j[k].number(double(v)));
   }
   void operator()(const char* k, std::string& v) { v = j[k].string(v); }
   void operator()(const char* k, V3& v) {
     if (j[k].size() >= 3)
-      for (int i = 0; i < 3; i++) v[i] = float(j[k][i].number(double(v[i])));
+      for (int i = 0; i < 3; i++) v[i] = sane(j[k][i].number(double(v[i])));
   }
   template <class E>
     requires std::is_enum_v<E>
@@ -311,8 +312,8 @@ NodeGraph nodeGraphFrom(const Json& j) {
     o.x = n["x"].number(), o.y = n["y"].number();
     for (const auto& [k, v] : n["values"].members()) {
       auto& to = o.values[k];
-      if (v.isNumber()) to.push_back(float(v.number()));
-      for (const Json& i : v.items()) to.push_back(float(i.number()));
+      if (v.isNumber()) to.push_back(sane(v.number()));
+      for (const Json& i : v.items()) to.push_back(sane(i.number()));
     }
     for (const auto& [k, v] : n["options"].members()) o.options[k] = v.string();
     if (const Json& r = n["ramp"]; r.isObject()) {
@@ -320,8 +321,8 @@ NodeGraph nodeGraphFrom(const Json& j) {
       o.ramp.mode = r["mode"].string("Linear");
       for (const Json& s : r["stops"].items()) {
         RampStop q;
-        q.position = float(s["position"].number());
-        for (int i = 0; i < 4; i++) q.color[i] = float(s["color"][i].number(i == 3 ? 1 : 0));
+        q.position = sane(s["position"].number());
+        for (int i = 0; i < 4; i++) q.color[i] = sane(s["color"][i].number(i == 3 ? 1 : 0));
         o.ramp.stops.push_back(q);
       }
     }
@@ -389,6 +390,17 @@ Scene Scene::from(const Json& j) {
   fix(s.volumes, "volume");
   fix(s.lights, "light");
   std::sort(s.camera.keys.begin(), s.camera.keys.end(), [](const Key& a, const Key& b) { return a.frame < b.frame; });
+  // The same limits as in the window.
+  auto within = [](int& v, int lo, int hi) { v = std::clamp(v, lo, hi); };
+  within(s.output.width, 1, 32768), within(s.output.height, 1, 32768), within(s.output.percent, 1, 1000);
+  within(s.output.checkpointSeconds, 0, 1000000);
+  auto& t = s.timeline;
+  within(t.start, -1000000, 1000000), within(t.end, -1000000, 1000000), within(t.current, -1000000, 1000000);
+  within(t.step, 1, 1000000), within(t.fps, 1, 1000);
+  within(s.render.samples, 1, 1000000), within(s.render.viewportSamples, 1, 1000000), within(s.render.minSamples, 0, 1000000);
+  within(s.render.maxBounces, 0, 1024), within(s.render.rouletteStart, 0, 1024), within(s.render.maxSteps, 1, 1000000);
+  within(s.render.simplifyAfter, 0, 1000000);
+  for (VolumeObject& v : s.volumes) within(v.frameOffset, -1000000, 1000000);
   return s;
 }
 Json Scene::json() const {

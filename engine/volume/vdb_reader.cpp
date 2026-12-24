@@ -1131,31 +1131,6 @@ int32_t vt_grid_outline(const VTGridData* d, int32_t n, const double* dir, doubl
   return n > 0 && best[0] > -INFINITY;
 }
 
-float vt_grid_value(const VTGridData* d, int32_t x, int32_t y, int32_t z) {
-  int32_t k[3] = {(x >> 7) - d->topMin[0], (y >> 7) - d->topMin[1], (z >> 7) - d->topMin[2]};
-  for (int i = 0; i < 3; i++)
-    if (k[i] < 0 || k[i] >= d->topDim[i]) return d->background;
-  Entry e = static_cast<Entry*>(d->top)[(size_t(k[0]) * d->topDim[1] + k[1]) * d->topDim[2] + k[2]];
-  if (e.x >> 29 == 7) {
-    uint32_t s = ((x >> 3 & 15) << 8) | ((y >> 3 & 15) << 4) | (z >> 3 & 15);
-    e = static_cast<Entry*>(d->nodes)[size_t(e.x & 0x1fffffff) * 4096 + s];
-  }
-  uint32_t code = e.x >> 29, o = ((x & 7) << 6) | ((y & 7) << 3) | (z & 7);
-  float lo = halfLo(e.y), hi = halfHi(e.y);
-  if (code == 0) return lo * d->valueScale;
-  const uint8_t* p = static_cast<uint8_t*>(d->leaves) + (size_t(e.x & 0x1fffffff) << 6);
-  float v = 0;
-  if (code == 1) v = bitOn(p, o) ? hi : lo;
-  if (code == 2) v = lo + (hi - lo) * float((p[o >> 1] >> ((o & 1) * 4)) & 15) / 15.f;
-  if (code == 3) v = lo + (hi - lo) * float(p[o]) / 255.f;
-  if (code == 4) {
-    qv::Half h;
-    memcpy(&h, p + o * 2, 2);
-    v = h;
-  }
-  return v * d->valueScale;
-}
-
 // ---------------------------------------------------------------- repacking
 
 int32_t vt_vdb_repack(const VTFile* f, int32_t levels, int32_t expand, int32_t threads, const volatile int32_t* cancel,

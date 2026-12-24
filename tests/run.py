@@ -12,10 +12,12 @@ import concurrent.futures
 import copy
 import csv
 import http.client
+import io
 import json
 import math
 import os
 import platform
+import random
 import re
 import shutil
 import signal
@@ -487,6 +489,96 @@ def check_shared_projects_run_nothing():
     finally:
         s.close()
         shutil.rmtree(beside, ignore_errors=True)
+
+
+def damaged(r, data, zones=()):
+    """The same bytes with a few random mistakes."""
+    b = bytearray(data)
+    for _ in range(r.choice((1, 2, 5, 20))):
+        lo, hi = r.choice(zones) if zones and r.random() < 0.7 else (0, len(b))
+        i = min(len(b) - 1, r.randrange(lo, max(lo + 1, min(hi, len(b)))))
+        how = r.random()
+        if how < 0.5:
+            b[i] = r.choice((0, 1, 127, 128, 255))
+        elif how < 0.85:
+            b[i:i + 4] = struct.pack("<I", r.choice((0, 1, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF)))
+        elif len(b) > 100:
+            del b[i:i + r.randrange(1, 64)]
+    return bytes(b[:r.randrange(len(b))] if r.random() < 0.1 else b)
+
+
+def check_hostile_files():
+    """Files from strangers may be refused, but must not crash the program or write where they like."""
+    d, r = folder("hostile"), random.Random(1)
+    jobs = []
+
+    def put(name, content):
+        p = os.path.join(d, name)
+        with open(p, "wb") as f:
+            f.write(content if isinstance(content, bytes) else content.encode())
+        return p
+
+    def asked(name, *command, says=""):
+        jobs.append((name, command, says))
+
+    def shot(path, change=None):
+        def tiny(s):
+            s["render"].update(samples=1, denoise="off")
+            if change:
+                change(s)
+        return project(os.path.join(d, f"shot{len(jobs)}.quasi"), path, tiny, width=24, height=16)
+
+    good = open(volume(), "rb").read()
+    for i in range(30):
+        asked("volume", "render", shot(put(f"v{i}.vdb", damaged(r, good, ((0, 1500),)))), "--output", os.path.join(d, f"v{i}"), "--device", "cpu")
+    picture = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 8 +X 16\n" + b"".join(b"\2\2\0\x10" + b"".join(bytes([144, 9 * y + c]) for c in range(4)) for y in range(8))
+    for i in range(15):
+        p = put(f"h{i}.hdr", damaged(r, picture))
+        asked("sky picture", "render", shot(volume(), lambda s: s["environment"].update(mode="hdri", hdriPath=p)), "--output", os.path.join(d, f"h{i}"), "--device", "cpu")
+    plain = open(project(os.path.join(d, "good.quasi"), "packed:volumes/a.vdb"), "rb").read()
+    for i in range(30):
+        asked("project", "project", "info", put(f"p{i}.quasi", damaged(r, plain, ((0, 100), (len(plain) - 250, len(plain))))))
+    # Numbers no one would choose.
+    for i, n in enumerate((1e308, -1e308, 2**31 - 1, -2**31, 0, 1e-300)):
+        def absurd(s):
+            s["output"].update(percent=n, checkpointSeconds=n, exposure=n, gamma=n)
+            s["camera"].update(focalLength=n, focusDistance=n, fStop=n)
+            s["volumes"][0]["transform"].update(position=[n, 0, 0])
+            s["timeline"].update(step=n, fps=n)
+            s["output"].update(width=16, height=16, percent=1 if n > 1 else n)
+        asked("numbers", "render", shot(volume(), absurd), "--output", os.path.join(d, f"n{i}"), "--device", "cpu", "--frames", "1")
+    asked("a deep project", "project", "info", put("deep.quasi", '{"app":' * 100000), says="deep")
+    for i, f in enumerate(("(" * 5000, "-" * 30000 + "1", "2^" * 9000 + "2", "1" + "+1" * 50000, "sin(" * 4000, "keys(1 1" + ", 1 1" * 3000)):
+        asked("formula", "bake", "-q", "-r", "16", "--power=" + f[:100000], "-o", os.path.join(d, "f.vdb"), says="error")
+    # An entry that claims to be a thousand times larger than it can be.
+    f = io.BytesIO()
+    with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("project.json", b"{}" + b" " * 5000)
+    lie = f.getvalue().replace(struct.pack("<I", 5002), struct.pack("<I", 0xFFFFFFF0))
+    asked("a lie about the size", "project", "info", put("lie.quasi", lie), says="error")
+
+    def one(job):
+        name, command, says = job
+        p = run(EXE, *command, ok=False, timeout=60)
+        return name, p.returncode, p.stdout + p.stderr, says
+
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        for name, code, text, says in pool.map(one, jobs):
+            need(code in (0, 1, 2), f"{name}: exit {code} {text[-300:]}")
+            need(says in text.lower(), f"{name}: says {text[-200:]}")
+    # Entries whose names lead out of the folder.
+    s = json.loads(zipfile.ZipFile(os.path.join(d, "good.quasi")).read("project.json"))
+    for i, name in enumerate(("../../out.vdb", "volumes/../../../out.vdb", "/" + d.replace("\\", "/").lstrip("/") + "/out.vdb", "..\\..\\out.vdb", "volumes/..\\..\\..\\out.vdb")):
+        p = os.path.join(d, f"names{i}.quasi")
+        s["scene"]["volumes"][0]["path"] = "packed:" + name
+        with zipfile.ZipFile(p, "w") as z:
+            z.writestr("project.json", json.dumps(s))
+            z.writestr(name, good)
+        to = folder(f"hostile/names{i}/in/side")
+        run(EXE, "project", "unpack", p, to, ok=False)
+        strays = [os.path.join(a, f) for a, _, fs in os.walk(WORK) for f in fs if "out.vdb" in f and "side" not in a]
+        need(not strays, f"{name} was written to {strays}")
+    return f"{len(jobs)} files"
 
 
 def check_offline():

@@ -285,13 +285,16 @@ float DenseField::sample(const Vec3f& p, Vec3f& g) const {
 }
 
 bool MeshFrame::sample(const Vec3f& p, float& distance, Vec3f& rest) const {
-  int c[3], k[3];
-  float f[3];
+  int c[3] = {}, k[3] = {};
+  float f[3] = {};
   bool in = true;
   for (int a = 0; a < 3; ++a) {
     const float t = (p[a] - far_.lo[a]) / cell_;
-    const int i = int(std::floor(t));
-    in = in && i >= 0 && i < (far_.n[a] - 1) * 8;
+    if (!(t >= 0 && t < float((far_.n[a] - 1) * 8))) {
+      in = false;
+      break;
+    }
+    const int i = int(t);
     c[a] = i >> 3, k[a] = i & 7, f[a] = t - float(i);
   }
   const int32_t brick = in ? index_[(size_t(c[0]) * size_t(far_.n[1] - 1) + size_t(c[1])) * size_t(far_.n[2] - 1) + size_t(c[2])] : -1;
@@ -819,8 +822,11 @@ std::shared_ptr<const MeshFrame> MeshShape::frame(double at, float cell, float r
   const float pad = reach / smallest + half_ + C.cell;
   for (int a = 0; a < 3; ++a) {
     C.lo[a] = F.lo[a] - pad;
-    C.n[a] = std::max(2, int(std::ceil((F.hi[a] - F.lo[a] + 2 * pad) / C.cell)) + 1);
+    const float cells = std::ceil((F.hi[a] - F.lo[a] + 2 * pad) / C.cell);
+    if (!(cells < 4096)) throw std::runtime_error("in one frame the mesh is far too large compared with the others. Is a point of it damaged?");
+    C.n[a] = std::max(2, int(cells) + 1);
   }
+  if (double(C.n[0]) * C.n[1] * C.n[2] > 5e8) throw std::runtime_error("in one frame the mesh is far too large compared with the others. Is a point of it damaged?");
   auto onGuide = [&](const MeshTree::Hit& h, const Vec3f& p) {
     if (!guided) return h;
     MeshTree::Hit g;

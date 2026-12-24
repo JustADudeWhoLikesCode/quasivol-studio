@@ -2,6 +2,30 @@
 
 ## 0.1.0
 
-The first version. Joins a fractal baker and a volume renderer in one program: five pages from the fractal to the finished
-picture, a graph editor and material nodes, formulas in C++, Python and Lean 4, `.quasi` projects that can hold their volumes,
-and exchange with Blender and Maya.
+The first version. It joins a fractal baker and a volume renderer in one program.
+
+**Make**
+
+* Mandelbulbs, Julia sets, and formulas of your own in C++, Python or Lean 4, saved as OpenVDB volumes.
+* **Fractalize**: any mesh, still or animated, becomes a fractal that keeps its form and moves with it. From OBJ, STL, PLY and
+  glTF files, folders with one file per frame, and with Blender's help `.blend`, FBX, Alembic and USD files. *Freedom* sets how far it may change.
+* Keyframes for nearly every value, a graph editor that works like Blender's, and formulas such as `2 + 10*t`.
+
+**Show**
+
+* A path tracer with material nodes, lights, skies and HDRI pictures. It renders on Apple graphics cards and on every processor.
+* PNG, TIFF, JPEG and OpenEXR pictures, sequences and videos. A stopped render goes on where it was.
+
+**Work**
+
+* Five pages from the fractal to the finished picture, hover texts for everything, *Advanced* settings in every panel.
+* `.quasi` projects that can hold their volumes, compressed. Undo that survives closing the app. Shortcuts you can change.
+* Exchange with Blender and Maya. Eight examples.
+* Works offline. Formulas from other people's projects only run after you agreed.
+
+**Known limits**
+
+* Nobody has worked with the window on Linux or Windows yet; there, only the automatic checks ran.
+* The Maya tools were checked against a stand-in, not in Maya.
+* On Linux and Windows rendering uses the processor only.
+* There are no ready-made downloads yet.

@@ -5,7 +5,7 @@ import { S, $, emit } from "./core.js";
 import { CHANS, CHANNELS, get, valueAt, errorOf } from "./channels.js";
 
 const V = { yaw: 0.64, pitch: 0.42, half: 1.45, scale: 1, ok: false, queued: false, moving: false };
-export const VIEWS = { angle: [0.64, 0.42], front: [0, 0], side: [Math.PI / 2, 0], top: [0, Math.PI / 2] };
+const VIEWS = { angle: [0.64, 0.42], front: [0, 0], side: [Math.PI / 2, 0], top: [0, Math.PI / 2] };
 const PV_FS = `precision highp float;
 uniform vec2 res; uniform float hw, P, M, B, TH, PH, MX; uniform vec3 J, R, U, F; uniform int IT; uniform bool LAT; uniform float ED;
 float trap; bool solid;
