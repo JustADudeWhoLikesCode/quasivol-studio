@@ -6,6 +6,10 @@ To make your own formula, copy the file, change `next`, and choose the copy unde
 Fractal > Advanced > Formula file. See docs/KERNELS.md.
 -/
 
+/-- Larger than any distance. Numbers like this one need a name of their own: written inside
+the formula, Lean works them out again at every step, which is hundreds of times slower. -/
+def huge : Float := 1e300
+
 structure Settings where
   power : Float := 8
   maxSteps : Nat := 12
@@ -42,7 +46,7 @@ structure Orbit where
   let flat := size * (if s.standard then Float.sin theta else Float.cos theta)
   let up := size * (if s.standard then Float.cos theta else Float.sin theta)
   let grown := s.power * Float.pow r (s.power - 1) * dr + (1 - s.juliaMix)
-  (⟨flat * Float.cos phi + c.x, flat * Float.sin phi + c.y, up + c.z⟩, if grown < 1e300 then grown else 1e300)
+  (⟨flat * Float.cos phi + c.x, flat * Float.sin phi + c.y, up + c.z⟩, if grown < huge then grown else huge)
 
 @[inline] def trapValue (s : Settings) (p : Point) (r : Float) : Float :=
   match s.trap with
@@ -68,7 +72,7 @@ def follow (s : Settings) (c : Point) : Nat → Nat → Point → Float → Floa
 def iterate (s : Settings) (p : Point) : Orbit :=
   let m := s.juliaMix
   let c : Point := ⟨(1 - m) * p.x + m * s.juliaX, (1 - m) * p.y + m * s.juliaY, (1 - m) * p.z + m * s.juliaZ⟩
-  follow s c s.maxSteps 0 p 1 1e300
+  follow s c s.maxSteps 0 p 1 huge
 
 /-! The rest talks to QuasiVol Studio. -/
 
@@ -84,19 +88,15 @@ def getU32 (b : ByteArray) (i : Nat) : Nat :=
 def putU32 (b : ByteArray) (n : Nat) : ByteArray :=
   (((b.push n.toUInt8).push (n / 256).toUInt8).push (n / 65536).toUInt8).push (n / 16777216).toUInt8
 
-@[inline] def getFloat (b : ByteArray) (i : Nat) : Float := Id.run do
-  let mut v : UInt64 := 0
-  for k in [0:8] do
-    v := (v <<< 8) ||| (b.get! (i + 7 - k)).toUInt64
-  return Float.ofBits v
+@[inline] def getFloat (b : ByteArray) (i : Nat) : Float :=
+  let at' (k : Nat) : UInt64 := (b.get! (i + k)).toUInt64
+  Float.ofBits (at' 0 ||| (at' 1 <<< 8) ||| (at' 2 <<< 16) ||| (at' 3 <<< 24)
+    ||| (at' 4 <<< 32) ||| (at' 5 <<< 40) ||| (at' 6 <<< 48) ||| (at' 7 <<< 56))
 
-@[inline] def putFloat (b : ByteArray) (x : Float) : ByteArray := Id.run do
-  let mut v := x.toBits
-  let mut b := b
-  for _ in [0:8] do
-    b := b.push v.toUInt8
-    v := v >>> 8
-  return b
+@[inline] def putFloat (b : ByteArray) (x : Float) : ByteArray :=
+  let v := x.toBits
+  let b := (((b.push v.toUInt8).push (v >>> 8).toUInt8).push (v >>> 16).toUInt8).push (v >>> 24).toUInt8
+  (((b.push (v >>> 32).toUInt8).push (v >>> 40).toUInt8).push (v >>> 48).toUInt8).push (v >>> 56).toUInt8
 
 def digits (s : String) : Nat :=
   s.foldl (fun n c => if c.isDigit then 10 * n + (c.toNat - '0'.toNat) else n) 0

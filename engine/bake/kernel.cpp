@@ -85,7 +85,8 @@ bool compile(const KernelChoice& c, const std::string& source, std::string& exe,
   const std::string built = exe + ".new";
   if (lean) {
     const std::string mid = qv::joinPath(dir, "kernel.c");
-    code = qv::runCommand({tool, "--c=" + mid, source}, out);
+    // Lean refuses files outside its root, which is the current folder unless told otherwise.
+    code = qv::runCommand({tool, "--root=" + qv::parentPath(source), "--c=" + mid, source}, out);
     if (code == 0) {
       const std::string leanc = qv::findProgram(qv::joinPath(qv::parentPath(tool), fileExists(tool + ".exe") ? "leanc.exe" : "leanc"));
       code = qv::runCommand({leanc.empty() ? "leanc" : leanc, "-O3", "-DNDEBUG", "-o", built, mid}, out);

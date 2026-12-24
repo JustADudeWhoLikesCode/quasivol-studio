@@ -60,6 +60,9 @@ int main() { return run("My formula", iterate); }      // a third argument sets 
 Copy `kernels/lean/Mandelbulb.lean` and change `next`, which is one step of the formula and of its derivative. The function
 `follow` counts down its steps, so Lean itself checks that it always ends.
 
+Give numbers with an exponent, such as `1e300`, a name outside the formula (`def huge : Float := 1e300`). Written inside it,
+Lean works them out again at every step, which can make a bake hundreds of times slower.
+
 ## What a kernel gets and gives
 
 | Setting | |

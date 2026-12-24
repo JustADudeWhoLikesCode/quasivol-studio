@@ -172,21 +172,32 @@ def check_languages():
     options = ["-r", "56", "-i", "8"]
     options += ["-f", "1-2", "--power=8-frame/50"]  # a report is written for animations
     base = bake(os.path.join(d, "own_#.vdb"), *options)[1]
-    results = {}
+    results, seconds = {}, {}
+
+    def own(name, source, *more):
+        # A copy in a folder of its own, as people keep their formulas.
+        to = os.path.join(folder("my formulas"), "my own " + os.path.basename(source))
+        shutil.copy(os.path.join(ROOT, source), to)
+        began = time.time()
+        results[name] = bake(os.path.join(d, name + "_#.vdb"), *options, *more, "--kernel=" + to)[1]
+        seconds[name] = time.time() - began
+
     if shutil.which(os.environ.get("CXX", "clang++")) or shutil.which("g++"):
-        results["cpp"] = bake(os.path.join(d, "cpp_#.vdb"), *options, "--kernel=" + os.path.join(ROOT, "kernels/cpp/mandelbulb.cpp"))[1]
+        own("cpp", "kernels/cpp/mandelbulb.cpp")
     if subprocess.run([sys.executable, "-c", "import numpy"], capture_output=True).returncode == 0:
         os.environ.setdefault("QUASIVOL_PYTHON", sys.executable)
         ENV["QUASIVOL_PYTHON"] = sys.executable
-        results["python"] = bake(os.path.join(d, "py_#.vdb"), *options, "--engine=python", "--kernel=" + os.path.join(ROOT, "kernels/python/mandelbulb.py"))[1]
+        own("python", "kernels/python/mandelbulb.py", "--engine=python")
     if shutil.which("lean"):
-        results["lean"] = bake(os.path.join(d, "lean_#.vdb"), *options, "--engine=lean", "--kernel=" + os.path.join(ROOT, "kernels/lean/Mandelbulb.lean"))[1]
+        own("lean", "kernels/lean/Mandelbulb.lean", "--engine=lean")
     for name, r in results.items():
         a, b = float(base["active_voxels"]), float(r["active_voxels"])
         need(abs(a - b) < 0.01 * a, f"{name}: {b} voxels, built in {a}")
     if not results:
         raise Skip("no compiler, NumPy or Lean here")
-    return ", ".join(results) + " match the built-in formula"
+    slow = [f"{name} {s:.0f} s" for name, s in seconds.items() if s > 60]
+    need(not slow, "much too slow: " + ", ".join(slow))
+    return ", ".join(f"{name} {s:.1f} s" for name, s in seconds.items()) + ", all like the built-in formula"
 
 
 def check_formulas_and_curves():
