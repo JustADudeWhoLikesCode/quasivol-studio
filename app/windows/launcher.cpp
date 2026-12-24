@@ -12,7 +12,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
   STARTUPINFOW s{};
   s.cb = sizeof s;
   PROCESS_INFORMATION p{};
-  if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &s, &p)) {
+  if (!CreateProcessW(nullptr, &command[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &s, &p)) {
     MessageBoxW(nullptr, L"quasivol.exe is missing. Keep all files of the QuasiVol Studio folder together.", L"QuasiVol Studio", MB_ICONERROR);
     return 1;
   }
