@@ -155,7 +155,7 @@ export function toast(text, how = "") {
   if (box.showPopover) { if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); }
   setTimeout(() => t.remove(), how === "bad" ? 12000 : 5000);
 }
-export const complain = e => { if (e && e.message !== "stopped") toast(e.message || String(e), "bad"); };
+export const complain = e => { if (e instanceof TypeError || e instanceof ReferenceError) console.error(e); if (e && e.message !== "stopped") toast(e.message || String(e), "bad"); };
 // buttons: [["Label", value, "primary"]]. Resolves to the value, or undefined when dismissed.
 export function dialog(title, content, buttons, { wide } = {}) {
   return new Promise(done => {

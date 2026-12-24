@@ -27,6 +27,9 @@ import time
 import zipfile
 import zlib
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import browser  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.environ.get("QUASIVOL", os.path.join(ROOT, "build", "quasivol" + (".exe" if os.name == "nt" else "")))
 WORK = tempfile.mkdtemp(prefix="quasivol-test-")
@@ -206,6 +209,31 @@ def check_page():
     if not shutil.which("node"):
         raise Skip("needs Node")
     run("node", os.path.join(ROOT, "tests/ui.mjs"))
+
+
+def check_first_start():
+    """Opens the page like someone who just installed it, and looks at every page."""
+    if not browser.find():
+        raise Skip("needs Chrome, Chromium or Edge")
+    s = Server()  # with empty data
+    page = None
+    try:
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        page.wait(lambda: page.js("return document.body.classList.contains('ready')"), 30, "the page didn't get ready")
+        look = "const t = [...document.querySelectorAll('.toast')].map(e => e.innerText).join(' | '); return [document.body.classList.contains('broken'), t, document.querySelectorAll('#panels .panel').length];"
+        broken, toasts, panels = page.js(look)
+        need(not broken and not toasts and panels >= 3, f"the first start fails: {toasts} {panels} {page.errors[:2]}")
+        for name in ("bake", "scene", "shading", "render", "fractal"):
+            page.js(f"document.querySelector('#tabs [data-page={name}]').click(); await new Promise(f => setTimeout(f, 250));")
+            _, toasts, panels = page.js(look)
+            need(not toasts and panels >= 2, f"the {name} page fails: {toasts} {panels}")
+            bare = page.js("return [...document.querySelectorAll('button, input, select, .row, [role=option]')].filter(e => e.offsetParent && !e.closest('[data-tip], [title], #sketchbox, #view')).map(e => e.getAttribute('aria-label') || e.textContent || e.id)")
+            need(not bare, f"no description on the {name} page: {bare[:8]}")
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
+        s.close()
 
 
 def check_image_formats():

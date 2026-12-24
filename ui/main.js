@@ -190,5 +190,5 @@ async function start() {
   drawJobs();
   document.body.classList.add("ready");
 }
-start().catch(e => { document.body.classList.add("ready"); complain(e); });
+start().catch(e => { document.body.classList.add("ready", "broken"); complain(e); });
 export { emit };

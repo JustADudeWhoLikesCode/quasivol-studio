@@ -33,7 +33,7 @@ export function resetLayout() { S.settings.layout = {}; keep(); }
 
 // Which editor is open below the picture, for each page. Without a choice of the
 // person's own: the graph editor while the fractal moves, the nodes on Shading.
-const usual = page => (page === "shading" ? "nodes" : page === "fractal" && isAnim() ? "graph" : "");
+const usual = page => (page === "shading" ? "nodes" : page === "fractal" && S.doc && isAnim() ? "graph" : "");
 export const editorOf = (page = S.page) => sizes().editor?.[page] ?? usual(page);
 export function showEditor(which, page = S.page) { sizes().editor = { ...sizes().editor, [page]: which }; keep(); }
 export const switchEditor = which => showEditor(editorOf() === which ? "" : which);
