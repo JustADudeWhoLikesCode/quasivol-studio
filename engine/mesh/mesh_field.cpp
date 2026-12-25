@@ -21,7 +21,6 @@ void spread(size_t count, size_t grain, const std::function<void(size_t, size_t)
 
 inline Vec3f least(const Vec3f& a, const Vec3f& b) { return {std::min(a.x, b.x), std::min(a.y, b.y), std::min(a.z, b.z)}; }
 inline Vec3f most(const Vec3f& a, const Vec3f& b) { return {std::max(a.x, b.x), std::max(a.y, b.y), std::max(a.z, b.z)}; }
-inline float length(const Vec3f& a) { return std::sqrt(dot(a, a)); }
 inline float boxDistance2(const Vec3f& p, const Vec3f& lo, const Vec3f& hi) {
   const float x = std::max({lo.x - p.x, 0.0f, p.x - hi.x}), y = std::max({lo.y - p.y, 0.0f, p.y - hi.y}), z = std::max({lo.z - p.z, 0.0f, p.z - hi.z});
   return x * x + y * y + z * z;
@@ -334,6 +333,7 @@ bool MeshFrame::sample(const Vec3f& p, float& distance, Vec3f& rest) const {
 // ---------------------------------------------------------------- the mesh
 
 void MeshShape::setPool(ThreadPool* pool) { g_pool = pool; }
+ThreadPool* MeshShape::pool() { return g_pool; }
 
 std::shared_ptr<const MeshShape> MeshShape::get(const MeshSettings& s) {
   static std::mutex m;
@@ -385,7 +385,9 @@ MeshShape::MeshShape(const MeshSettings& s) : s_(s) {
     place(g.points);
     guide_ = std::move(g.points), guideTris_ = std::move(g.corners);
   }
-  points_ = m.points, tris_ = m.corners, triangles = tris_.size() / 3;
+  points_ = m.points, tris_ = m.corners;
+  if (m.uv.size() == tris_.size() * 2 && std::all_of(m.uv.begin(), m.uv.end(), [](float v) { return std::fabs(v) < 1e6f; })) uv_ = m.uv;
+  triangles = tris_.size() / 3;
   if (tris_.empty()) throw std::runtime_error(qv::fileName(s.path) + ": all of its faces are flat");
 
   open = hasHoles(tris_);
@@ -410,7 +412,7 @@ MeshShape::MeshShape(const MeshSettings& s) : s_(s) {
   if (!sheet) dropHidden(surface_, points_, tris_);
 
   if (!sheet) surface_.look();
-  distance.cell = s.sharp ? 2.0f / 112 : 2.0f / 56;
+  distance.cell = 2.0f / 56;
   const float pad = 0.25f;
   Vec3f a{1e30f, 1e30f, 1e30f}, b = a * -1;
   for (const auto& p : points_) a = least(a, p), b = most(b, p);
@@ -442,11 +444,15 @@ Mesh MeshShape::posed(double at) const {
   // Triangles without area say nothing. In an animation they stay, because the list must stay the same.
   if (!source->matched || source->frames == 1) {
     std::vector<uint32_t> keep;
+    std::vector<float> uv;
+    const bool mapped = m.uv.size() == m.corners.size() * 2;
     keep.reserve(m.corners.size());
     for (size_t t = 0; t + 2 < m.corners.size(); t += 3)
-      if (m.corners[t] != m.corners[t + 1] && m.corners[t + 1] != m.corners[t + 2] && m.corners[t] != m.corners[t + 2])
+      if (m.corners[t] != m.corners[t + 1] && m.corners[t + 1] != m.corners[t + 2] && m.corners[t] != m.corners[t + 2]) {
         keep.insert(keep.end(), {m.corners[t], m.corners[t + 1], m.corners[t + 2]});
-    m.corners = std::move(keep);
+        if (mapped) uv.insert(uv.end(), m.uv.begin() + long(t * 2), m.uv.begin() + long(t * 2 + 6));
+      }
+    m.corners = std::move(keep), m.uv = std::move(uv);
   }
   return m;
 }

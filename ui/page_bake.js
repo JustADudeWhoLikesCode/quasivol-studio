@@ -7,6 +7,7 @@ import { F, T, GRIDS, get, put, isAnim, isMoving, CHANS, anyMoves, meshMoves, se
 import { fractalSettings, contentKey, isBaked, retryDraft } from "./viewport.js";
 import { P, channelRow, askKernel } from "./page_fractal.js";
 import { jobBoxes } from "./jobs.js";
+import { meshExportPanel, exportMesh } from "./mesh_export.js";
 
 const running = () => Object.values(S.jobs).some(j => ["bake", "bake-estimate"].includes(j.kind) && j.state === "running");
 // Everything that changes the size or the time.
@@ -51,6 +52,8 @@ on("job-end", j => {
   }
   if (j.state === "failed" && ["bake", "bake-estimate"].includes(j.kind)) toast(j.result.error || "The bake failed.", "bad");
 });
+
+on("baked", what => { if (what === "mesh") exportMesh(bake); });
 
 // ---------- what a bake will cost ----------
 const range = (a, b, f) => { const x = f(a), y = f(b); return x === y ? x : `${x} to ${y}`; };
@@ -139,11 +142,12 @@ export function bakePanels(defaults) {
       check({ label: "Delete frames once zipped", adv: true, when: animated, ...P("zip_delete") }),
       select({ label: "Repeated frames in a ZIP", options: [["link", "Links (macOS, Linux)"], ["copy", "Full copies (Windows)"]], adv: true, when: animated, ...P("zip_repeats") }),
     ]),
+    defaults ? null : meshExportPanel(bake),
     new Panel("Speed and memory", [
       number({ label: "Processor threads", min: 0, slider: false, step: 1, whole: true, ...P("threads") }),
       number({ label: "Memory limit", unit: "GB", min: 0.1, slider: false, step: 0.5, ...P("memory_limit") }),
       number({ label: "Skip empty space by", min: 0.1, max: 1, step: 0.05, adv: true, ...P("de_safety") }),
       check({ label: "Check every inside point", adv: true, ...P("exact_interior") }),
     ], { open: false }),
-  ];
+  ].filter(Boolean);
 }

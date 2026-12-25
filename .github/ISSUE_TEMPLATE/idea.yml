@@ -17,4 +17,4 @@ body:
     id: where
     attributes:
       label: Where does it belong?
-      options: [Fractal, Fractalize a mesh, Bake, Scene, Shading, Render, Graph editor, Blender or Maya, Your own formulas, Command line, Something else]
+      options: [Fractal, Fractalize a mesh, Bake, Export as a mesh, Scene, Shading, Render, Timeline or graph editor, Blender or Maya, Your own formulas, Command line, Something else]

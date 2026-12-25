@@ -82,6 +82,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             waiting = []
         }
     }
+    // Keys go to the page right away, also after coming back from another app.
+    func windowDidBecomeKey(_ n: Notification) { if window.firstResponder === window { window.makeFirstResponder(web) } }
     func webViewWebContentProcessDidTerminate(_ v: WKWebView) {
         if let a = address { v.load(URLRequest(url: a)) }
     }

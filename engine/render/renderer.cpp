@@ -322,6 +322,25 @@ gpu::GPUVolume Renderer::describe(const Volume& s) const {
   return g;
 }
 
+void Renderer::shade(const std::string& volume, const std::vector<float3>& at, float wide, int frame, float fps, std::vector<float4>& color, std::vector<float4>& light, const CancelFlag* cancel) {
+  size_t index = 0;
+  while (index < active_.size() && active_[index]->object.id != volume) index++;
+  if (index == active_.size() || dev_->gpu) throw Error("This volume isn't ready.");
+  const Affine toRef = active_[index]->refToLocal().inverse();
+  const size_t n = at.size();
+  color.resize(n), light.resize(n);
+  if (!n) return;
+  const BufferRef in = dev_->buffer(n * sizeof(float4), "places"), out = dev_->buffer(n * 2 * sizeof(float4), "colors");
+  for (size_t i = 0; i < n; i++) in->as<float4>()[i] = vec<float4>(f3(toRef.point(d3(at[i]))), wide);
+  BuildArgs a;
+  a.volume = uint32_t(index), a.frame = float(frame), a.time = float(frame) / fps;
+  pieces("shade", int64_t(n), 1 << 18, cancel, [&](uint32_t first) {
+    a.first = first;
+    return Args().set(0, volumeBuffer_).value(1, a).set(2, in).set(3, out);
+  });
+  for (size_t i = 0; i < n; i++) color[i] = out->as<float4>()[2 * i], light[i] = out->as<float4>()[2 * i + 1];
+}
+
 void Renderer::uploadVolumes() {
   std::vector<GPUVolume> v;
   for (const auto& a : active_) v.push_back(describe(*a));

@@ -195,7 +195,9 @@ function applyMesh(d, file, object) {
   const follow = !isAnim() || (before && T().start === 1 && T().end === before.frames);
   edit(null, () => {
     put("mesh", d.mesh);
-    F().mesh = { file, object, frames: d.frames, triangles: d.triangles, follows: d.follows };
+    if (!F().settings.relief) chooseRelief("newton");
+    if (get("relief_layout") === "uv" && !d.uv) put("relief_layout", "");
+    F().mesh = { file, object, frames: d.frames, triangles: d.triangles, follows: d.follows, uv: !!d.uv };
     if (moves && follow) { F().animated = true; T().start = 1; T().end = d.frames; if (d.fps > 0) T().fps = cleanRate(d.fps); S.frame = 1; }
     else if (!moves && follow && before?.frames > 1) setAnimated(false);
     syncCurves();
@@ -203,30 +205,66 @@ function applyMesh(d, file, object) {
   emit("open-panel", "Fractalize a mesh");
   if (!same) frameSoon(moves ? d.room : null);
   retryDraft();
-  toast(same ? "Read the mesh again." : moves ? `The mesh has ${d.frames} frames, and the fractal moves with it. Press Space to play.` : "The mesh is now the shape of the fractal. Freedom says how far it may change.", "good");
+  toast(same ? "Read the mesh again." : moves ? `The mesh has ${d.frames} frames, and the fractal moves with it. Press Space to play.` : "A fractal lies around the mesh now. Height says how far it stands out.", "good");
 }
 const removeMesh = () => edit(null, () => { put("mesh", ""); delete F().mesh; syncCurves(); }, true);
 const used = () => !!S.scope || wraps();
-const style = () => get("mesh_style");
-export const wraps = () => !hasMesh() || style() === "wrap";
+// The flat fractals, and the numbers each looks good with: power, form X, form Y.
+const RELIEFS = [["newton", "Newton", { relief_power: 3 }], ["rings", "Sierpinski carpet", { relief_power: 2, relief_julia_x: -0.0625, relief_julia_y: 0, relief_repeat: 1, relief_x: 0.5 }], ["julia", "Julia set", { relief_power: 2, relief_julia_x: -0.75, relief_julia_y: 0.11, relief_width: 0.03 }],
+  ["mandelbrot", "Mandelbrot set", { relief_power: 2, relief_repeat: 1 }], ["burning_ship", "Burning ship", { relief_power: 2, relief_repeat: 1 }], ["tricorn", "Tricorn", { relief_power: 2 }], ["formula", "Your formula or code", {}], ["none", "None", {}]];
+const TUNED = ["relief_power", "relief_julia_x", "relief_julia_y", "relief_repeat", "relief_x", "relief_width"];
+function chooseRelief(kind) {
+  const n = RELIEFS.find(r => r[0] === kind)[2];
+  put("relief", kind);
+  for (const k of TUNED) if (!CHANNELS[k] || !isMoving(k)) put(k, k in n ? String(n[k]) : "");
+}
+// Projects from before the relief: the formula they used becomes it, and a sponge becomes the holes.
+const OLD = ["mesh_style", "mesh_layout", "mesh_levels", "roughness", "growth", "detail_size", "spiral"];
+export function renewMesh(f) {
+  const s = f.settings, had = s.mesh && !s.relief;
+  if (had) {
+    const style = s.mesh_style || "wrap", size = +s.detail_size || 0.5;
+    if (style === "sponge") Object.assign(s, { relief: "none", holes: "even" });
+    else if (style === "copies") Object.assign(s, { relief: "mandelbrot", relief_power: "2", relief_layout: "separate" });
+    else Object.assign(s, { relief: "formula", relief_layout: "separate", relief_number: String(Math.min(300, Math.max(6, Math.round(8 / size ** 2)))) });
+    if (+s.growth < -0.2) s.relief_side = "press";
+  }
+  for (const k of OLD) { delete s[k]; if (f.curves) delete f.curves[k]; }
+  return !!had;
+}
+// Does the formula of the Shape panel count?
+export const wraps = () => !hasMesh() || get("relief") === "formula";
 function meshPanel(defaults) {
-  const channel = channelRow(defaults), on_ = () => defaults || hasMesh(), wrap = () => on_() && style() === "wrap", other = () => on_() && style() !== "wrap";
+  const channel = channelRow(defaults), on_ = () => defaults || hasMesh(), relief = () => on_() && get("relief") !== "none", built = () => relief() && get("relief") !== "formula";
+  const laid = k => relief() && get("relief_layout") === k, holes = () => on_() && get("holes") !== "none", formed = () => built() && ["julia", "rings"].includes(get("relief"));
   const about = () => { const m = F().mesh || {}; return [m.object || "", baseName(m.file || get("mesh")), m.frames > 1 ? `${m.frames} frames` : "", m.triangles ? `${m.triangles.toLocaleString()} triangles` : ""].filter(Boolean).join(" · "); };
   return new Panel("Fractalize a mesh", [
-    !defaults && note("Turns a mesh into a fractal that keeps its form. If the mesh moves, the fractal moves with it.", { when: () => !hasMesh() }),
+    !defaults && note("Lays flat fractals on a mesh as a relief, and cuts the holes of Sierpinski triangles. The mesh keeps its form, and if it moves, the fractal moves with it.", { when: () => !hasMesh() }),
     !defaults && note(about, { when: hasMesh }),
     !defaults && buttons([{ label: "Choose a mesh…", do: () => importMesh() }, { label: "Choose a folder of frames…", do: () => importMesh({ folder: true }) }]),
     !defaults && buttons([{ label: "Read it again", when: () => !!F().mesh?.file && /[\\/]/.test(F().mesh.file), do: () => importMesh({ again: true }) }, { label: "Remove the mesh", do: removeMesh }], { when: hasMesh }),
-    channel("freedom", { when: on_ }),
-    select({ label: "Style", when: on_, options: [["wrap", "Fractal skin"], ["copies", "Small copies of itself"], ["sponge", "Sponge (square holes)"]], ...P("mesh_style") }),
-    select({ label: "Pattern", when: wrap, options: [["even", "All over the surface"], ["around", "Once around the middle"]], ...P("mesh_layout") }),
-    channel("detail_size", { when: on_ }),
-    channel("mesh_levels", { when: other }),
-    channel("growth", { adv: true, when: on_ }),
-    channel("roughness", { adv: true, when: other }),
-    channel("spiral", { adv: true, when: () => wrap() && get("mesh_layout") === "around" }),
-    channel("mesh_limit", { when: on_ }),
-    check({ label: "Protect thin parts", adv: true, when: on_, ...P("protect_thin") }),
+    select({ label: "Relief", when: on_, options: RELIEFS, ...P("relief"), set: v => edit(null, () => { chooseRelief(v); syncCurves(); }) }),
+    select({ label: "Placed", when: relief, options: [["whole", "Seamless, all around"], ["separate", "Many, side by side"], ["uv", "One, by the mesh's UV map"]], ...P("relief_layout") }),
+    !defaults && note("This mesh has no UV map. Unwrap it in Blender or Maya and export it with its UVs, or choose another place.", { when: () => hasMesh() && laid("uv") && F().mesh?.uv === false }),
+    channel("freedom", { when: relief }),
+    number({ label: "Repeated around", min: 1, max: 8, hardMax: 16, step: 1, whole: true, when: () => laid("whole"), ...P("relief_repeat") }),
+    channel("relief_number", { when: () => laid("separate") }), channel("relief_size", { when: () => laid("separate") }),
+    channel("relief_width", { when: () => relief() && get("relief_profile") !== "pattern" }),
+    channel("relief_power", { when: built }), channel("relief_julia_x", { when: formed }), channel("relief_julia_y", { when: formed }),
+    select({ label: "Direction", when: relief, options: [["raise", "Stands out"], ["press", "Cut in"], ["both", "Both"]], ...P("relief_side") }),
+    select({ label: "Height follows", adv: true, when: relief, options: [["slopes", "Slopes"], ["terraces", "Terraces"], ["pattern", "The color pattern"]], ...P("relief_profile") }),
+    channel("relief_steps", { adv: true, when: () => relief() && get("relief_profile") === "terraces" }),
+    channel("relief_iterations", { when: built }), channel("relief_zoom", { when: relief }), channel("relief_x", { when: relief }), channel("relief_y", { when: relief }), channel("relief_turn", { when: relief }),
+    channel("relief_vary", { when: () => laid("separate") }),
+    check({ label: "Each in another direction", adv: true, when: () => laid("separate"), ...P("relief_turned") }),
+    number({ label: "Arrangement", min: 1, max: 50, hardMax: 1e6, step: 1, whole: true, slider: false, adv: true, when: () => laid("separate"), ...P("relief_seed") }),
+    channel("relief_seam", { when: () => laid("uv") }),
+    channel("mesh_limit", { when: relief }),
+    select({ label: "Holes", when: on_, options: [["none", "None"], ["even", "Sierpinski triangles, spread evenly"], ["faces", "One in every triangle of the mesh"]], ...P("holes") }),
+    number({ label: "Triangles with holes", min: 4, max: 400, hardMax: 20000, step: 1, whole: true, when: () => on_() && get("holes") === "even", ...P("hole_number") }),
+    channel("hole_levels", { when: holes }), channel("hole_depth", { when: holes }), channel("hole_size", { when: holes }),
+    check({ label: "Hollow, to look through", when: holes, ...P("hole_hollow") }),
+    check({ label: "Protect thin parts", adv: true, when: relief, ...P("protect_thin") }),
     !defaults && text({ label: "Frame of the mesh", adv: true, when: () => hasMesh() && F().mesh?.frames > 1, placeholder: "frame", ...P("mesh_frame") }),
     !defaults && select({ label: "After its last frame", adv: true, when: () => hasMesh() && F().mesh?.frames > 1, options: [["hold", "Stay there"], ["repeat", "Start again"]], ...P("mesh_after") }),
     !defaults && number({ label: "Pattern made for frame", min: 1, slider: false, step: 1, whole: true, adv: true, when: () => hasMesh() && F().mesh?.frames > 1, ...P("mesh_rest") }),
@@ -246,17 +284,15 @@ export function fractalPanels(defaults) {
   return [
     new Panel("Shape", [
       select({ label: "Fractal", options: [["bulb", "Mandelbulb"], ["julia", "Julia set"]], when: () => !custom_() && wraps(), get: () => julia() ? "julia" : "bulb", set: v => edit(null, () => { put("julia", v === "julia"); put("julia_mix", ""); syncCurves(); }) }),
-      note("The style of the mesh is a fractal of its own and doesn't use these numbers. Twist and Fold turn every smaller level.", { when: () => !defaults && !wraps() }),
       channel("power", { when: () => wraps() && reads("power") }), channel("iterations", { when: () => wraps() && reads("iterations") }),
       channel("julia_mix", { adv: () => !custom_(), when: () => wraps() && reads("julia_mix") }),
       ...["julia_x", "julia_y", "julia_z"].map(k => channel(k, { when: () => wraps() && (custom_() ? reads(k) : julia()) })),
-      channel("phi_phase", { when: () => reads("phi_phase") }), channel("theta_phase", { when: () => reads("theta_phase") }), channel("bailout", { when: () => wraps() && reads("bailout") }),
+      channel("phi_phase", { when: () => wraps() && reads("phi_phase") }), channel("theta_phase", { when: () => wraps() && reads("theta_phase") }), channel("bailout", { when: () => wraps() && reads("bailout") }),
       note(() => `This formula doesn't use ${unread().join(", ")}.`, { when: () => custom_() && wraps() && unread().length }),
       select({ label: "Angle formula", options: [["standard", "Standard (from the pole)"], ["latitude", "Latitude (from the equator)"]], adv: true, when: wraps, ...P("formula") }),
-    ]),
+    ], { when: () => !!defaults || wraps() }),
     meshPanel(defaults),
     new Panel("Calculated with", [
-      note("The style of the mesh is built in, so there is no formula to choose.", { when: () => !defaults && !wraps() }),
       select({ label: "Language", options: [["cpp", "C++ (built in, fastest)"], ["python", "Python"], ["lean", "Lean 4"]], when: used, get: () => get("engine"), set: v => edit(null, () => { put("engine", v); put("kernel", ""); put("kernel_tool", ""); suggest(""); }) }),
       select({ label: "Formula", when: used, options: () => [...(get("engine") === "cpp" ? [["", "Built in"]] : []), ...own().map(k => [get("engine") !== "cpp" && /^mandelbulb\./i.test(k.name) ? "" : k.path, k.name.replace(/\.\w+$/, "").replace(/_/g, " ") + (get("engine") === "cpp" ? " (compiled from a file)" : "")]), ...(get("kernel") && !own().some(k => k.path === get("kernel")) ? [[get("kernel"), baseName(get("kernel"))]] : [])], get: () => get("kernel"), set: v => edit(null, () => {
         put("kernel", v); suggest(v);
@@ -265,7 +301,7 @@ export function fractalPanels(defaults) {
         { label: "Open a file…", do: async () => { const e = { python: "py", cpp: "cpp", lean: "lean" }[get("engine")], p = await pick({ title: "Choose a formula", types: [e], start: get("kernel") ? dirName(get("kernel")) : home() }); if (p) edit(null, () => put("kernel", p)); } }], { when: used }),
       toolNote({ when: () => custom_() && used() }),
       !defaults && path({ label: "Program to use", adv: true, when: () => custom_() && used(), placeholder: "Found automatically", ...P("kernel_tool") }),
-    ]),
+    ], { when: () => !!defaults || wraps() }),
     !defaults && new Panel("Rotation and cube", [
       channel("rotation_x"), channel("rotation_y"), channel("rotation_z"),
       buttons([{ label: "Read a cube from Blender or Maya…", do: () => importCube() }, { label: "Reset", do: () => edit(null, () => { for (const k of ["rotation_x", "rotation_y", "rotation_z"]) { delete C()[k]; put(k, ""); } const v = fractalVolume(); if (v) { v.transform = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }; v.keys = []; } syncCurves(); }, true) }]),

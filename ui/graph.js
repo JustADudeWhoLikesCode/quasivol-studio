@@ -179,7 +179,7 @@ function drawGraph() {
   if (x >= G.L - 1) {
     c.fillStyle = "#d81e45"; c.fillRect(x - 1, G.T, 2, G.h);
     const s = String(S.frame), w = Math.max(26, s.length * 8 + 10);
-    c.beginPath(); c.roundRect(x - w / 2, 2, w, 18, 4); c.fill();
+    c.beginPath(); c.rect(x - w / 2, 2, w, 18); c.fill();
     c.fillStyle = "#fff"; c.font = "12px ui-monospace, Menlo, monospace"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(s, x, 11.5);
   }
   if (G.pivot === "cursor") { const y = gY(G.cursor); if (y > G.T) { c.fillStyle = "rgba(255,92,122,.75)"; c.fillRect(G.L, y - 0.5, G.w, 1); } }

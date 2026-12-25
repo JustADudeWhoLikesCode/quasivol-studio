@@ -28,18 +28,32 @@ export const CHANNELS = {
   density_scale: { label: "Density scale", color: "#b6a1ff", min: 0, max: 4, step: 0.01, adv: true, hint: "Multiplies the stored density. 1 means the inside of the fractal has the density 1." },
   trap_radius: { label: "Pattern sphere size", color: "#9fb35f", min: 0, max: 2, step: 0.01, adv: true, hint: "The size of the sphere that the color pattern is measured from." },
   glow_radius: { label: "Halo size", color: "#f0d264", min: 0.005, max: 0.5, step: 0.005, hint: "How far the halo reaches out from the surface, in fractal units." },
-  freedom: { label: "Freedom", color: "#ff6f91", min: 0, max: 1, step: 0.01, mesh: true, hint: "How far the fractal may move away from the mesh. 0 is the mesh itself, small values only give it a fractal skin, and 1 reshapes it strongly." },
-  detail_size: { label: "Size of details", color: "#7fd6ff", min: 0.1, max: 2, step: 0.01, mesh: true, hint: "How large the largest details are. The longest side of the mesh is 2. For small copies it is the distance between them." },
-  growth: { label: "Carve or grow", color: "#a5e07a", min: -1, max: 1, step: 0.01, mesh: true, hint: "-1 only cuts into the mesh, 1 only grows out of it, 0 does both." },
-  mesh_levels: { label: "Levels", color: "#f2e2a0", min: 0, max: 6, step: 0.1, mesh: true, hint: "How many times the pattern is repeated at a smaller size. More levels need a higher resolution to be seen." },
-  roughness: { label: "Strength of small details", color: "#c9a0ff", min: 0, max: 1, step: 0.01, mesh: true, hint: "How strong the small details are compared with the large ones. Low values look smoother." },
-  spiral: { label: "Spiral", color: "#ffbf80", min: -3, max: 3, step: 0.05, mesh: true, hint: "Winds the pattern around the middle of the mesh." },
-  mesh_limit: { label: "Farthest move", unit: "%", color: "#8fb8b0", min: 0, max: 50, step: 0.5, mesh: true, adv: true, hint: "The most that the surface may move, in percent of the mesh's size. 0 lets Freedom decide." },
+  freedom: { label: "Height", color: "#ff6f91", min: 0, max: 1, step: 0.01, mesh: true, hint: "How far the relief may move the surface of the mesh. 0 is the mesh itself, small values are an engraving, and 1 reshapes it strongly." },
+  relief_number: { label: "How many", color: "#7fd6ff", min: 1, max: 300, step: 1, mesh: true, hint: "How many fractals lie side by side on the mesh. The more there are, the smaller each is, so that they still fit." },
+  relief_size: { label: "Size of each", color: "#a5e07a", min: 0.2, max: 2.5, step: 0.01, mesh: true, hint: "1 lets them touch. Less leaves the mesh bare between them, more lays them over each other." },
+  relief_vary: { label: "Different sizes", color: "#8fb8b0", min: 0, max: 0.95, step: 0.01, mesh: true, adv: true, hint: "0 makes all of them the same size." },
+  relief_power: { label: "Power of the relief", color: "#f2e2a0", min: 2, max: 12, step: 1, mesh: true, hint: "The exponent of the flat fractal. It decides how many arms or bulbs it has." },
+  relief_julia_x: { label: "Form X", color: "#ff7f66", min: -1.5, max: 1.5, step: 0.001, mesh: true, hint: "The first of the two numbers that shape this fractal. Small changes can make a very different one." },
+  relief_julia_y: { label: "Form Y", color: "#7ccf5a", min: -1.5, max: 1.5, step: 0.001, mesh: true, hint: "The second of the two numbers that shape this fractal." },
+  relief_width: { label: "Width of the lines", color: "#c9a0ff", min: 0.005, max: 0.4, step: 0.005, mesh: true, hint: "How wide the slopes beside the fractal's lines are. Low values are fine and sharp, high ones soft and round." },
+  relief_steps: { label: "Terraces", color: "#d7b98e", min: 2, max: 20, step: 1, mesh: true, hint: "How many steps lead up to the top." },
+  relief_iterations: { label: "Detail of the relief", color: "#ecd9dd", min: 10, max: 500, step: 1, mesh: true, adv: true, hint: "How often the flat fractal's formula repeats. More gives finer lines, which need a higher resolution." },
+  relief_zoom: { label: "Zoom into the fractal", color: "#ffbf80", min: 0.2, max: 50, step: 0.1, mesh: true, adv: true, hint: "Shows a smaller part of the flat fractal, so its details get larger." },
+  relief_x: { label: "Move along X", color: "#ff9b9b", min: -2, max: 2, step: 0.001, mesh: true, adv: true, hint: "Which part of the flat fractal is used: to the left or right." },
+  relief_y: { label: "Move along Y", color: "#a9e283", min: -2, max: 2, step: 0.001, mesh: true, adv: true, hint: "Which part of the flat fractal is used: down or up." },
+  relief_turn: { label: "Turn the fractal", unit: "°", color: "#9db2ff", min: -360, max: 360, step: 1, mesh: true, adv: true, hint: "Turns the flat fractal on the surface. The mesh stays as it is." },
+  relief_seam: { label: "Fade at UV cuts", unit: "%", color: "#b6a1ff", min: 0, max: 10, step: 0.1, mesh: true, adv: true, hint: "Where the UV map is cut, the relief fades out this near to the cut, so that no step shows. In percent of the mesh's size." },
+  hole_levels: { label: "Levels of holes", color: "#e879c6", min: 0, max: 7, step: 0.1, mesh: true, hint: "How often each triangle is divided into smaller ones. More levels need a higher resolution to be seen." },
+  hole_size: { label: "Size of the holes", color: "#ffa24d", min: 0, max: 1, step: 0.01, mesh: true, adv: true, hint: "1 is the true Sierpinski triangle, in which only points hold the corners together. Less leaves wider bars." },
+  hole_depth: { label: "Depth of the holes", unit: "%", color: "#5fd0c5", min: 0.5, max: 25, step: 0.5, mesh: true, hint: "In percent of the mesh's size. In a hollow mesh this is how thick its wall is." },
+  mesh_limit: { label: "Exact height", unit: "%", color: "#9fb35f", min: 0, max: 50, step: 0.5, mesh: true, adv: true, hint: "The height of the relief in percent of the mesh's size. 0 lets Height decide." },
 };
 // What the grids of a file hold. Their names in the file stay as other programs know them.
 export const GRIDS = { density: "density", trap: "color pattern (trap)", iteration: "steps (iteration)", glow: "halo (glow)" };
 // What the engine accepts, which can be more than the slider shows.
-const LIMITS = { power: [1, 32], iterations: [1, 500], bailout: [1.05, 1000], edge: [0, 64], density_scale: [0, Infinity], glow_radius: [0.0001, Infinity], freedom: [0, 1], detail_size: [0.02, 4], growth: [-1, 1], mesh_levels: [0, 8], roughness: [0, 1], spiral: [-20, 20], mesh_limit: [0, 100] };
+const LIMITS = { power: [1, 32], iterations: [1, 500], bailout: [1.05, 1000], edge: [0, 64], density_scale: [0, Infinity], glow_radius: [0.0001, Infinity], freedom: [0, 1], mesh_limit: [0, 50],
+  relief_number: [0, 2000], relief_size: [0.05, 10], relief_vary: [0, 0.95], relief_power: [0, 32], relief_julia_x: [-10, 10], relief_julia_y: [-10, 10], relief_width: [0.002, 5], relief_steps: [1, 100], relief_iterations: [1, 5000], relief_zoom: [0.01, 1e9], relief_x: [-100, 100], relief_y: [-100, 100], relief_seam: [0, 50],
+  hole_levels: [0, 10], hole_size: [0, 1], hole_depth: [0.1, 50] };
 const limitsOf = key => LIMITS[key] || [-Infinity, Infinity];
 export const within = (key, v) => Math.min(limitsOf(key)[1], Math.max(limitsOf(key)[0], v));
 export const limitText = key => { const [a, b] = limitsOf(key), n = CHANNELS[key].label; return b === Infinity ? `${n} can't be less than ${a}.` : `${n} goes from ${a} to ${b}.`; };

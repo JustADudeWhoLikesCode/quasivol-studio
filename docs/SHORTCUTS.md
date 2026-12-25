@@ -48,6 +48,7 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `Down` | Previous keyframe |
 | `Ctrl/⌘ + B` | Bake the fractal |
 | `Alt/⌥ + E` | Estimate the bake |
+| `Shift + Alt/⌥ + M` | Export as a mesh |
 | `Ctrl/⌘ + Enter` | Render |
 | `Alt/⌥ + R` | Estimate the render |
 | `Shift + Esc` | Stop the running job |

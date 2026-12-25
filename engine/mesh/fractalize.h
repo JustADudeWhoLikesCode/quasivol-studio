@@ -1,75 +1,85 @@
-// Fractalize: a fractal that keeps the form of a mesh.
+// Fractalize: a mesh with flat fractals laid on its surface as a relief, and with the
+// holes of Sierpinski triangles.
 //
-// Three ways of making it, all calculated in the mesh's starting pose:
+// A flat fractal becomes a picture of heights (relief.h). Many of these lie on the mesh like
+// stickers: each has a spot on the surface, and a place near it finds its place in the picture by
+// going along the surface from there. Towards its edge every picture fades out, so there are no
+// seams. Where several lie on top of each other, the highest counts.
 //
-//  wrap    The fractal of the formula, wrapped around the mesh. A place near the surface becomes
-//          a direction, seen from the deepest point of the mesh, and a height above the surface.
-//          The height picks a radius in the shell where the fractal has its detail, and the
-//          formula is asked about that place. Along long parts the direction hardly changes, so
-//          it is also turned with the logarithm of the distance: like z^(m + ik), it winds the
-//          pattern into spirals. Works with every formula, also with your own.
-//  copies  Small copies of the mesh stand on its surface, with smaller ones on them.
-//  sponge  The holes of a Menger sponge, cut as deep as is allowed.
+// Or one fractal goes around everything. The plane with infinity is a sphere, on which Julia sets
+// and Newton fractals have no edge, and the surface of the mesh is laid around that sphere. Or the
+// mesh brings its own UV map; then the relief fades out at the cuts of the map.
 //
-// "Freedom" is how far the surface may move. Farther out nothing is ever solid, and deeper inside
-// everything is, so the result always keeps the form of the mesh.
-//
-// That a distance field can steer a fractal's radius is also the idea of A. L. Schor and T. Kim,
-// "A Shape Modulus for Fractal Geometry Generation" (2023); the method here is a different one.
+// Everything is calculated in the mesh's starting pose, so the pattern moves and bends with it.
 #pragma once
 
 #include <memory>
 
 #include "mesh_field.h"
+#include "relief.h"
 
 namespace mb {
 
-enum class MeshStyle { Wrap, Copies, Sponge };
+enum class ReliefLayout { Separate, Whole, Own };
+enum class ReliefSide { Raise, Press, Both };
 
 struct FractalizeSetup {
   std::shared_ptr<const MeshShape> shape;
   std::shared_ptr<const MeshFrame> frame;
-  MeshStyle style = MeshStyle::Wrap;
-  double limit = 0.07;      // how far the surface may move, in normalised units
-  double levels = 3;
-  double roughness = 0.5;   // how strong the finer levels are
-  double growth = 0;        // -1: only carve, 1: only grow
-  double detail = 0.3;      // size of the largest details (copies, sponge)
-  double spiral = 0.5;      // wrap
-  bool even = true;         // wrap: repeated all over the surface instead of once around the middle
-  double shell[2] = {0.7, 1.1};  // wrap: the radii between which the fractal has its surface
-  bool protect = true;      // thin parts move less
-  double turnA = 0, turnB = 0;  // radians, from one level to the next
-  double voxel = 0.01;      // normalised: finer details than this aren't calculated
-  double toMesh = 1;        // fractal units -> normalised
+  double limit = 0.07;  // height of the relief, in normalised units
+  bool protect = true;  // thin parts move less
+  double margin = 0.02; // so far above the surface colours are still needed
+  double toMesh = 1;    // fractal units -> normalised
   double offset[3] = {0, 0, 0};
+
+  std::shared_ptr<const ReliefPicture> picture;  // null: no relief
+  ReliefLayout layout = ReliefLayout::Separate;
+  std::shared_ptr<const ReliefPicture> far;  // whole: the other half of the sphere
+  std::shared_ptr<const SurfaceMap> map;     // whole, own
+  double seam = 0.04;   // own: the relief fades out this near to a cut of the UV map
+  std::shared_ptr<const ReliefSpots> spots;
+  double number = 12;
+  double size = 1;      // 1: they cover the surface
+  double vary = 0.3;    // how different their sizes are
+  bool turned = true;   // each in another direction
+  ReliefSide side = ReliefSide::Raise;
+
+  std::shared_ptr<const HoleNet> net;  // null: no holes
+  double holeLevels = 3, holeSize = 1;
+  double depth = 0.08;  // of the holes; of the wall when it is hollow
+  bool hollow = false;
 };
 
 struct FractalizeResult {
   float distance;  // signed, in fractal units; an estimate that isn't too large
   float seen;      // the same, but as close as possible: for the soft edge
-  float level;     // 0..1: which level decided
+  float level;     // 0..1: height of the relief
   float trap;      // for colours
   int work = 1;
-  // Set when the formula decides: where to ask it, and how its distances compare with those here.
-  bool ask = false;
-  float x = 0, y = 0, z = 0, safeScale = 1, seenScale = 1;
 };
 
 class Fractalizer {
  public:
-  explicit Fractalizer(const FractalizeSetup& s) : s_(s) {}
+  explicit Fractalizer(const FractalizeSetup& s);
   // A point in fractal units.
   FractalizeResult at(double x, double y, double z) const;
 
  private:
-  struct Value {
-    float seen, safe, level, trap;
+  struct Sticker {
+    Vec3f at, up, a, b;
+    float radius, strength;
+    bool press;
   };
-  FractalizeResult tiled(const Vec3f& rest, float d, float in, float out) const;
-  Value copies(const Vec3f& rest, float d, float out) const;
-  Value sponge(const Vec3f& rest, float d, float in) const;
+  // Height of the relief, from -1 to 1.
+  float relief(const Vec3f& on, const Vec3f& out, float& colour, float& slope) const;
+  float mapped(const Vec3f& on, float& colour, float& slope) const;
   FractalizeSetup s_;
+  std::vector<Sticker> stickers_;
+  // Which stickers reach into a box.
+  Vec3f lo_;
+  float cell_ = 1, smallest_ = 1;
+  int n_[3] = {0, 0, 0};
+  std::vector<uint32_t> first_, list_;
 };
 
 }  // namespace mb

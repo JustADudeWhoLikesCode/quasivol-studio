@@ -8,7 +8,8 @@ Make fractals as real volumes, light them, and render them. For Mac, Linux and W
 
 * **Calculate** Mandelbulbs, Julia sets and formulas of your own, in **C++, Python or Lean 4**, and save them as OpenVDB.
 * **Write** those formulas in the app: a [code editor](docs/GUIDE.md#the-code-page) that shows the fractal next to the text and marks mistakes at their line.
-* **Fractalize** any mesh, still or animated: from `.blend`, FBX, OBJ, glTF and more, into a fractal that keeps its form and moves with it.
+* **Fractalize** any mesh, still or animated: from `.blend`, FBX, OBJ, glTF and more, with reliefs of flat fractals and Sierpinski holes. The mesh keeps its form, and the fractal moves with it.
+* **Export** a baked fractal as a mesh: GLB, OBJ, PLY or STL, with its colors.
 * **Animate** every value on a timeline and in a graph editor that works like Blender's, or with a formula such as `2 + 10*t`.
 * **Render** with a built-in path tracer: material nodes, lights, skies and HDRI pictures, transparent backgrounds,
   PNG, TIFF, JPEG and OpenEXR.
@@ -19,7 +20,7 @@ It works **offline**. Nothing is sent anywhere: the window is a page that the pr
 
 ![The Fractal page with the graph editor](docs/images/fractal.jpg)
 
-![Meshes turned into fractals](docs/images/fractalize.jpg)
+![Fractals on meshes: a waving starfish, a ring and a ball with holes](docs/images/fractalize.jpg)
 
 ## Start
 
@@ -81,7 +82,8 @@ dist/quasivol-studio/install.sh     # adds it to your applications menu
 
 ```sh
 quasivol bake --resolution 512 --power 8 --output bulb.vdb
-quasivol bake --mesh horse.glb --freedom 0.4 --frames 1-48 --output horse_####.vdb
+quasivol bake --mesh horse.glb --relief julia --freedom 0.4 --frames 1-48 --output horse_####.vdb
+quasivol export bulb.vdb --output bulb.glb --estimate
 quasivol render project.quasi --output frames --frames 1-120
 quasivol --help
 ```

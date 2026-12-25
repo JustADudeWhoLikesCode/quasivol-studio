@@ -27,7 +27,6 @@ struct MeshSettings {
   double rest = 0;     // frame whose pose the pattern belongs to
   int fill = 0;        // 0: decide, 1: solid, 2: only the surface, as a sheet
   double thickness = 0.02;  // of a sheet, as part of the mesh's size
-  bool sharp = false;       // the starting pose in more detail, for small copies of it
   bool operator==(const MeshSettings&) const = default;
 };
 
@@ -130,6 +129,13 @@ class MeshShape {
   std::shared_ptr<const MeshFrame> frame(double at, float cell, float reach) const;
   void bounds(double at, Vec3f& lo, Vec3f& hi) const;
 
+  // The starting pose, normalised.
+  const std::vector<Vec3f>& points() const { return points_; }
+  const std::vector<uint32_t>& corners() const { return tris_; }
+  const std::vector<float>& uv() const { return uv_; }  // two per corner, or empty
+  float halfThickness() const { return half_; }  // of a sheet, otherwise 0
+  static ThreadPool* pool();
+
  private:
   explicit MeshShape(const MeshSettings& s);
   Mesh posed(double at) const;  // normalised, points joined
@@ -142,6 +148,7 @@ class MeshShape {
   std::vector<uint32_t> join_;  // point of the file -> joined point
   size_t joined_ = 0;
   std::vector<uint32_t> tris_;  // of the starting pose, joined
+  std::vector<float> uv_;
   std::vector<Vec3f> points_;   // starting pose
   Surface surface_;
   std::vector<Vec3f> guide_;    // points and triangles of the guide in the starting pose, if there is one

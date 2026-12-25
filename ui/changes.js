@@ -4,7 +4,7 @@
 // What each setting is called, by "section.field", where that isn't its name in
 // the file. The panels add their choices and units when they are made.
 const NAMES = {
-  settings: { mesh: "Mesh", mesh_style: "Style", mesh_layout: "Pattern", protect_thin: "Protect thin parts", mesh_frame: "Frame of the mesh", mesh_after: "After its last frame", mesh_rest: "Pattern made for frame", mesh_fill: "Inside", mesh_thickness: "Thickness of the surface", mesh_up: "Up in the file", mesh_fit: "Fit to the usual size", engine: "Language", kernel: "Formula", kernel_tool: "Program to use", formula: "Angle formula", grids: "What to store", trap: "Color pattern from", threshold: "Density cutoff", voxel_size: "Voxel size", bounds: "Area to bake", cube: "Same box in every frame", padding: "Empty border", scale: "Size of one unit",
+  settings: { mesh: "Mesh", relief: "Relief", relief_layout: "Placed", relief_repeat: "Repeated around", relief_side: "Direction", relief_profile: "Height follows", relief_turned: "Each in another direction", relief_seed: "Arrangement", holes: "Holes", hole_number: "Triangles with holes", hole_hollow: "Hollow, to look through", protect_thin: "Protect thin parts", mesh_frame: "Frame of the mesh", mesh_after: "After its last frame", mesh_rest: "Pattern made for frame", mesh_fill: "Inside", mesh_thickness: "Thickness of the surface", mesh_up: "Up in the file", mesh_fit: "Fit to the usual size", engine: "Language", kernel: "Formula", kernel_tool: "Program to use", formula: "Angle formula", grids: "What to store", trap: "Color pattern from", threshold: "Density cutoff", voxel_size: "Voxel size", bounds: "Area to bake", cube: "Same box in every frame", padding: "Empty border", scale: "Size of one unit",
     zip_level: "Compression level", step: "Every Nth frame", resume: "Skip frames that are already there", report: "Write a table of the results (.csv)", zip_every: "ZIP every … frames", zip_every_gb: "ZIP every … GB", zip_delete: "Delete frames once zipped", zip_repeats: "Repeated frames in a ZIP",
     threads: "Processor threads", memory_limit: "Memory limit", de_safety: "Skip empty space by", exact_interior: "Check every inside point", preflight: "Estimate before baking" },
   fractal: { animated: "Animate the fractal", output: "Save the volume as" },
@@ -35,7 +35,7 @@ export function learn(o) {
 // The sliders of the Shading page change these values of the nodes.
 export const QUICK = { "principled.color": "Color", "principled.anisotropy": "Direction of scattering", "principled.strength": "Own light", "principled.emission": "Own light color", "principled.absorption": "Color of thick parts", "math.b": "Density" };
 
-const SHAPE = /^(engine|kernel|kernel_tool|power|iterations|bailout|formula|theta_phase|phi_phase|julia.*|rotation_.|mesh.*|freedom|detail_size|growth|roughness|spiral|protect_thin)$/;
+const SHAPE = /^(engine|kernel|kernel_tool|power|iterations|bailout|formula|theta_phase|phi_phase|julia.*|rotation_.|mesh.*|freedom|relief.*|hole.*|protect_thin)$/;
 const LOOK = /^(view|exposure|contrast|saturation|gamma)$/;
 const LIVE = /^viewport/;
 const PLACES = { camera: "Camera", environment: "Surroundings", render: "Quality", bloom: "Look", output: "Render", timeline: "Scene Config" };
@@ -94,6 +94,8 @@ export function describe(changes, c) {
         if (!g.keys.has(r[1])) g.keys.set(r[1], []);
         g.keys.get(r[1]).push([r[2], x.o, x.n]);
       } else add("Graph editor", `${name}, ${r[0] === "keys" ? "keyframes" : words(r[0]).toLowerCase()}`, x);
+    } else if (a === "fractal" && b === "mesh_export") {
+      if (k !== "path" && !(k === undefined && !x.n)) add("Export as a mesh", k ? known("export", k).label : "Settings", k ? x : { i: 0 }, known("export", k));
     } else if (a === "fractal") add("Fractal", known("fractal", b).label, x, known("fractal", b));
     else if (a === "scene" && (b === "volumes" || b === "lights")) {
       const one = b === "volumes" ? "volume" : "light";

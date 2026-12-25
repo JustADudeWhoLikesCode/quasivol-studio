@@ -101,6 +101,16 @@ def run(iterate, name="kernel", degree=None, check=None):
         pass
 
 
+def from_distance(p, distance, trap):
+    """For formulas that know how far a point is from their lines, such as folded patterns.
+
+    distance: 0 or less is inside. trap: colours, or the height of a relief, from 0 to 1.
+    """
+    inside = distance <= 0
+    radius = p.bailout * np.e  # just far enough out that the app works out this distance again
+    return np.where(inside, -1.0, 0.0), np.full(len(distance), radius), radius / 2 / np.maximum(distance, 1e-12), trap
+
+
 def escape_time(p, x, y, z, step):
     """The usual loop. `step(x, y, z, dr, cx, cy, cz)` returns the next x, y, z, dr.
 

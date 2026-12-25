@@ -74,9 +74,7 @@ class Evaluator {
   void evalChunk(const double* px, const double* py, const double* pz, int n, Sample* out, float* dist);
 
   FractalSetup s_;
-  struct MeshAsk;
   std::unique_ptr<Lanes> lanes_;
-  std::unique_ptr<MeshAsk> ask_;  // Fractalize
   std::unique_ptr<KernelClient> kernel_;  // set when the formula runs in Python, Lean or a custom file
   StepConst k_{};
   StepFn step_ = nullptr;

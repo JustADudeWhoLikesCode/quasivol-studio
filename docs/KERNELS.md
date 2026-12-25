@@ -19,6 +19,7 @@ app reads it again when you come back. The included formulas are in `kernels/`:
 | `python/mandelbulb.py`, `cpp/mandelbulb.cpp`, `lean/Mandelbulb.lean` | the built-in formula, to start from |
 | `python/burning_ship.py` | the Mandelbulb with every coordinate folded to positive |
 | `python/quaternion_julia.py` | Julia sets of `z² + c` with quaternions |
+| `python/circles_2d.py`, `cpp/circles_2d.cpp`, `lean/Circles2D.lean` | a flat one for the relief on a mesh: circles that touch, with smaller ones between them |
 
 Python needs NumPy. C++ and Lean are compiled the first time and kept, so later bakes start at once. If a tool isn't found,
 set its path under **Edit > Settings > Programs**.
@@ -26,7 +27,10 @@ set its path under **Edit > Settings > Programs**.
 A line such as `suggested: power=2, iterations=9` in a comment gives values that suit the formula. They are set when it is first used.
 `print` and `std::cout` are safe: what they write is shown below the code.
 
-**On a mesh.** With *Fractalize a mesh* and the style *Fractal skin*, your formula is wrapped around the mesh.
+**On a mesh.** Under *Fractalize a mesh*, choose **Relief > Your formula or code**. Your formula is then a flat one: it is asked at `z = 0`,
+and what it answers becomes the height of the relief. Formulas that iterate need nothing special. One that knows its distance, such as
+`circles_2d`, answers with `from_distance` (Python) or `fromDistance` (C++; in Lean copy it from `Circles2D.lean`), which gives the cleanest slopes. With
+*Height follows > The color pattern* the orbit trap is the height, so a program can also calculate it directly.
 
 **Speed.** The built-in formula is by far the fastest. As an example, 256 voxels on an Apple M4 take 0.1 seconds built in,
 0.6 as a C++ kernel and 3 in Python. Use a small resolution while you try things.

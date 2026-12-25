@@ -7,7 +7,7 @@ serves to this computer only. On a Mac a small Swift app wraps that page; elsewh
 | --- | --- |
 | `engine/platform` | Files, memory, processes and file windows on macOS, Linux and Windows |
 | `engine/bake` | Fractal → OpenVDB: formula, culling, writing, animations, zips |
-| `engine/mesh` | Fractalize: reading meshes, their distance field, and the three styles |
+| `engine/mesh` | Fractalize: reading meshes, their distance field, the flat fractals and the holes. Also the way back: a surface from a volume |
 | `engine/volume` | Reading OpenVDB files and zip archives |
 | `engine/render` | Path tracer. `shaders/` is compiled twice: as Metal for the GPU and as C++ for the CPU |
 | `engine/studio` | Project files, scene, web server, jobs |
@@ -22,8 +22,11 @@ serves to this computer only. On a Mac a small Swift app wraps that page; elsewh
 * **Kernels** are child processes that only iterate the formula; the engine makes the volume from their answers. They end with the program that started them.
 * **The Code page** (`ui/code.js`, `ui/editor.js`, `ui/highlight.js`) is a plain text field below colored text, without any library.
 * **Fractalize** (`engine/mesh`) works in the mesh's starting pose. For every point of a moving frame it looks up the distance to the
-  surface and the place it had at the start, so the pattern stays on the surface. The surface never moves farther than the
-  freedom allows. Blender's formats are first turned into one `.qvmesh` file by `integrations/blender/read_mesh.py`.
+  surface and the place it had at the start, so the pattern stays on the surface. `relief.cpp` calculates a flat fractal as a picture
+  of distances in several sizes; it is laid on the mesh around a sphere, in many patches or by the UV map. The surface never moves farther
+  than the height allows. Blender's formats are first turned into one `.qvmesh` file by `integrations/blender/read_mesh.py`.
+* **Mesh export** (`engine/mesh/surface.cpp`, `engine/studio/mesh_export.cpp`) puts one point into every cell that the surface crosses (surface nets), smooths
+  the mesh without shrinking it and leaves out triangles by their error. Its colors come from the renderer's own material nodes. An estimate builds samples of it.
 * **Projects** are `.quasi` files ([FILE_FORMAT.md](FILE_FORMAT.md)): zip archives with a JSON project inside.
 * **The live view** renders in a thread of the server. Every change gets a number, and each picture says which change it shows,
   so an old picture never appears for a new scene.

@@ -5,12 +5,13 @@ import { isBaked } from "./viewport.js";
 
 const cards = new Map();
 // Bakes show on the Bake page and renders on the Render page. Anything else, such as saving, shows everywhere.
-export const jobBoxes = { bake: h("div", { class: "jobbox" }), render: h("div", { class: "jobbox" }) };
-const pageOf = { bake: "bake", "bake-estimate": "bake", render: "render", estimate: "render", video: "render" };
-const titleOf = j => { const t = j.title.replace(/_?#+(?=\.\w+$)/, ""); return j.state === "done" ? t.replace(/^(Baking|Rendering to|Making) /, "") : t; };
+export const jobBoxes = { bake: h("div", { class: "jobbox" }), render: h("div", { class: "jobbox" }), export: h("div", { class: "jobbox" }) };
+const boxOf = kind => jobBoxes[kind.startsWith("export") ? "export" : pageOf[kind]];
+const pageOf = { bake: "bake", "bake-estimate": "bake", render: "render", estimate: "render", video: "render", export: "bake", "export-estimate": "bake" };
+const titleOf = j => { const t = j.title.replace(/_?#+(?=\.\w+$)/, ""); return j.state === "done" ? t.replace(/^(Baking|Rendering to|Making|Exporting) /, "") : t; };
 const PHASES = { scan: "Finding the surface", evaluate: "Calculating" };
 export function drawJobs() {
-  const list = Object.values(S.jobs).filter(j => !(["estimate", "bake-estimate"].includes(j.kind) && j.state !== "running")).sort((a, b) => b.id - a.id);
+  const list = Object.values(S.jobs).filter(j => !(["estimate", "bake-estimate", "export-estimate"].includes(j.kind) && j.state !== "running")).sort((a, b) => b.id - a.id);
   // A job that was started again takes the place of its older card.
   const target = j => j.kind + "|" + (j.info?.path || j.info?.folder || j.id);
   for (const j of [...list]) if (j.state !== "running" && list.some(o => o.id > j.id && target(o) === target(j))) { list.splice(list.indexOf(j), 1); api("forget", { id: j.id }).catch(() => {}); }
@@ -25,7 +26,7 @@ export function drawJobs() {
       c.img.onclick = () => showPictures(j.id); tip(c.img, "Click to see the finished picture large");
       c.show = h("button", { type: "button", title: "Shows the finished files in their folder.", onclick: () => { const x = S.jobs[j.id]; api("reveal", { path: x.result.last?.file || x.result.done?.path || x.info.path || x.info.folder }); } }, "Show files");
       c.el = h("div", { class: "job" }, h("div", { class: "jobhead" }, c.title, c.view, c.show, c.stop, c.close), h("div", { class: "bar" }, c.bar), c.text, c.img, c.video, h("details", {}, h("summary", {}, "Details"), c.log));
-      (jobBoxes[pageOf[j.kind]] || $("jobs")).prepend(c.el);
+      (boxOf(j.kind) || $("jobs")).prepend(c.el);
       cards.set(j.id, c);
     }
     const p = j.progress || {}, on = j.state === "running", n = p.count || j.result.start?.frames || 1, i = p.index || 1, f = p.fraction ?? 0;
@@ -33,7 +34,7 @@ export function drawJobs() {
     c.bar.style.width = (on ? 100 * clamp01(((i - 1) + f) / n) : j.state === "done" ? 100 : 0) + "%";
     const left = p.totalEta || p.eta;
     c.text.textContent = on ? [j.stopping ? "Stopping…" : PHASES[p.phase] || p.phase || "Starting", n > 1 && p.frame !== undefined ? `frame ${p.frame} (${i} of ${n})` : "", p.samples ? `${p.samples} of ${p.targetSamples} samples` : p.fraction !== undefined ? Math.round(f * 100) + "%" : "", left > 0 ? `about ${duration(left)} left` : "", p.ram ? bytes(p.ram) + " in use" : ""].filter(Boolean).join(" · ") + (n > 1 && j.kind === "bake" && j.result.last ? `\nLast frame: ${bytes(j.result.last.bytes)}` : "")
-      : j.state === "done" ? [`Done in ${duration(j.seconds)}`, j.kind === "render" && j.result.frames > 1 ? `${j.result.frames} pictures` : "", j.kind === "bake" && j.result.done?.bytes ? bytes(j.result.done.bytes) + (j.result.done.frames > 1 ? ` in ${j.result.done.frames} files` : "") : ""].filter(Boolean).join(" · ") : j.state === "stopped" ? "Stopped. Start it again to carry on with the remaining frames." : plain(j.result.error || "Failed.");
+      : j.state === "done" ? [`Done in ${duration(j.seconds)}`, j.kind === "render" && j.result.frames > 1 ? `${j.result.frames} pictures` : "", j.kind === "export" ? Math.round(j.result.done?.triangles || 0).toLocaleString("en") + " triangles" : "", ["bake", "export"].includes(j.kind) && j.result.done?.bytes ? bytes(j.result.done.bytes) + (j.result.done.frames > 1 ? ` in ${j.result.done.frames} files` : "") : ""].filter(Boolean).join(" · ") : j.state === "stopped" ? "Stopped. Start it again to carry on with the remaining frames." : plain(j.result.error || "Failed.");
     c.stop.classList.toggle("hidden", !on); c.close.classList.toggle("hidden", on);
     c.show.classList.toggle("hidden", !(j.result.last?.file || j.result.done?.path || (j.state === "done" && j.info.path)));
     c.view.classList.toggle("hidden", j.kind !== "render" || !j.result.last?.file); c.img.classList.toggle("large", !c.view.classList.contains("hidden"));

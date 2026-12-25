@@ -35,9 +35,10 @@ Json& Json::set(const std::string& key, Json v) {
 void Json::erase(const std::string& key) {
   std::erase_if(members_, [&](const auto& m) { return m.first == key; });
 }
-void Json::push(Json v) {
+Json& Json::push(Json v) {
   if (type_ != Array) *this = array();
   items_.push_back(std::move(v));
+  return *this;
 }
 
 std::string jsonQuote(const std::string& s) {

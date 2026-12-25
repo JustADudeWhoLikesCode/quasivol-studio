@@ -1,5 +1,16 @@
 # Changes
 
+## 0.1.3
+
+* **Fractalize is new.** Flat fractals (Newton, Julia, Mandelbrot, Burning ship, Tricorn, Sierpinski carpet, or a program of yours in Python, C++ or Lean)
+  become a relief on the mesh: seamless all around it, many side by side, or by its UV map. Sierpinski triangles can cut holes.
+  This replaces *Fractal skin*, *Small copies* and *Sponge*; older projects open with the closest relief.
+* **Export as a mesh**: a baked volume becomes a GLB, OBJ, PLY or STL file, with resolution, smoothing, fewer triangles, the fractal's shading,
+  compression, and an estimate of size and time.
+* **A new look**: straight edges, flat panels, numbered steps at the top, and a button that leads to the next one.
+* The spacebar always plays and pauses, whatever was clicked last.
+* Fixed: dragging could mark text, and a right click opened the browser's menu.
+
 ## 0.1.2
 
 * **The Code page**: write, import and run formulas in Python, C++ and Lean 4 next to the fractal they make, with mistakes marked at

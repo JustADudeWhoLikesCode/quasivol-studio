@@ -48,6 +48,7 @@ const TABLE = [
   ["app", "time.keyPrevious", "Previous keyframe", "Down"],
   ["app", "run.bake", "Bake the fractal", "Mod+B"],
   ["app", "run.estimateBake", "Estimate the bake", "Alt+E"],
+  ["app", "run.mesh", "Export as a mesh…", "Shift+Alt+M"],
   ["app", "run.render", "Render", "Mod+Enter"],
   ["app", "run.estimateRender", "Estimate the render", "Alt+R"],
   ["app", "run.stop", "Stop the running job", "Shift+Esc"],
@@ -218,7 +219,7 @@ const MOUSE = {
   timeline: [["Drag a diamond", "Move it in time, with all selected ones"], ["Drag in a row", "Select with a box; Shift adds"], ["Drag in the ruler", "Move through time; the ends of its bar set the first and last frame"], ["Double-click", "Go to that frame"], ["Scroll", "Up and down, left and right; with Ctrl or a pinch, zoom"], ["Middle button, Alt + drag", "Move the view"]],
   graph: [["Click, drag", "Select, move; empty space selects with a box"], ["Double-click", "Add a keyframe"], ["Right-click", "All actions"], ["Shift + right-click", "Place the cursor (see Pivot)"], ["Middle button, Alt + drag", "Move the view; with Ctrl, zoom"], ["Scroll", "Zoom; Shift: values only, Alt: frames only"], ["While moving", "X or Y, a number, Shift for precision, Ctrl to switch snapping"]],
   view: [["Drag", "Turn the view; with Shift or the right button, move it"], ["Scroll", "Zoom"], ["While moving", "X, Y or Z, and a number"]],
-  nodes: [["Right-click", "Add a node"], ["Drag from a dot", "Connect"], ["Drag", "Move the view; Shift selects with a box"], ["Scroll", "Zoom"]],
+  nodes: [["Right-click", "Add a node"], ["Drag from a square", "Connect"], ["Drag", "Move the view; Shift selects with a box"], ["Scroll", "Zoom"]],
 };
 export function shortcutList() {
   return AREAS.map(([area, title]) => [h("h3", {}, title), h("dl", { class: "keys" }, [...TABLE.filter(c => c.area === area && keysOf(c).length).map(c => [keysOf(c).map(pretty).join("  or  "), c.label]), ...(MOUSE[area] || [])].flatMap(([k, d]) => [h("dt", {}, k), h("dd", {}, d)]))]);

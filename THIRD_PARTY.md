@@ -24,8 +24,8 @@ Copyright (c) 2014 David Hoskins
 
 Methods from papers, written anew for this project: PCG random numbers (Melissa O'Neill; the 3D variant by Mark Jarzynski
 and Marc Olano), the Mandelbulb formula (Daniel White and Paul Nylander), fast winding numbers (Gavin Barill, Neil G. Dickson, Ryan Schmidt,
-David I.W. Levin and Alec Jacobson), delta and ratio tracking. That a distance field can steer the radius of a
-fractal is an idea of Alexa L. Schor and Theodore Kim. The AgX look follows Troy
+David I.W. Levin and Alec Jacobson), delta and ratio tracking. Surfaces of volumes use surface nets
+(Sarah F. F. Gibson), smoothing without shrinking (Gabriel Taubin) and quadric errors (Michael Garland and Paul S. Heckbert). The AgX look follows Troy
 Sobotka's AgX; its curve was fitted to colors measured in Blender.
 
 ## Linked

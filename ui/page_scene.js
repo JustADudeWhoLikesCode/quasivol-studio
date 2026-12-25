@@ -90,7 +90,7 @@ function transformRows(kinds) {
 export function scenePanels() {
   const s = selected(), env = () => scene().environment, out = [], mode = m => () => env().mode === m;
   out.push(new Panel("Objects", [custom(list, drawList), buttons([
-    { label: "+ Volume…", do: () => addVolume() }, { label: "+ Point light", do: () => addLight("point") }, { label: "+ Spot", do: () => addLight("spot") }, { label: "+ Sun", do: () => addLight("sun") }, { label: "+ Fractal", when: () => !fractalVolume(), do: addFractal }])]));
+    { label: "+ Volume…", do: () => addVolume() }, { label: "+ Point light", do: () => addLight("point") }, { label: "+ Spot", do: () => addLight("spot") }, { label: "+ Sun", do: () => addLight("sun") }, { label: "+ Fractal", when: () => !fractalVolume(), do: addFractal }], { pairs: true })]));
   if (S.selection === "environment") {
     const f = (key, make, o) => field(env, key, make, { names: "environment." + key, ...o });
     out.push(new Panel("Surroundings", [

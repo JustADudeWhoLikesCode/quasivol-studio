@@ -16,7 +16,7 @@ struct CpuArgs {
 // Runs items [begin, end) of row y in layer z.
 using CpuKernel = void (*)(const CpuArgs&, uint32_t begin, uint32_t end, uint32_t y, uint32_t z);
 struct CpuKernels {
-  CpuKernel buildRange, buildMajorant, mergeMajorant, buildProxy, testBounds, trace;
+  CpuKernel buildRange, buildMajorant, mergeMajorant, buildProxy, testBounds, trace, shade;
 };
 CpuKernel findCpuKernel(const std::string& name, bool emission, bool biased, bool manyVolumes);
 

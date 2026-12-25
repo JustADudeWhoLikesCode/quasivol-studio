@@ -139,7 +139,7 @@ Json describeMesh(const std::string& path) {
     for (int k = 0; k < 3; ++k) c.push((all[e][k] - lo[k]) / std::max(hi[k] - lo[k], 0.05 * most));
     room.push(c);
   }
-  return Json::object().set("room", room).set("mesh", path).set("frames", s->frames).set("fps", s->fps).set("triangles", int(m.triangles())).set("follows", s->matched ? "points" : s->guided ? "guide" : "place");
+  return Json::object().set("room", room).set("mesh", path).set("frames", s->frames).set("fps", s->fps).set("triangles", int(m.triangles())).set("uv", !m.uv.empty()).set("follows", s->matched ? "points" : s->guided ? "guide" : "place");
 }
 
 Json listMeshes(const std::string& blender, const std::string& path) {

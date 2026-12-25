@@ -166,7 +166,7 @@ bool parseCli(int argc, char** argv, Cli& cli, std::string& err) {
       if (!spec) {
         ParamSet probe;
         probe.set(name, "", ParamSet::kCommandLine, err);
-        err = "unknown option '" + a + "': " + err;
+        err = "unknown option '" + a + "': " + (err.empty() ? "it belongs to an older version of Fractalize; see --relief and --holes" : err);
         return false;
       }
       if (!hasValue) {
@@ -1073,10 +1073,12 @@ int runBake(int argc, char** argv) {
   KernelChoice kernel{params.text("engine"), params.text("kernel"), params.text("kernel_tool")};
   std::shared_ptr<const MeshShape> mesh;
   if (!first.mesh.path.empty()) {
-    if (first.meshStyle != MeshStyle::Wrap) kernel = {};
+    if (first.relief.kind != ReliefKind::Formula) kernel = {};
     try {
       params.meshFrames = MeshSource::open(first.mesh.path)->frames;
       mesh = MeshShape::get(params.evaluate(frames.front()).mesh);
+      if (first.relief.kind != ReliefKind::None && first.reliefLayout == ReliefLayout::Own && mesh->uv().empty())
+        return failed(baseName(first.mesh.path) + " has no UV map. Choose another layout, or unwrap the mesh and export it with its UVs");
     } catch (const std::exception& e) {
       return failed(e.what());
     }

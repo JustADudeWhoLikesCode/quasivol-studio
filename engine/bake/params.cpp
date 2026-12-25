@@ -81,21 +81,42 @@ const std::vector<ParamSpec> kSpecs = {
 
     // ---------------------------------------------------------------- Mesh
     {"mesh", "", PType::Text, false, "", "", "Mesh",
-     "Fractalize: turns this mesh into a fractal instead of calculating a formula. OBJ, STL, PLY, glTF (numbered files are an "
+     "Fractalize: lays flat fractals on this mesh instead of calculating a formula in space. OBJ, STL, PLY, glTF (numbered files are an "
      "animation), or a .qvmesh made from .blend, FBX, Alembic, USD or Collada with: quasivol mesh"},
-    {"mesh_style", "", PType::Choice, false, "wrap", "wrap|copies|sponge", "Mesh",
-     "wrap: the fractal of the formula, wrapped around the mesh; power, iterations, the phases and Julia mode all count. copies: small copies of the mesh on its own "
-     "surface. sponge: the holes of a Menger sponge."},
     {"freedom", "", PType::Number, true, "0.35", "", "Mesh",
-     "How far the fractal may stray from the mesh: 0 is the mesh itself, 1 reshapes it heavily."},
-    {"mesh_layout", "", PType::Choice, false, "even", "even|around", "Mesh",
-     "wrap: even repeats the fractal all over the surface, so that the mesh stays easy to recognise. around lays it once around the middle of the mesh."},
-    {"mesh_levels", "", PType::Number, true, "3", "", "Mesh", "copies, sponge: how many times the pattern repeats at smaller sizes. Fractional values blend smoothly."},
-    {"roughness", "", PType::Number, true, "0.5", "", "Mesh", "copies, sponge: how strong the smaller details are compared with the large ones."},
-    {"growth", "", PType::Number, true, "0", "", "Mesh", "-1 carves into the mesh, 1 grows out of it, 0 does both."},
-    {"detail_size", "", PType::Number, true, "0.5", "", "Mesh", "Size of the largest details, where the mesh is 2 long. wrap: 1 lays the fractal around the mesh once, 0.5 twice, and so on."},
-    {"spiral", "", PType::Number, true, "0.5", "", "Mesh", "wrap: winds the pattern into spirals along long parts."},
-    {"mesh_limit", "", PType::Number, true, "0", "", "Mesh", "The farthest the surface may move, in % of the mesh's size. 0 = follow freedom."},
+     "How far the relief may move the surface: 0 is the mesh itself, 1 reshapes it heavily."},
+    {"relief", "", PType::Choice, false, "newton", "none|mandelbrot|julia|burning_ship|tricorn|newton|rings|formula", "Mesh",
+     "The flat fractal that is laid on the mesh as a relief. formula: the one of the Shape settings or of your own code, asked at z = 0. none: no relief."},
+    {"relief_layout", "", PType::Choice, false, "whole", "separate|whole|uv", "Mesh",
+     "separate: many fractals beside each other. whole: one that goes around the whole mesh without a seam. uv: one, placed by the UV map in the mesh's file."},
+    {"relief_repeat", "", PType::Integer, false, "2", "", "Mesh", "whole: how many times the fractal is repeated around the mesh, still without a seam."},
+    {"relief_seam", "", PType::Number, true, "2", "", "Mesh", "uv: the relief fades out this near to a cut of the UV map, in % of the mesh's size."},
+    {"relief_number", "", PType::Number, true, "40", "", "Mesh", "separate: how many of them lie on the mesh. More are smaller, so that they still fit. With a fraction the last one is growing."},
+    {"relief_size", "", PType::Number, true, "1", "", "Mesh", "separate: size of each. 1 covers the surface, less leaves gaps, more overlaps."},
+    {"relief_vary", "", PType::Number, true, "0.3", "", "Mesh", "separate: how different their sizes are: 0 is all the same."},
+    {"relief_turned", "", PType::Bool, false, "on", "", "Mesh", "separate: each one looks in another direction."},
+    {"relief_seed", "", PType::Integer, false, "1", "", "Mesh", "separate: another number, another arrangement."},
+    {"relief_side", "", PType::Choice, false, "raise", "raise|press|both", "Mesh", "raise: stands out of the surface. press: cut into it. both: every second one, or low places cut in and high ones raised."},
+    {"relief_profile", "", PType::Choice, false, "slopes", "slopes|terraces|pattern", "Mesh",
+     "What becomes the height. slopes: the distance to the fractal. terraces: the same in steps. pattern: the orbit trap, for formulas that calculate their own height."},
+    {"relief_width", "", PType::Number, true, "0.05", "", "Mesh", "How wide the slopes beside the fractal's lines are, as part of its size."},
+    {"relief_steps", "", PType::Number, true, "6", "", "Mesh", "terraces: how many."},
+    {"relief_power", "", PType::Number, true, "0", "", "Mesh", "The exponent of the flat fractal: z^2 + c, z^3 + c, ... 0 is the usual one: 3 for newton, otherwise 2."},
+    {"relief_iterations", "", PType::Number, true, "120", "", "Mesh", "How often the flat fractal's formula repeats."},
+    {"relief_julia_x", "", PType::Number, true, "-0.8", "", "Mesh", "julia, rings: the first of the two numbers that shape it."},
+    {"relief_julia_y", "", PType::Number, true, "0.156", "", "Mesh", "julia, rings: the second one."},
+    {"relief_x", "", PType::Number, true, "0", "", "Mesh", "Moves the part of the flat fractal that is used to the right."},
+    {"relief_y", "", PType::Number, true, "0", "", "Mesh", "The same upwards."},
+    {"relief_zoom", "", PType::Number, true, "1", "", "Mesh", "Zooms into the flat fractal."},
+    {"relief_turn", "", PType::Number, true, "0", "", "Mesh", "Turns the flat fractals on the surface, in degrees."},
+    {"holes", "", PType::Choice, false, "none", "none|even|faces", "Mesh",
+     "Cuts the holes of Sierpinski triangles. even: large triangles are spread over the surface. faces: one in every triangle of the mesh, for meshes with few of them."},
+    {"hole_number", "", PType::Integer, false, "60", "", "Mesh", "even: about how many Sierpinski triangles there are."},
+    {"hole_levels", "", PType::Number, true, "3", "", "Mesh", "How often each triangle is divided. Fractional values blend smoothly."},
+    {"hole_size", "", PType::Number, true, "1", "", "Mesh", "1 is the true Sierpinski triangle, less leaves wider bars between the holes."},
+    {"hole_depth", "", PType::Number, true, "4", "", "Mesh", "How deep the holes are, in % of the mesh's size. In a hollow mesh the thickness of its wall."},
+    {"hole_hollow", "", PType::Bool, false, "on", "", "Mesh", "Makes the mesh hollow, so that you can look through the holes."},
+    {"mesh_limit", "", PType::Number, true, "0", "", "Mesh", "The relief's height in % of the mesh's size, instead of freedom. 0 = follow freedom."},
     {"protect_thin", "", PType::Bool, false, "on", "", "Mesh", "Thin parts change less, so that they aren't eaten away."},
     {"mesh_frame", "", PType::Number, true, "frame", "", "Mesh", "Which frame of the mesh's animation is used; 1 is its first. 'frame*2' plays it twice as fast."},
     {"mesh_after", "", PType::Choice, false, "hold", "hold|repeat", "Mesh", "What happens after the last frame of the mesh."},
@@ -339,6 +360,13 @@ std::string closestName(const std::string& name) {
 
 const std::vector<ParamSpec>& ParamSet::specs() { return kSpecs; }
 
+// Settings of older versions that nothing uses any more. Files that name them still load.
+static bool retired(const std::string& rawName) {
+  static const char* const names[] = {"mesh_style", "mesh_layout", "mesh_levels", "roughness", "growth", "detail_size", "spiral"};
+  const std::string name = normalizeKey(rawName);
+  return std::any_of(std::begin(names), std::end(names), [&](const char* n) { return name == n; });
+}
+
 const ParamSpec* ParamSet::findSpec(const std::string& rawName) {
   const std::string name = normalizeKey(rawName);
   for (const auto& s : kSpecs) {
@@ -363,6 +391,11 @@ const ParamSet::State& ParamSet::state(const std::string& name) const { return s
 
 bool ParamSet::set(const std::string& rawName, const std::string& rawValue, Source src, std::string& err) {
   const ParamSpec* spec = findSpec(rawName);
+  if (retired(rawName)) {
+    const std::string w = rawName + " belongs to an older version of Fractalize and is left out";
+    if (std::find(warnings.begin(), warnings.end(), w) == warnings.end()) warnings.push_back(w);
+    return true;
+  }
   if (!spec) {
     err = "unknown parameter '" + rawName + "'";
     const std::string sug = closestName(normalizeKey(rawName));
@@ -427,6 +460,11 @@ bool ParamSet::set(const std::string& rawName, const std::string& rawValue, Sour
 bool ParamSet::addKey(double frame, const std::string& rawName, const std::string& value,
                       const std::string& interp, std::string& err) {
   const ParamSpec* spec = findSpec(rawName);
+  if (retired(rawName)) {
+    const std::string w = rawName + " belongs to an older version of Fractalize and is left out";
+    if (std::find(warnings.begin(), warnings.end(), w) == warnings.end()) warnings.push_back(w);
+    return true;
+  }
   if (!spec) {
     err = "unknown parameter '" + rawName + "' in keyframe";
     return false;
@@ -619,17 +657,31 @@ FrameParams ParamSet::evaluate(int frame) const {
 
   p.mesh.path = text("mesh");
   if (!p.mesh.path.empty()) {
-    const std::string style = text("mesh_style"), up = text("mesh_up"), fill = text("mesh_fill");
-    p.meshStyle = style == "copies" ? MeshStyle::Copies : style == "sponge" ? MeshStyle::Sponge : MeshStyle::Wrap;
-    p.mesh.sharp = p.meshStyle == MeshStyle::Copies;
+    const std::string up = text("mesh_up"), fill = text("mesh_fill"), kind = text("relief"), profile = text("relief_profile"), side = text("relief_side"), holes = text("holes");
     p.mesh.up = up == "y" ? 1 : up == "z" ? 2 : 0;
     p.mesh.fill = fill == "solid" ? 1 : fill == "sheet" ? 2 : 0;
     p.mesh.thickness = number("mesh_thickness", ctx) / 100;
     p.mesh.rest = number("mesh_rest", ctx) - 1;
     p.freedom = number("freedom", ctx), p.meshLimit = number("mesh_limit", ctx);
-    p.meshLevels = number("mesh_levels", ctx), p.roughness = number("roughness", ctx);
-    p.growth = number("growth", ctx), p.detailSize = number("detail_size", ctx), p.spiral = number("spiral", ctx);
-    p.protectThin = boolean("protect_thin"), p.meshFit = boolean("mesh_fit"), p.meshEven = text("mesh_layout") != "around";
+    p.protectThin = boolean("protect_thin"), p.meshFit = boolean("mesh_fit");
+    ReliefSettings& r = p.relief;
+    r.kind = kind == "none" ? ReliefKind::None : kind == "mandelbrot" ? ReliefKind::Mandelbrot : kind == "burning_ship" ? ReliefKind::BurningShip : kind == "tricorn" ? ReliefKind::Tricorn : kind == "newton" ? ReliefKind::Newton : kind == "rings" ? ReliefKind::Rings : kind == "formula" ? ReliefKind::Formula : ReliefKind::Julia;
+    r.power = number("relief_power", ctx);
+    if (r.power == 0) r.power = r.kind == ReliefKind::Newton ? 3 : 2;
+    r.iterations = number("relief_iterations", ctx);
+    r.juliaX = number("relief_julia_x", ctx), r.juliaY = number("relief_julia_y", ctx);
+    r.x = number("relief_x", ctx), r.y = number("relief_y", ctx), r.zoom = number("relief_zoom", ctx), r.turn = std::remainder(number("relief_turn", ctx), 360.0) * M_PI / 180;
+    r.profile = profile == "terraces" ? ReliefProfile::Terraces : profile == "pattern" ? ReliefProfile::Pattern : ReliefProfile::Slopes;
+    r.width = number("relief_width", ctx), r.steps = number("relief_steps", ctx);
+    const std::string layout = text("relief_layout");
+    p.reliefLayout = layout == "whole" ? ReliefLayout::Whole : layout == "uv" ? ReliefLayout::Own : ReliefLayout::Separate, p.reliefSeam = number("relief_seam", ctx);
+    r.repeat = int(std::lround(std::clamp(number("relief_repeat", ctx), -1e6, 1e6)));
+    p.reliefNumber = number("relief_number", ctx), p.reliefSize = number("relief_size", ctx), p.reliefVary = number("relief_vary", ctx);
+    p.reliefSeed = int(std::lround(std::clamp(number("relief_seed", ctx), -1e9, 1e9))), p.reliefTurned = boolean("relief_turned");
+    p.reliefSide = side == "press" ? ReliefSide::Press : side == "both" ? ReliefSide::Both : ReliefSide::Raise;
+    p.holes = holes == "even" ? 1 : holes == "faces" ? 2 : 0;
+    p.holeNumber = int(std::lround(std::clamp(number("hole_number", ctx), -1e9, 1e9)));
+    p.holeLevels = number("hole_levels", ctx), p.holeSize = number("hole_size", ctx), p.holeDepth = number("hole_depth", ctx), p.holeHollow = boolean("hole_hollow");
     p.meshAt = number("mesh_frame", ctx) - 1;
     if (meshFrames > 0) {
       if (text("mesh_after") == "repeat") p.meshAt -= std::floor(p.meshAt / meshFrames) * meshFrames;
@@ -703,11 +755,25 @@ bool ParamSet::finalize(std::string& err) {
     if (!p.mesh.path.empty()) {
       if (!finite(p.freedom) || p.freedom < 0 || p.freedom > 1) return bad("freedom must be in [0, 1]");
       if (!finite(p.meshLimit) || p.meshLimit < 0 || p.meshLimit > 50) return bad("mesh_limit must be in [0, 50] %");
-      if (!finite(p.meshLevels) || p.meshLevels < 0 || p.meshLevels > 12) return bad("mesh_levels must be in [0, 12]");
-      if (!finite(p.roughness) || p.roughness < 0 || p.roughness > 1) return bad("roughness must be in [0, 1]");
-      if (!finite(p.growth) || std::fabs(p.growth) > 1) return bad("growth must be in [-1, 1]");
-      if (!finite(p.detailSize) || p.detailSize < 0.01 || p.detailSize > 2) return bad("detail_size must be in [0.01, 2]");
-      if (!finite(p.spiral) || std::fabs(p.spiral) > 10) return bad("spiral must be in [-10, 10]");
+      auto within = [&](double v, double lo, double hi) { return finite(v) && v >= lo && v <= hi; };
+      const ReliefSettings& r = p.relief;
+      if (!within(p.reliefNumber, 0, 2000)) return bad("relief_number must be in [0, 2000]");
+      if (!within(r.repeat, 1, 16)) return bad("relief_repeat must be in [1, 16]");
+      if (!within(p.reliefSeam, 0, 50)) return bad("relief_seam must be in [0, 50] %");
+      if (!within(p.reliefSize, 0.05, 10)) return bad("relief_size must be in [0.05, 10]");
+      if (!within(p.reliefVary, 0, 0.95)) return bad("relief_vary must be in [0, 0.95]");
+      if (!within(r.width, 0.002, 5)) return bad("relief_width must be in [0.002, 5]");
+      if (!within(r.steps, 1, 100)) return bad("relief_steps must be in [1, 100]");
+      if (!within(r.power, 1.1, 32)) return bad("relief_power must be 0 or in [1.1, 32]");
+      if (!within(r.iterations, 1, 5000)) return bad("relief_iterations must be in [1, 5000]");
+      if (!within(r.juliaX, -10, 10) || !within(r.juliaY, -10, 10)) return bad("relief_julia_x and relief_julia_y must be in [-10, 10]");
+      if (!within(r.x, -100, 100) || !within(r.y, -100, 100)) return bad("relief_x and relief_y must be in [-100, 100]");
+      if (!within(r.zoom, 0.01, 1e9)) return bad("relief_zoom must be in [0.01, 1e9]");
+      if (!finite(r.turn)) return bad("relief_turn must be finite");
+      if (!within(p.holeNumber, 1, 20000)) return bad("hole_number must be in [1, 20000]");
+      if (!within(p.holeLevels, 0, 10)) return bad("hole_levels must be in [0, 10]");
+      if (!within(p.holeSize, 0, 1)) return bad("hole_size must be in [0, 1]");
+      if (!within(p.holeDepth, 0.1, 50)) return bad("hole_depth must be in [0.1, 50] %");
       if (!finite(p.meshAt) || !finite(p.mesh.rest)) return bad("mesh_frame must be finite");
       if (!finite(p.mesh.thickness) || p.mesh.thickness <= 0 || p.mesh.thickness > 0.5) return bad("mesh_thickness must be in (0, 50] %");
     }

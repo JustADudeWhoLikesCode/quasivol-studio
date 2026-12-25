@@ -1,8 +1,8 @@
 # The guide
 
 [Install](#install) · [First steps](#first-steps) · [The window](#the-window) · [Fractal](#the-fractal-page) ·
-[Fractalize a mesh](#fractalize-a-mesh) · [Animation](#animation) · [Rotation and the cube](#rotation-and-the-cube) ·
-[Baking](#baking) · [Scene](#the-scene-page) ·
+[Your own code](#the-code-page) · [Fractalize a mesh](#fractalize-a-mesh) · [Animation](#animation) · [Timeline](#the-timeline) · [Rotation and the cube](#rotation-and-the-cube) ·
+[Baking](#baking) · [Export as a mesh](#export-as-a-mesh) · [Scene](#the-scene-page) ·
 [Shading](#the-shading-page) · [Rendering](#the-render-page) · [Files](#projects-and-files) ·
 [Blender and Maya](#blender-and-maya) · [Settings and undo](#settings-shortcuts-and-undo) ·
 [Commands](#without-the-window) · [Offline](#offline-and-private) · [Problems](#when-something-goes-wrong)
@@ -46,8 +46,9 @@ The **Examples** menu has eight projects to play with. They are opened as copies
 
 ## The window
 
-Five pages: **Fractal** (the shape), **Bake** (the volume file), **Scene** (objects, lights, camera), **Shading** (the material)
-and **Render** (images). A check mark on **Bake** means that the file is up to date. The menus are on the left.
+Five steps, from left to right: **Fractal** (the shape), **Bake** (the volume file), **Scene** (objects, lights, camera), **Shading** (the material)
+and **Render** (images). A check mark on **Bake** means that the file is up to date. The button at the foot of the side panel
+leads to the next step. The menus are on the left.
 
 * The side panel has two tabs: the settings of the page you are on, and **Scene Config** (`Alt + S`) with what belongs to the whole project.
 * Below the picture are three editors: **Timeline** (`Alt + T`), **Graph editor** (`Alt + G`) and **Material nodes** (`Alt + W`). Click a name to open or close it.
@@ -56,6 +57,7 @@ and **Render** (images). A check mark on **Bake** means that the file is up to d
 * At the top right is the project's name and whether it is **Saved** or **Not saved**. Click that to save. Undoing back to what is in the file counts as saved again.
 * **View > Edit overlay** (`Shift + Alt + E`) shows after every edit what changed, from which value to which, and how long it took. See [below](#the-edit-overlay).
 * Rest the pointer on a setting, a box or a button to read what it does. *Edit > Settings > Look* sets how soon.
+* The **spacebar** plays and pauses, whatever you clicked last. Only in a text field it writes a space.
 * Drag in the picture to turn it, scroll to zoom, and drag with `Shift` or the right button to move it.
 
 ## The Fractal page
@@ -97,9 +99,10 @@ What a formula gets and answers is in [Your own formulas](KERNELS.md).
 
 ## Fractalize a mesh
 
-![Above: a waving starfish at two moments, the pattern moves with it. Below: small copies of a ring on a ring, and a ball as a sponge](images/fractalize.jpg)
+![Above: a waving starfish at two moments, the relief moves with it. Below: a ring with larger flowers, and a ball with the holes of Sierpinski triangles](images/fractalize.jpg)
 
-Turns a mesh into a fractal that keeps its form. If the mesh moves, the fractal moves with it: the pattern sticks to the surface.
+Lays flat fractals on a mesh as a relief, and cuts the holes of Sierpinski triangles into it. The mesh keeps its form. If it
+moves, the fractal moves with it, because it sticks to the surface.
 
 ![The Fractalize panel on the Fractal page](images/fractalize-page.jpg)
 
@@ -117,15 +120,25 @@ To see one first, open **Examples > Fractal starfish**. For your own, go to *Fra
 
 | Setting | |
 | --- | --- |
-| **Freedom** | how far the surface may move away from the mesh. 0 is the mesh itself, 0.2 gives it a fractal skin, 1 reshapes it strongly. It never goes beyond that, in any frame |
-| **Style** | *Fractal skin* wraps the fractal of the Shape panel around the mesh, also a formula of your own. *Small copies of itself* covers it with little versions of itself, which carry even smaller ones. *Sponge* cuts square holes of many sizes |
-| **Pattern** | *All over the surface* keeps the mesh easy to recognize. *Once around the middle* lays one large fractal around it |
-| **Size of details** | larger or finer details |
-| **Levels** | how often the pattern repeats at smaller sizes. More levels need a higher resolution |
+| **Relief** | which flat fractal: *Newton*, *Sierpinski carpet*, *Julia set*, *Mandelbrot set*, *Burning ship* or *Tricorn*; *None*; or **Your formula or code**, which uses the Shape panel or [a program of yours](#the-code-page) in Python, C++ or Lean |
+| **Placed** | *Seamless, all around* wraps one fractal around the whole mesh, without a cut. *Many, side by side* lays small ones next to each other. *One, by the mesh's UV map* follows the UV map in the file; along its cuts the relief fades out |
+| **Height** | how far the relief may move the surface. 0 is the mesh itself, 1 reshapes it strongly. It never goes beyond that, in any frame |
+| **How many**, **Size of each** | for *side by side*: more of them are smaller, so that they still fit |
+| **Repeated around** | for *seamless*: how often the fractal is repeated on its way around |
+| **Width of the lines**, **Power**, **Form X and Y** | the look of the flat fractal itself. Which of them are shown depends on the relief |
+| **Direction** | stands out of the mesh, is cut into it, or both |
+| **Holes** | *Spread evenly* cuts large Sierpinski triangles all over the mesh. *One in every triangle* suits meshes with few triangles |
 
-**Advanced** has more, among them: carve into the mesh or grow out of it, the farthest move in percent, protection for thin parts,
-the speed of the mesh's animation (*Frame of the mesh*: `frame/2` is half as fast), and what to do with meshes that aren't closed.
-Settings with a ◇ can be animated, so a mesh can slowly turn into a fractal: animate Freedom from 0 to 1.
+*Seamless* looks best on round forms. On long arms and legs the pattern is stretched, and *side by side* is the better choice.
+Julia and Mandelbrot sets are filled, so they make flat plateaus; Newton has the finest lines.
+
+**Advanced** has more, among them: terraces instead of slopes, zoom, detail and turning of the flat fractal, sizes that differ, the exact
+height in percent, the thickness of open meshes, and the speed of the mesh's animation (*Frame of the mesh*: `frame/2` is half as fast).
+Settings with a ◇ can be animated, so a relief can slowly grow out of the mesh: animate Height from 0 to 1.
+
+For colors, store *steps (iteration)* on the Bake page and use that grid on the Shading page. The starfish example does.
+
+Projects from versions before 0.1.3 open with the closest of the new reliefs; *Fractal skin*, *Small copies* and *Sponge* are gone.
 
 **How the pattern follows.** Mostly the mesh has the same points in every frame, and the pattern follows each of them. Some
 modifiers, such as Boolean, make other points in every frame. Then the pattern follows the object as it is before these
@@ -245,6 +258,29 @@ The **Bake** page calculates the volume and saves it as an OpenVDB file, which o
 
 If a setting that changes the shape is altered after baking, the app says so and shows a draft until you bake again.
 
+### Export as a mesh
+
+For programs that can't use volumes, for games and for 3D printing, a baked volume can be saved as a surface: **Export as a mesh**
+on the Bake page, or `Shift + Alt + M`.
+
+| Setting | |
+| --- | --- |
+| **File type** | *GLB* is one file with its colors. *OBJ* has them in pictures beside it, *PLY* in its points. *STL* has only the form, for printing |
+| **Mesh resolution** | steps along the longest side. More than the volume has makes no sense; *Use every voxel* takes exactly those |
+| **Smoothing** | removes the small steps of the voxels without shrinking the form |
+| **Surface at density** | where the surface lies in a soft edge. Lower is thicker |
+| **Triangles to keep** | leaves out triangles where the form is flat, so the file gets smaller |
+| **Fractal's shading** | puts the color and own light of the material on the mesh |
+| **Compression** | *Compact numbers* stores a GLB's points with 16 bits, *ZIP* packs the file, or both |
+
+**Estimate size and time** tells beforehand how many triangles there will be, how large the file gets and how long it takes. It is
+usually within about 20% on the size.
+
+* Blender opens compact GLB files. Some other programs don't; then choose *None*.
+* A surface can't be fog. Soft and see-through parts become solid or are left out, and scattered light isn't in the colors.
+* *One mesh for every frame* saves one file for every frame of an animation.
+* Where parts of the fractal touch only along an edge, the mesh does too. Some programs for 3D printing will offer to repair that.
+
 ## The Scene page
 
 ![The Scene page](images/scene.jpg)
@@ -266,7 +302,7 @@ smaller *Lens opening (f-stop)* blurs more.
 
 **Ready-made** has materials to start from. Some color by an extra grid, which is then added to the bake.
 
-The most used values are under *Quick settings*. The node editor below the picture has everything: drag from dot to dot to
+The most used values are under *Quick settings*. The node editor below the picture has everything: drag from square to square to
 connect, right-click to add a node, `M` turns one off, `X` deletes it.
 
 * **Volume Grid** reads `density` or another grid of the file. Bake the color pattern or the halo with the fractal to use them here.
@@ -368,6 +404,7 @@ picture shows for a few seconds what changed, and how long it took from the edit
 ```sh
 quasivol bake --resolution 1024 --power '4 + 4*t' --frames 1-120 --output bulb_####.vdb
 quasivol mesh scene.blend --object Horse --output horse.qvmesh   # with Blender; then bake --mesh horse.qvmesh
+quasivol export bulb_0060.vdb --output bulb.glb --resolution 512 --keep 30   # as a mesh; --estimate only tells its size and time
 quasivol render project.quasi --output frames --size 1920x1080 --samples 256
 quasivol render "frames/QuasiVol session.json"        # go on with a stopped render
 quasivol video frames bulb.mp4 --fps 24
@@ -399,7 +436,7 @@ Settings, rescue copies, undo steps and meshes that came out of Blender files ar
 | The picture is black | Is there a light, and is *Exposure* 0? Is the density above 0? |
 | It looks blocky | You see the draft. Bake it, or raise *Draft of the fractal* in the settings |
 | Holes in the shape | Lower *Skip empty space by* (Bake > Speed and memory, Advanced). Formulas of your own need this more often |
-| A Fractalized mesh looks like the plain mesh | Raise *Freedom*, or bake at a higher resolution: the draft can't show fine details |
+| A Fractalized mesh looks like the plain mesh | Raise *Height*, or bake at a higher resolution: the draft can't show fine details |
 | The pattern slides over a moving mesh | Its points change from frame to frame. Take the `.blend` itself instead of a folder of files |
 | "The mesh is far too large" in one frame | A damaged point far away. Look at that frame in the program that made it |
 | Not enough memory | Lower the resolution, or set *Memory* of the volume to *Compact* |

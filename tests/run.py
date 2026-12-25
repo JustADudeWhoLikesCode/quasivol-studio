@@ -193,6 +193,15 @@ def check_languages():
         own("python", "kernels/python/mandelbulb.py", "--engine=python")
     if shutil.which("lean"):
         own("lean", "kernels/lean/Mandelbulb.lean", "--engine=lean")
+    # The same flat formula gives the same relief in every language.
+    sphere, flat = os.path.join(d, "box.obj"), {}
+    write_obj(sphere, BOX, BOX_FACES)
+    sample = {"cpp": "kernels/cpp/circles_2d.cpp", "python": "kernels/python/circles_2d.py", "lean": "kernels/lean/Circles2D.lean"}
+    for name in results:
+        r = bake(os.path.join(d, name + "_flat_#.vdb"), "-r", "64", "-f", "1-2", "--mesh=" + sphere, "--relief=formula", "--freedom=0.5",
+                 *([] if name == "cpp" else ["--engine=" + name]), "--kernel=" + os.path.join(ROOT, sample[name]))[1]
+        flat[name] = float(r["active_voxels"])
+    need(not flat or max(flat.values()) - min(flat.values()) <= 0.005 * max(flat.values()), f"reliefs differ: {flat}")
     for name, r in results.items():
         a, b = float(base["active_voxels"]), float(r["active_voxels"])
         need(abs(a - b) < 0.01 * a, f"{name}: {b} voxels, built in {a}")
@@ -379,6 +388,59 @@ def check_timeline():
         file = os.path.join(folder("timeline"), "t.quasi")
         saved = page.js(f"const path = {json.dumps(file)}; await core.api('save', {{ path, doc: core.S.doc }}); return (await core.api('open', {{ path }})).doc.scene.timeline.fps")
         need(saved == 23.976, f"the frame rate isn't saved: {saved}")
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
+        s.close()
+
+
+def check_spacebar_and_mouse():
+    """Space plays wherever one clicked last; dragging marks no text; the browser's own menu stays away."""
+    if not browser.find():
+        raise Skip("needs Chrome, Chromium or Edge")
+    s, page = Server(), None
+    try:
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        page.wait(lambda: page.js("return document.body.classList.contains('ready')"), 30, "the page didn't get ready")
+        page.js("""const c = await import('/channels.js'), core = await import('/core.js'), rest = () => new Promise(f => setTimeout(f, 150));
+            Object.assign(window, { core, rest, menus: [] }); c.startCurve('power', 8, 5); await rest(); addEventListener('contextmenu', e => menus.push(e.defaultPrevented));""")
+
+        def mouse(kind, x, y, button="left"):
+            page.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button=button, buttons=0 if kind == "mouseReleased" else 1 if button == "left" else 2, clickCount=1)
+
+        def middle(what):
+            return page.js(f"const e = document.querySelector({json.dumps(what)}); e.scrollIntoView({{ block: 'nearest' }}); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]")
+
+        def click(what, button="left"):
+            x, y = middle(what)
+            for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
+                mouse(kind, x, y, button)
+
+        def space():
+            page.call("Input.dispatchKeyEvent", type="keyDown", key=" ", code="Space", windowsVirtualKeyCode=32, text=" ")
+            page.call("Input.dispatchKeyEvent", type="keyUp", key=" ", code="Space", windowsVirtualKeyCode=32)
+            return page.js("await rest(); return document.querySelector('#t_play').dataset.on === 'true'")
+
+        for what in ("#sketchbox", "#seg_preview button", "#panels summary", "#panels input[type=range]", "#panels .advtick input", "#panels select", "#t_frame"):
+            if what == "#panels select":  # a click would open the system's list
+                page.js("document.querySelector('#panels select').focus()")
+            else:
+                click(what)
+            got = [space(), space()]
+            need(got == [True, False], f"after {what}, Space plays and pauses: {got}")
+        page.js("core.emit('page', 'scene'); await rest(); core.S.selection = 'fractal'; core.emit('select'); core.refresh(true); await rest();")
+        click("#panels input[type=text]")
+        need(not space() and " " in page.js("return document.activeElement.value"), "Space plays while writing a name")
+        x, y = middle("#panels summary")
+        mouse("mousePressed", x, y)
+        mouse("mouseMoved", x + 20, y + 300)
+        mouse("mouseReleased", x + 20, y + 300)
+        need(not page.js("return String(getSelection())"), "dragging marks text")
+        for what in ("#panels summary", "#tabs button", "#view"):
+            click(what, "right")
+        need(page.js("return menus.length >= 2 && menus.every(x => x)"), "the browser's menu opens")
+        need(page.js("return getComputedStyle(document.querySelector('#panels input[type=text]')).userSelect") == "text", "text fields can't be marked")
         need(not page.errors, "\n".join(map(str, page.errors))[:800])
     finally:
         if page:
@@ -785,12 +847,39 @@ def check_fractalize():
     size = [(hi[a] - lo[a] + 1) * 0.04 for a in range(3)]
     need(all(abs(s - w) < 0.09 for s, w in zip(size, (1.0, 1.4, 0.8))), f"without freedom the box is {size}")
     # However large the freedom, the surface stays within the promised distance.
-    for style in ("wrap", "copies", "sponge"):
-        shape, _, _ = dump(style, "--mesh=" + box, "--mesh_style=" + style, "--mesh_limit=5", *fixed)
+    kinds = [(k, l) for k in ("newton", "rings", "julia", "mandelbrot", "burning_ship", "tricorn", "formula") for l in ("whole", "separate")]
+    for style, layout in kinds:
+        shape, _, _ = dump(style, "--mesh=" + box, "--relief=" + style, "--relief_layout=" + layout, "--mesh_limit=5", *fixed)
+        style += " " + layout
         a, b, n = solid_box(shape, dims)
-        need(sum(x != y for x, y in zip(shape, plain)) > full * 0.01, style + " changes nothing")
+        need(sum(x != y for x, y in zip(shape, plain)) > full * 0.002, style + " changes nothing")
         need(all(a[k] >= lo[k] - 3 and b[k] <= hi[k] + 3 for k in range(3)), f"{style} leaves its limits")
         need(n > full * 0.6, f"{style} leaves only {n} of {full} voxels")
+    # Holes only take away, and more levels take away more.
+    apart = [*fixed[:2], "--voxel_size=0.0437", "--bounds=-1.2,-1.2,-1.2,1.2,1.2,1.2", "--edge=0"]  # no voxel lies exactly on a face
+    plain2, dims2, _ = dump("plain2", "--mesh=" + box, "--freedom=0", *apart)
+    left = [solid_box(plain2, dims2)[2]]
+    for levels in ("1", "2", "3"):
+        shape, _, _ = dump("holes", "--mesh=" + box, "--relief=none", "--holes=even", "--hole_number=12", "--hole_levels=" + levels, *apart)
+        need(all(x <= y + 1e-6 for x, y in zip(shape, plain2)), "the holes add something")
+        left.append(solid_box(shape, dims2)[2])
+    need(left == sorted(left, reverse=True) and left[3] < left[0] * 0.95, f"voxels left by the holes: {left}")
+    # A UV map is read from every format that has one; without one the app says so.
+    flat = os.path.join(d, "flat.obj")
+    write_obj(flat, BOX, BOX_FACES)
+    with open(flat) as f:
+        lines = f.read().split("\n")
+    with open(flat, "w") as f:
+        f.write("\n".join(["vt 0 0", "vt 1 0", "vt 0 1"] + [" ".join(["f"] + [f"{v}/{i + 1}" for i, v in enumerate(l.split()[1:4])]) if l.startswith("f ") else l for l in lines]))
+    shape, _, _ = dump("uv", "--mesh=" + flat, "--relief=julia", "--relief_layout=uv", "--relief_seam=0.5", *fixed)
+    need(sum(x != y for x, y in zip(shape, plain)) > full * 0.002, "the UV map does nothing")
+    r = run(EXE, "bake", "-q", "-r", "24", "--mesh", box, "--relief_layout=uv", "-o", os.path.join(d, "no.vdb"), ok=False)
+    need(r.returncode and "UV" in r.stdout + r.stderr, f"a mesh without UVs: exit {r.returncode} {(r.stdout + r.stderr)[-200:]}")
+    # Settings of the older Fractalize are left out with a note.
+    with open(os.path.join(d, "older.config"), "w") as f:
+        f.write(f"mesh = {box}\nmesh_style = sponge\ndetail_size = 0.3\nresolution = 24\n")
+    r = run(EXE, "bake", "-q", "--config", os.path.join(d, "older.config"), "-o", os.path.join(d, "older.vdb"))
+    need("older version" in r.stdout + r.stderr, "nothing is said about old settings")
     # Numbered files are an animation. Five voxels to the side: the same fractal, five voxels to the side.
     for i in range(3):
         write_obj(os.path.join(folder("mesh/seq"), f"box_{i + 1:03d}.obj"), [(x, y, z + 0.2 * i) for x, y, z in BOX], BOX_FACES)
@@ -810,7 +899,7 @@ def check_fractalize():
     need(a != b and max(a) > 0.99, "the starfish doesn't move")
     # Damaged and foreign files end in a sentence, not in a crash.
     data = open(star, "rb").read()
-    bad = {"cut.glb": data[:len(data) // 2], "holes.glb": data[:3000] + bytes(4000) + data[7000:], "noise.glb": b"glTF" + os.urandom(3000), "empty.obj": b"", "text.stl": b"hello", "wrong.obj": b"v 0 0 0\nf 1 2 9999999\n",
+    bad = {"cut.glb": data[:len(data) // 2], "holes.glb": data[:3000] + bytes(4000) + data[7000:], "noise.glb": b"glTF" + os.urandom(3000), "empty.obj": b"", "uv.obj": b"vt nan 0\nvt 1\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1/-9 2/99999999 3/x 9/1\n", "text.stl": b"hello", "wrong.obj": b"v 0 0 0\nf 1 2 9999999\n",
            "nan.obj": b"v nan 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", "short.qvmesh": b"QVMESH1\n" + bytes(16), "huge.qvmesh": b"QVMESH1\n" + struct.pack("<dIIII", 24.0, 1, 1, 0xFFFFFFFF, 0xFFFFFFFF), "x.ply": b"ply\nformat binary_little_endian 1.0\nelement vertex 4000000000\nproperty float x\nend_header\n", "a.blend": b"BLENDER"}
     for name, content in bad.items():
         p = os.path.join(folder("mesh/bad"), name)
@@ -868,6 +957,7 @@ def check_meshes_from_blender():
 bpy.ops.wm.read_factory_settings(use_empty=True)
 s = bpy.context.scene; s.frame_end = 5
 bpy.ops.mesh.primitive_cylinder_add(radius=.3, depth=4); c = bpy.context.object; c.name = "Cutter"; c.hide_render = True
+bpy.ops.mesh.primitive_uv_sphere_add(radius=.5, location=(0, 5, 0)); bpy.context.object.name = "Ball"; bpy.context.object.scale.x = -1
 bpy.ops.mesh.primitive_cube_add(); o = bpy.context.object; o.name = "Box é"
 m = o.modifiers.new("Cut", "BOOLEAN"); m.object = c; m.operation = "DIFFERENCE"
 for f, x in ((1, 0), (5, 2)):
@@ -883,7 +973,75 @@ bpy.ops.wm.save_as_mainfile(filepath={file!r})
     kind = struct.unpack("<dII", open(out, "rb").read()[8:24])
     need(kind[1:] == (5, 2), f"frames and kind are {kind[1:]}")
     need(open(file, "rb").read() == before, "the .blend was changed")
+    ball = os.path.join(d, "ball.qvmesh")
+    run(EXE, "mesh", file, "--object", "Ball", "-o", ball)
+    need(b"UVS1" in open(ball, "rb").read(), "the UV map is missing")
+    bake(os.path.join(d, "uv.vdb"), "--mesh", ball, "--relief_layout=uv", "-r", "40", "--report=off")
     bake(os.path.join(d, "b_####.vdb"), "--mesh", out, "-f", "1-5", "-r", "40", "--report=off")
+
+
+def glb(path):
+    """The JSON part of a GLB, and its number of triangles."""
+    with open(path, "rb") as f:
+        data = f.read()
+    need(data[:4] == b"glTF" and struct.unpack("<I", data[8:12])[0] == len(data), "not a whole GLB")
+    j = json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]])
+    return j, sum(j["accessors"][p.get("indices", p["attributes"]["POSITION"])]["count"] // 3 for m in j["meshes"] for p in m["primitives"])
+
+
+def check_mesh_export():
+    """A baked volume as a mesh: closed, of the right size, with its shading, as small as promised."""
+    d = folder("export")
+    ball = os.path.join(d, "ball.vdb")
+    run(EXE, "bake", "-q", "--preflight=off", "--report=off", "-r", "96", "-i", "6", "--grids=density,trap", "-o", ball)
+
+    def export(name, *more, source=ball, ok=True):
+        return run(EXE, "export", source, "-o", os.path.join(d, name), "--resolution", "64", *more, ok=ok)
+    export("a.stl", "--colors", "none")
+    data = open(os.path.join(d, "a.stl"), "rb").read()
+    n = struct.unpack("<I", data[80:84])[0]
+    need(len(data) == 84 + 50 * n and n > 2000, f"the STL has {n} triangles in {len(data)} bytes")
+    volume, edges = 0.0, {}
+    for i in range(n):
+        v = struct.unpack("<9f", data[84 + 50 * i + 12:84 + 50 * i + 48])
+        a, b, c = v[:3], v[3:6], v[6:]
+        volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6
+        for p, q in ((a, b), (b, c), (c, a)):
+            edges[p, q] = edges.get((p, q), 0) + 1
+    need(volume > 0.5, f"inside out or empty: the volume is {volume}")
+    need(all(edges.get((q, p)) == k for (p, q), k in edges.items()), "the surface has gaps")
+    # Colors, fewer triangles, compression.
+    proj = project(os.path.join(d, "p.quasi"), ball)
+    export("full.glb", "--pixels", "512", source=proj)
+    whole, many = glb(os.path.join(d, "full.glb"))
+    need(whole["materials"], "no material")
+    export("small.glb", "--pixels", "512", "--keep", "20", "--compression", "compact", source=proj)
+    small, few = glb(os.path.join(d, "small.glb"))
+    need(few < many * 0.3 and "KHR_mesh_quantization" in small["extensionsRequired"], f"{few} of {many} triangles")
+    for name in ("p.ply", "p.obj"):
+        export(name, "--colors", "points" if name == "p.ply" else "pictures", "--pixels", "256", source=proj)
+    need(b"property uchar red" in open(os.path.join(d, "p.ply"), "rb").read(600), "the PLY has no colors")
+    need("mtllib p.mtl" in open(os.path.join(d, "p.obj")).read(400) and os.path.exists(os.path.join(d, "p.mtl")), "the OBJ has no material")
+    # A ZIP holds only its own files.
+    export("z.zip", "--type", "obj", "--pixels", "256", source=proj)
+    names = zipfile.ZipFile(os.path.join(d, "z.zip")).namelist()
+    need(zipfile.ZipFile(os.path.join(d, "z.zip")).testzip() is None and names and all(x.startswith("z.") or x.startswith("z_") for x in names), str(names))
+    # The estimate, against the file.
+    said = export("full.glb", "--pixels", "512", "--estimate", source=proj).stdout
+    told = int(re.search(r"about (\d+) triangles", said).group(1))
+    need(abs(told - many) < many * 0.35, f"estimated {told}, really {many} triangles")
+    # Mistakes end in a sentence.
+    for more, word in ((("--level", "2"), "level"), (("--keep", "x"), "keep"), (("--volume", "nothing"), "")):
+        r = export("bad.glb", *more, source=proj, ok=False)
+        need(r.returncode in (1, 2) and "error" in r.stdout + r.stderr and word in r.stdout + r.stderr, f"{more}: exit {r.returncode} {(r.stdout + r.stderr)[-200:]}")
+    r = export("bad.abc", ok=False)
+    need(r.returncode in (1, 2) and not os.path.exists(os.path.join(d, "bad.abc")), "an unknown type was accepted")
+    cut = os.path.join(d, "cut.vdb")
+    with open(cut, "wb") as f:
+        f.write(open(ball, "rb").read()[:20000])
+    r = export("cut.glb", source=cut, ok=False)
+    need(r.returncode in (1, 2), f"a damaged volume: exit {r.returncode}")
+    return f"{many} triangles, estimated {told}"
 
 
 def check_examples():

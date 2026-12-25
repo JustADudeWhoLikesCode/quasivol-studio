@@ -1,4 +1,4 @@
 #pragma once
 namespace qv {
-constexpr const char* kVersion = "0.1.2";
+constexpr const char* kVersion = "0.1.3";
 }

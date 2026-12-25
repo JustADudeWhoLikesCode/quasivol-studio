@@ -1,12 +1,13 @@
 // Starts the page and ties its parts together.
 import { S, $, h, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast, saveState } from "./core.js";
-import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves, put } from "./channels.js";
+import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves, put, setAnimated } from "./channels.js";
 import { initGraph, refreshGraph, fitView, graphModal, graphReady } from "./graph.js";
 import { initSketch, drawSketch, lookFrom } from "./sketch.js";
 import { View, initViewport, update, frames, frameSelected, toggleCamera, overlay, viewModal, selected, isBaked } from "./viewport.js";
 import { initCatalog, initNodes, refreshNodes, fitNodes } from "./nodes.js";
 import { fractalPanels } from "./page_fractal.js";
 import { bakePanels, bake } from "./page_bake.js";
+import { exportMesh } from "./mesh_export.js";
 import { configPanels, forget } from "./page_config.js";
 import { initTimeline, drawTimeline, timelineModal } from "./timeline.js";
 import { setRange, setRate, rate, timecode, seconds } from "./time.js";
@@ -60,6 +61,15 @@ function buildPanels() {
   $("st_page").textContent = `${S.page[0].toUpperCase()}${S.page.slice(1)} settings`;
   for (const [id, on] of [["st_page", !S.config], ["st_config", S.config]]) { $(id).setAttribute("aria-selected", !!on); $(id).tabIndex = on ? 0 : -1; }
 }
+// What comes next, at the foot of the side panel.
+const AFTER = { fractal: "bake", code: "bake", bake: "scene", scene: "shading", shading: "render" }, SAYS = { bake: "Bake the volume", scene: "Place it in the scene", shading: "Give it colors", render: "Make the picture" };
+function drawNext() {
+  const to = AFTER[S.page], n = $("next");
+  n.classList.toggle("hidden", !to || !!S.config);
+  if (!to || n.dataset.to === to) return;
+  n.dataset.to = to;
+  $("next_what").textContent = SAYS[to]; $("b_next").firstElementChild.textContent = "Next: " + to[0].toUpperCase() + to.slice(1);
+}
 // The side panel shows the settings of the page, or those of the whole scene.
 function showConfig(yes) {
   S.config = yes;
@@ -81,7 +91,7 @@ on("change", () => {
   const moves = isAnim() || !onShape(), count = isAnim() ? CHANS.filter(isMoving).length : 0;
   for (const b of $("editors").querySelectorAll("button")) b.setAttribute("aria-expanded", b.dataset.v === open);
   $("ed_count").textContent = count || ""; tip($("ed_count"), count === 1 ? "One setting moves" : `${count} settings move`);
-  $("ed_hint").textContent = !open && !count && S.page === "fractal" ? "Make any setting move over time" : "";
+  $("ed_hint").textContent = !open && !count && !moves && S.page === "fractal" ? "Make any setting move over time" : "";
   $("time").classList.toggle("hidden", !moves);
   $("seg_preview").classList.toggle("hidden", S.page !== "fractal" || customFormula()); $("sk_view").classList.toggle("hidden", !sketch);
   for (const id of ["seg_tool", "b_camera", "b_frame", "b_overlay", "b_pass"]) $(id).classList.toggle("hidden", sketch || (onShape() && id !== "b_frame"));
@@ -89,6 +99,7 @@ on("change", () => {
   for (const b of $("seg_tool").children) b.setAttribute("aria-pressed", b.dataset.v === View.tool);
   $("b_camera").setAttribute("aria-pressed", View.camera); $("b_overlay").setAttribute("aria-pressed", View.overlays); $("b_pass").value = View.pass;
   for (const p of panels) p.refresh();
+  drawNext();
   paintSliders();
   drawTime();
   if (sketch) drawSketch(playing);
@@ -133,13 +144,13 @@ function drawTime() {
   const [a, b] = frameRange(), same = (id, v) => { if ($(id) !== document.activeElement) $(id).value = v; };
   same("t_frame", S.frame); same("t_a", T().start); same("t_b", T().end); same("t_fps", T().fps);
   const other = T().display === "frames" ? "seconds" : T().display; $("t_time").textContent = b > a ? (other === "seconds" ? seconds : timecode)(S.frame) : "";
-  $("t_play").textContent = playing ? "⏸" : "▶"; $("t_play").setAttribute("aria-label", playing ? "Pause" : "Play"); $("t_config").setAttribute("aria-pressed", !!S.config); $("t_play").disabled = b <= a;
+  if ($("t_play").dataset.on !== String(playing)) { $("t_play").dataset.on = playing; $("t_play").innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${playing ? "M4 2.500h3v11H4zM9 2.500h3v11H9z" : "M4 2.500v11l9-5.500z"}"/></svg>`; } $("t_play").setAttribute("aria-label", playing ? "Pause" : "Play"); $("t_play").disabled = b <= a;
   const cv = $("track"), W = cv.clientWidth, H = cv.clientHeight, d = devicePixelRatio || 1;
   if (!W) return;
   if (cv.width !== Math.round(W * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
   const g = cv.getContext("2d"), css = getComputedStyle(document.documentElement), x = f => 8 + (W - 16) * (b > a ? (f - a) / (b - a) : 0);
   g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
-  g.fillStyle = css.getPropertyValue("--raised"); g.beginPath(); g.roundRect(0, 5, W, H - 10, 5); g.fill();
+  g.fillStyle = css.getPropertyValue("--raised"); g.beginPath(); g.rect(0, H / 2 - 4, W, 8); g.fill();
   g.fillStyle = "#ffb52e";
   for (const f of keyFrames()) if (f >= a && f <= b) { g.save(); g.translate(x(f), H / 2); g.rotate(Math.PI / 4); g.fillRect(-3.4, -3.4, 6.8, 6.8); g.restore(); }
   g.fillStyle = css.getPropertyValue("--accent"); g.fillRect(x(Math.min(Math.max(S.frame, a), b)) - 1, 0, 2, H);
@@ -177,14 +188,26 @@ provide("app", {
   ...Object.fromEntries(PAGES.map(p => ["page." + p, () => setPage(p)])),
   "view.preview": () => { if (S.page !== "fractal") setPage("fractal"); preview = preview === "sketch" ? "volume" : "sketch"; refresh(); },
   "view.side": () => toggle("hideSide"), "view.dock": toggleEditor, "view.config": () => showConfig(!S.config || hidden("hideSide")), "view.timeline": () => switchEditor("timeline"), "view.graph": () => switchEditor("graph"), "view.nodes": () => switchEditor("nodes"), "view.full": fullScreen, "view.reset": resetLayout, "view.advanced": () => setPref("allAdvanced", !pref("allAdvanced")), "view.edits": () => setPref("editOverlay", !pref("editOverlay")),
-  "time.play": () => play(!playing), "time.previous": () => setFrame(S.frame - 1), "time.next": () => setFrame(S.frame + 1), "time.first": () => setFrame(frameRange()[0]), "time.last": () => setFrame(frameRange()[1]),
+  "time.play": playKey, "time.previous": () => setFrame(S.frame - 1), "time.next": () => setFrame(S.frame + 1), "time.first": () => setFrame(frameRange()[0]), "time.last": () => setFrame(frameRange()[1]),
   "time.keyNext": () => jumpKey(1, keyFrames()), "time.keyPrevious": () => jumpKey(-1, keyFrames()),
-  "run.bake": () => { setPage("bake"); return bake(); }, "run.estimateBake": () => { setPage("bake"); return bake({ estimate: true }); }, "run.render": () => render(), "run.estimateRender": () => render({ estimate: true }),
+  "run.bake": () => { setPage("bake"); return bake(); }, "run.mesh": () => { setPage("bake"); return exportMesh(bake); }, "run.estimateBake": () => { setPage("bake"); return bake({ estimate: true }); }, "run.render": () => render(), "run.estimateRender": () => render({ estimate: true }),
   "run.stop": () => { const on = Object.values(S.jobs).filter(j => j.state === "running"); if (!on.length) return toast("Nothing is running."); return Promise.all(on.map(j => api("stop", { id: j.id }))); },
 });
 provide("view", { duplicate: duplicateObject, delete: removeObject });
 const LOOKING = new Set(["focus", "all", "front", "side", "top"]);
 const inReach = c => c.area === "graph" ? graphReady() : c.area !== "view" || !onShape() || LOOKING.has(c.id);
+// Space plays and pauses wherever the pointer clicked last. Only somebody who goes
+// from control to control with Tab uses it to press the one they are on.
+let tabbed = false;
+const writes = el => !!el && (el.isContentEditable || el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && ["text", "search", "url", "email", "password"].includes(el.type)));
+const PRESSED = /^(BUTTON|SUMMARY|SELECT)$/, plays = (e, el) => comboOf(e) === "Space" && !writes(el) && !(tabbed && (PRESSED.test(el?.tagName) || el?.type === "checkbox" || el?.type === "color" || el?.getAttribute?.("role") === "option"));
+function playKey() {
+  const [a, b] = frameRange();
+  if (b > a) return play(!playing);
+  toast("There is only one frame, so nothing can play yet.", "", ["Make it 5 seconds long", () => { edit(null, () => { T().end = T().start + Math.round(5 * rate()) - 1; if (S.page === "fractal" || S.page === "bake") setAnimated(true); }); }]);
+}
+// Text that is there to be read can't be marked by accident; what one may want to copy can.
+const COPY = "input, textarea, [contenteditable], pre, code, .log, .guide .content, .toast.bad, .msg";
 const TEXT_KEYS = /^(Shift\+)?Mod\+[ZYXCVA]$/;
 function onKey(e) {
   if (document.querySelector("dialog[open]")) return;
@@ -192,6 +215,7 @@ function onKey(e) {
   if (el?.closest?.(".menu, .popup, #menu")) return;
   const combo = comboOf(e);
   if (!combo) return;
+  if (keysOf(command("app", "time.play")).includes("Space") && plays(e, el)) { if (!e.repeat) playKey(); return e.preventDefault(); }
   // Inside the code, its own commands come first; other keys only write.
   const code = S.page === "code" && el?.closest?.("#codebox");
   if (code && (!typing || /Mod\+|^(Shift\+)?F\d+$|^Alt\+(Up|Down)$/.test(combo)) && press("code", combo)) return e.preventDefault();
@@ -222,16 +246,23 @@ async function start() {
   $("t_prev").onclick = () => jumpKey(-1, keyFrames()); $("t_next").onclick = () => jumpKey(1, keyFrames());
   $("t_frame").oninput = e => e.target.value !== "" && setFrame(+e.target.value, true);
   $("t_a").onchange = e => setRange("start", +e.target.value); $("t_b").onchange = e => setRange("end", +e.target.value); $("t_fps").onchange = e => { if (+e.target.value >= 1) setRate(+e.target.value); refresh(); };
-  $("t_config").onclick = () => showConfig(!S.config || hidden("hideSide")); $("st_page").onclick = () => showConfig(false); $("st_config").onclick = () => showConfig(true);
+  $("st_page").onclick = () => showConfig(false); $("st_config").onclick = () => showConfig(true);
   $("sidetabs").onkeydown = e => { if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; showConfig(!S.config); requestAnimationFrame(() => requestAnimationFrame(() => $(S.config ? "st_config" : "st_page").focus())); e.preventDefault(); e.stopPropagation(); };
   const track = $("track"), scrub = e => { const [a, b] = frameRange(), r = track.getBoundingClientRect(); play(false); setFrame(a + (e.clientX - r.left - 8) / (r.width - 16) * (b - a)); };
   track.onpointerdown = e => { track.setPointerCapture(e.pointerId); scrub(e); track.onpointermove = scrub; }; track.onpointerup = () => { track.onpointermove = null; };
   for (const b of $("editors").querySelectorAll("button")) b.onclick = () => switchEditor(b.dataset.v);
   $("job_chip").onclick = e => { if (e.currentTarget.dataset.page) setPage(e.currentTarget.dataset.page); if (hidden("hideSide")) toggle("hideSide"); $("side").scrollTop = 0; };
+  $("b_next").onclick = () => { setPage($("next").dataset.to); $("side").scrollTop = 0; };
   $("savemark").onclick = () => run("app", "file.save");
   initLayout(); initTips(); initOverlay();
   for (const [id, name] of [["view", "view"], ["graphdock", "graph"], ["nodes", "nodes"], ["tldock", "timeline"], ["codebox", "code"]]) { $(id).addEventListener("pointerenter", () => { over = name; }); $(id).addEventListener("pointerleave", () => { if (over === name) over = ""; }); $(id).addEventListener("focusin", () => { over = name; }); }
+  document.addEventListener("keydown", e => { if (e.key === "Tab") tabbed = true; }, true);
+  document.addEventListener("pointerdown", () => { tabbed = false; }, true);
   document.addEventListener("keydown", onKey);
+  // Some browsers press a button when Space is let go.
+  document.addEventListener("keyup", e => { if (e.key === " " && !document.querySelector("dialog[open]") && !e.target.closest?.(".menu, .popup, #menu") && plays(e, document.activeElement)) e.preventDefault(); }, true);
+  document.addEventListener("contextmenu", e => { if (!e.target.closest?.(COPY)) e.preventDefault(); });
+  document.addEventListener("dragstart", e => { if (!e.target.closest?.(COPY)) e.preventDefault(); });
   document.addEventListener("pointerdown", e => { const m = $("menu"); if (m && !m.contains(e.target) && e.target !== $("gc")) m.remove(); });
   window.addEventListener("resize", () => { refresh(); overlay(); });
   window.addEventListener("beforeunload", e => { if (S.dirty && !window.webkit?.messageHandlers?.quasivol) e.preventDefault(); });

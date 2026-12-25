@@ -40,6 +40,7 @@ A bare `project.json` with the extension `.quasi` is valid too. The examples are
   `bounce`), `speed` and `display` (`frames`, `seconds`, `timecode`) only change how the window plays and counts.
 * **A formula of your own** is in `fractal.kernelSource`, as text, so it travels with the project. `fractal.kernelRev` has its name and a check number of its text, to notice changes.
 * **The mesh of Fractalize** is `fractal.settings.mesh`. `fractal.mesh` says which file and object it was made from.
+* **`fractal.mesh_export`** has the settings of *Export as a mesh*.
 * **Paths** are written relative to the project. `packed:NAME` is a file inside the archive. `####` stands for the frame number.
 * **Missing values** get their defaults, and **unknown ones** are ignored. So a short file made by a script is fine.
 * **`format`** goes up only when older versions could not read a file properly.
@@ -79,6 +80,8 @@ An animated mesh in one file, little-endian. `quasivol mesh` makes them from Ble
 Kind 1: the same points and triangles in every frame, and only the first frame has its corners. Kind 0: every frame has its own.
 Kind 2: like 0, followed by a *guide*, a simpler mesh with the same points in every frame, which tells how the object moves:
 number of points and triangles, the corners, and the points of every frame. A frame with 0 triangles has those of the frame before.
+
+A UV map may follow at the end: `UVS1`, the number of triangles (32-bit), and for each of its corners two 32-bit floats.
 
 ## Other files
 

@@ -126,7 +126,7 @@ export function shadingPanels() {
       select({ label: "Of volume", options: () => scene().volumes.map(x => [x.id, x.name]), when: () => scene().volumes.length > 0, get: () => v()?.id || "", set: id => { S.selection = id; refresh(true); requestAnimationFrame(() => requestAnimationFrame(fitNodes)); } }),
       select({ label: "Ready-made", options: () => [["", "Choose one…"], ...materialChoices()], when: () => !!v(), get: () => { const id = materialOf(v()?.graph); return materialChoices().some(m => m[0] === id) ? id : ""; }, set: id => id && useMaterial(id) }),
       buttons([{ label: "+ Add node", do: () => { const r = $("nodes").getBoundingClientRect(); addMenu(r.left + r.width / 2 - 100, r.top + 40, true); } }, { label: "Show all", do: fitNodes }, { label: "Start over", do: resetMaterial }]),
-      note("Drag from a dot to another to connect them. Right-click adds a node, Delete removes it, M turns it off."),
+      note("Drag from one square to another to connect them. Right-click adds a node, Delete removes it, M turns it off."),
     ]),
     new Panel("Quick settings", quick(), { help: "The most used values of this material." }),
     renderPanels()[2],

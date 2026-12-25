@@ -115,8 +115,18 @@ Mesh readObj(const std::string& path) {
   File f(path);
   Mesh m;
   std::vector<uint32_t> face;
+  std::vector<float> uv;
+  std::vector<long long> faceUv;
+  bool mapped = true;  // every corner has a place in the UV map
   for (Cursor c{f.p, f.end}; c.p < c.end; c.line()) {
     c.blanks();
+    if (c.end - c.p > 2 && c.p[0] == 'v' && c.p[1] == 't' && (c.p[2] == ' ' || c.p[2] == '\t')) {
+      c.p += 2;
+      float u = 0, v = 0;
+      if (c.number(u)) c.number(v);
+      uv.push_back(u), uv.push_back(v);
+      continue;
+    }
     if (c.end - c.p < 2 || (c.p[1] != ' ' && c.p[1] != '\t')) continue;
     const char what = *c.p++;
     if (what == 'v') {
@@ -124,7 +134,7 @@ Mesh readObj(const std::string& path) {
       if (!c.number(v.x) || !c.number(v.y) || !c.number(v.z)) fail(path, "a point has no valid position");
       m.points.push_back(v);
     } else if (what == 'f') {
-      face.clear();
+      face.clear(), faceUv.clear();
       for (;;) {
         // A line can go on after a backslash.
         for (c.blanks(); c.p < c.end && *c.p == '\\'; c.blanks()) c.line();
@@ -133,11 +143,21 @@ Mesh readObj(const std::string& path) {
         const long long at = i > 0 ? i - 1 : (long long)m.points.size() + i;
         if (at < 0 || at >= (long long)m.points.size()) fail(path, "a face uses a point that doesn't exist");
         face.push_back(uint32_t(at));
-        while (c.p < c.end && !std::isspace(uint8_t(*c.p))) ++c.p;  // texture and normal numbers
+        long long t = 0;
+        if (c.p < c.end && *c.p == '/') ++c.p, c.integer(t);
+        faceUv.push_back(t > 0 ? t - 1 : t < 0 ? (long long)(uv.size() / 2) + t : -1);
+        while (c.p < c.end && !std::isspace(uint8_t(*c.p))) ++c.p;  // the number of the normal
       }
-      for (size_t k = 2; k < face.size(); ++k) m.corners.insert(m.corners.end(), {face[0], face[k - 1], face[k]});
+      for (size_t k = 2; k < face.size(); ++k) {
+        m.corners.insert(m.corners.end(), {face[0], face[k - 1], face[k]});
+        for (const long long t : {faceUv[0], faceUv[k - 1], faceUv[k]}) {
+          if (t < 0 || size_t(t) * 2 + 1 >= uv.size()) mapped = false;
+          if (mapped) m.uv.push_back(uv[size_t(t) * 2]), m.uv.push_back(uv[size_t(t) * 2 + 1]);
+        }
+      }
     }
   }
+  if (!mapped) m.uv.clear();
   check(path, m);
   return m;
 }
@@ -253,15 +273,20 @@ Mesh readPly(const std::string& path) {
   };
   Mesh m;
   std::vector<uint32_t> face;
+  std::vector<float> uv;  // two per point
   for (const auto& e : elements) {
     const bool points = e.name == "vertex", faces = e.name == "face";
     if (points) m.points.reserve(std::min<size_t>(e.n, size_t(c.end - c.p)));
     for (size_t i = 0; i < e.n; ++i) {
       Vec3f v;
+      float place[2] = {0, 0};
+      int found = 0;
       for (const auto& p : e.props) {
         if (!p.count.size) {
           const double x = next(p.type);
           if (points && p.name.size() == 1 && p.name[0] >= 'x' && p.name[0] <= 'z') v[p.name[0] - 'x'] = float(x);
+          if (points && (p.name == "s" || p.name == "u" || p.name == "texture_u")) place[0] = float(x), found |= 1;
+          if (points && (p.name == "t" || p.name == "v" || p.name == "texture_v")) place[1] = float(x), found |= 2;
           continue;
         }
         const double k = next(p.count);
@@ -276,10 +301,13 @@ Mesh readPly(const std::string& path) {
           for (size_t j = 2; j < face.size(); ++j) m.corners.insert(m.corners.end(), {face[0], face[j - 1], face[j]});
       }
       if (points) m.points.push_back(v);
+      if (points && found == 3) uv.push_back(place[0]), uv.push_back(place[1]);
       if (e.props.empty()) break;
     }
   }
   check(path, m);
+  if (uv.size() == m.points.size() * 2)
+    for (const uint32_t c : m.corners) m.uv.push_back(uv[size_t(c) * 2]), m.uv.push_back(uv[size_t(c) * 2 + 1]);
   return m;
 }
 
@@ -382,6 +410,7 @@ class Files final : public MeshSource {
 // points (u32), triangles (u32; 0 when they are those of the frame before), positions (f32), corners (u32).
 // Kind 0: other points in every frame, 1: always the same ones, 2: others, but followed by a guide:
 // points (u32), triangles (u32), corners (u32), and its positions (f32) for every frame.
+// At the end there may be a UV map: "UVS1", triangles (u32) of the first frame, and two f32 for each of their corners.
 class Baked final : public MeshSource {
  public:
   explicit Baked(const std::string& path) : path_(path), f_(path) {
@@ -415,6 +444,12 @@ class Baked final : public MeshSource {
       if (left() < b + a * n) fail(path, "it ends too early");
       guide_ = {p + b, p, k[0], k[1]};
       guided = true;
+      p += b + a * n;
+    }
+    if (left() >= 8 && !std::memcmp(p, "UVS1", 4)) {
+      uint32_t k = 0;
+      std::memcpy(&k, p + 4, 4), p += 8;
+      if (k == at_[0].tris && left() >= uint64_t(k) * 24) uv_ = p;
     }
   }
   Mesh guide(double f) const override {
@@ -427,9 +462,9 @@ class Baked final : public MeshSource {
     f = std::clamp(f, 0.0, double(frames - 1));
     const int a = int(f);
     const float u = float(f - a);
-    if (u < 1e-4f) return get(at_[size_t(a)]);
+    if (u < 1e-4f) return get(at_[size_t(a)], matched || a == 0);
     if (!matched) return get(at_[size_t(std::lround(f))]);
-    const Mesh A = get(at_[size_t(a)]), B = get(at_[size_t(a) + 1]);
+    const Mesh A = get(at_[size_t(a)], true), B = get(at_[size_t(a) + 1]);
     if (A.points.size() != B.points.size()) return A;
     return blend(A, B, u);
   }
@@ -439,11 +474,12 @@ class Baked final : public MeshSource {
     const char *points = nullptr, *corners = nullptr;
     uint32_t n = 0, tris = 0;
   };
-  Mesh get(const Frame& r) const {
+  Mesh get(const Frame& r, bool mapped = false) const {
     Mesh m;
     m.points.resize(r.n), m.corners.resize(size_t(r.tris) * 3);
     std::memcpy(m.points.data(), r.points, size_t(r.n) * 12);
     std::memcpy(m.corners.data(), r.corners, size_t(r.tris) * 12);
+    if (mapped && uv_) m.uv.resize(size_t(r.tris) * 6), std::memcpy(m.uv.data(), uv_, size_t(r.tris) * 24);
     check(path_, m);
     return m;
   }
@@ -451,6 +487,7 @@ class Baked final : public MeshSource {
   File f_;
   std::vector<Frame> at_;
   Frame guide_{};
+  const char* uv_ = nullptr;
 };
 
 }  // namespace
@@ -468,7 +505,7 @@ void writeMesh(const MeshSource& s, const std::string& path, bool turn) {
       for (Vec3f& p : m.points) p = {p.x, -p.z, p.y};
     put(m.points.data(), m.points.size() * 12);
   };
-  const std::vector<uint32_t> none;
+  std::vector<float> uv;
   put("QVMESH1\n", 8), put(&s.fps, 8), number(size_t(s.frames)), number(s.matched ? 1 : s.guided ? 2 : 0);
   for (int i = 0; i < s.frames && ok; ++i) {
     Mesh m = s.at(i);
@@ -476,12 +513,14 @@ void writeMesh(const MeshSource& s, const std::string& path, bool turn) {
     number(m.points.size()), number(again ? 0 : m.triangles());
     points(m);
     if (!again) put(m.corners.data(), m.corners.size() * 4);
+    if (i == 0 && m.uv.size() == m.corners.size() * 2) uv = std::move(m.uv);
   }
   if (!s.matched && s.guided) {
     Mesh g = s.guide(0);
     number(g.points.size()), number(g.triangles()), put(g.corners.data(), g.corners.size() * 4);
     for (int i = 0; i < s.frames && ok; ++i) g = s.guide(i), points(g);
   }
+  if (!uv.empty()) put("UVS1", 4), number(uv.size() / 6), put(uv.data(), uv.size() * 4);
   if (ok) ok = std::fflush(o.f) == 0;
   if (!ok) throw std::runtime_error("The mesh can't be written to " + qv::fileName(path) + ".");
 }

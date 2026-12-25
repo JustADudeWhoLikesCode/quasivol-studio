@@ -50,6 +50,15 @@ struct Orbit {
   double trap = 0;
 };
 
+// For formulas that know how far a point is from their lines, such as folded patterns.
+// distance: 0 or less is inside. trap: colours, or the height of a relief, from 0 to 1.
+inline Orbit fromDistance(const Settings& p, double distance, double trap) {
+  Orbit o;
+  // Just far enough out that the app works out this distance again.
+  o.step = distance <= 0 ? -1 : 0, o.radius = p.bailout * 2.718281828459045, o.derivative = o.radius / 2 / std::max(distance, 1e-12), o.trap = trap;
+  return o;
+}
+
 // The answers go through a copy of standard output. The usual one leads to the
 // messages, so printf and std::cout in a formula can't get between the numbers.
 inline std::FILE* answers() {

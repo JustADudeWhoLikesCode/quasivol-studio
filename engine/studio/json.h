@@ -49,7 +49,7 @@ class Json {
   Json& set(const std::string& key, Json v);  // returns this object
   Json& at(const std::string& key);           // creates the member when it is missing
   void erase(const std::string& key);
-  void push(Json v);
+  Json& push(Json v);
   std::vector<Json>& items() { return items_; }
   const std::vector<Json>& items() const { return items_; }
   std::vector<std::pair<std::string, Json>>& members() { return members_; }

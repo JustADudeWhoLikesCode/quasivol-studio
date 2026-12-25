@@ -6,6 +6,7 @@
 // that integrations/blender/read_mesh.py writes.
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -22,6 +23,7 @@ struct Vec3f {
   float& operator[](int a) { return (&x)[a]; }
 };
 inline float dot(const Vec3f& a, const Vec3f& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline float length(const Vec3f& a) { return std::sqrt(dot(a, a)); }
 inline Vec3f cross(const Vec3f& a, const Vec3f& b) {
   return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
@@ -29,6 +31,7 @@ inline Vec3f cross(const Vec3f& a, const Vec3f& b) {
 struct Mesh {
   std::vector<Vec3f> points;
   std::vector<uint32_t> corners;  // three per triangle
+  std::vector<float> uv;          // two per corner, or empty; only known for the first frame if the points change
   size_t triangles() const { return corners.size() / 3; }
 };
 

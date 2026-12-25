@@ -106,7 +106,7 @@ class BuildJob {
   void evalIndices(WorkerCtx& W, const int32_t o[3], const int* idx, int n);
   void evalLeaf(WorkerCtx& W, const int32_t o[3], int bx, int by, int bz);
   void emitTile(WorkerCtx& W, const int32_t o[3], int leaf, BrickOut& out);
-  void pushTile(const int32_t g[3], float trapMean, BrickOut& out);
+  void pushTile(const int32_t g[3], float trapMean, float levelMean, BrickOut& out);
   void emitLeaf(WorkerCtx& W, const int32_t o[3], int leaf, bool partial, BrickOut& out);
   void tryCommit();
   void commitNode(uint32_t ni);
@@ -517,7 +517,7 @@ void BuildJob::evalLeaf(WorkerCtx& W, const int32_t o[3], int bx, int by, int bz
   if (!pend.empty()) evalIndices(W, o, pend.data(), int(pend.size()));
 }
 
-void BuildJob::pushTile(const int32_t g[3], float trapMean, BrickOut& out) {
+void BuildJob::pushTile(const int32_t g[3], float trapMean, float levelMean, BrickOut& out) {
   LeafRec rec;
   rec.slot = leafSlot(g);
   rec.tile = 1;
@@ -526,7 +526,7 @@ void BuildJob::pushTile(const int32_t g[3], float trapMean, BrickOut& out) {
     switch (kinds_[gi]) {
       case GRID_DENSITY: v = float(fp_.densityScale); break;
       case GRID_TRAP: v = trapMean; break;
-      case GRID_ITERATION: v = 1.0f; break;
+      case GRID_ITERATION: v = levelMean; break;
       case GRID_GLOW: v = 1.0f; break;
       default: break;
     }
@@ -545,29 +545,30 @@ void BuildJob::pushTile(const int32_t g[3], float trapMean, BrickOut& out) {
 void BuildJob::emitTile(WorkerCtx& W, const int32_t o[3], int leaf, BrickOut& out) {
   const int a = leaf >> 4, b = (leaf >> 2) & 3, c = leaf & 3;
   const int32_t g[3] = {o[0] + 8 * a, o[1] + 8 * b, o[2] + 8 * c};
-  float trapMean = 0.0f;
-  if (needTrap_) {
+  float trapMean = 0.0f, levelMean = 1.0f;
+  if (needTrap_ || !fp_.mesh.path.empty()) {
     // Solid interior: the trap value only matters for translucent renders; use the mean of what we evaluated.
-    double sum = 0;
+    double sum = 0, levels = 0;
     int cnt = 0;
     for (int x = 8 * a; x < 8 * a + 8; ++x)
       for (int y = 8 * b; y < 8 * b + 8; ++y)
         for (int z = 8 * c; z < 8 * c + 8; ++z) {
           const int i = cacheIndex(x, y, z);
           if (W.have[i]) {
-            sum += W.cache[i].trap;
+            sum += W.cache[i].trap, levels += W.cache[i].iter;
             ++cnt;
           }
         }
     if (cnt == 0) {
       const int i = cacheIndex(8 * a + 3, 8 * b + 3, 8 * c + 3);
       evalIndices(W, o, &i, 1);
-      sum = W.cache[i].trap;
+      sum = W.cache[i].trap, levels = W.cache[i].iter;
       cnt = 1;
     }
     trapMean = float(sum / cnt);
+    if (!fp_.mesh.path.empty()) levelMean = float(levels / cnt);
   }
-  pushTile(g, trapMean, out);
+  pushTile(g, trapMean, levelMean, out);
 }
 
 void BuildJob::emitLeaf(WorkerCtx& W, const int32_t o[3], int leaf, bool partial, BrickOut& out) {
@@ -630,7 +631,15 @@ void BuildJob::emitLeaf(WorkerCtx& W, const int32_t o[3], int leaf, bool partial
     }
   }
   if (allInside) {  // fully solid leaf: store as a tile, like openvdb::tools::prune
-    pushTile(g, float(trapSum / 512.0), out);
+    float levels = 1.0f;
+    if (!fp_.mesh.path.empty()) {
+      double sum = 0;
+      for (int x = 8 * a; x < 8 * a + 8; ++x)
+        for (int y = 8 * b; y < 8 * b + 8; ++y)
+          for (int z = 8 * c; z < 8 * c + 8; ++z) sum += double(W.cache[cacheIndex(x, y, z)].iter);
+      levels = float(sum / 512);
+    }
+    pushTile(g, float(trapSum / 512.0), levels, out);
     return;
   }
 

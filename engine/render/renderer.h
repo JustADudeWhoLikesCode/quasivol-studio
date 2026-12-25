@@ -87,6 +87,9 @@ class Renderer {
     double tightest = 0;
   };
   BoundsCheck verifyBounds(int points);  // no sample may exceed its bound
+  // Color (w: density) and own light of a prepared volume at places in its own space, averaged over
+  // `wide` voxels. Only on the processor.
+  void shade(const std::string& volume, const std::vector<float3>& at, float wide, int frame, float fps, std::vector<float4>& color, std::vector<float4>& light, const CancelFlag* cancel);
 
  private:
   struct Grid;

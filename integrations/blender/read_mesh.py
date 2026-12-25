@@ -70,8 +70,8 @@ def wanted(name):
     return found
 
 
-def take(objects):
-    """Points in world space and triangles of all objects at the current frame."""
+def take(objects, maps=None):
+    """Points in world space and triangles of all objects at the current frame. maps gets the UV maps."""
     graph = bpy.context.evaluated_depsgraph_get()
     points, corners, base = [], [], 0
     for o in objects:
@@ -89,8 +89,17 @@ def take(objects):
         m.loop_triangles.foreach_get("vertices", t)
         w = np.array(e.matrix_world, np.float64)
         p = p.reshape(-1, 3) @ w[:3, :3].T + w[:3, 3]
-        if np.linalg.det(w[:3, :3]) < 0:  # mirrored: keep the outside outside
+        mirrored = np.linalg.det(w[:3, :3]) < 0
+        if mirrored:  # keep the outside outside
             t = t.reshape(-1, 3)[:, ::-1].ravel()
+        if maps is not None:
+            layer, uv = m.uv_layers.active, np.zeros((k, 3, 2), np.float32)
+            if layer:
+                each, loops = np.empty(len(m.loops) * 2, np.float32), np.empty(k * 3, np.int32)
+                layer.data.foreach_get("uv", each)
+                m.loop_triangles.foreach_get("loops", loops)
+                uv = each.reshape(-1, 2)[loops].reshape(k, 3, 2)
+            maps.append((bool(layer), (uv[:, ::-1] if mirrored else uv).astype("<f4")))
         points.append(p.astype("<f4"))
         corners.append((t + base).astype("<u4"))
         base += n
@@ -157,11 +166,12 @@ def extract(out, name):
             for i, number in enumerate(frames):
                 print("QUASIVOL_FRAME", i + 1, len(frames), flush=True)
                 scene.frame_set(number)
-                p, t = take(objects)
+                maps = [] if first is None else None
+                p, t = take(objects, maps)
                 if len(t) == 0:
                     raise RuntimeError(f"{'“' + name + '”' if name else 'The mesh'} has no faces at frame {number}.")
                 if first is None:
-                    first = (p, t)
+                    first, flat = (p, t), maps
                 same = before is not None and np.array_equal(t, before)
                 matched = matched and len(p) == len(first[0]) and np.array_equal(t, first[1])
                 moves = moves or not matched or not np.array_equal(p, first[0])
@@ -170,7 +180,14 @@ def extract(out, name):
                 if not same:
                     f.write(t.tobytes())
                 before, most = t, max(most, len(t) // 3)
+                if i == 0:
+                    still = f.tell()
+            if not moves:  # the other frames are the same
+                f.seek(still)
+                f.truncate()
             guide = not matched and write_guide(f, objects, frames)
+            if any(has for has, _ in flat):
+                f.write(b"UVS1" + struct.pack("<I", len(first[1]) // 3) + b"".join(uv.tobytes() for _, uv in flat))
             f.seek(16)
             f.write(struct.pack("<II", len(frames) if moves else 1, 1 if matched else 2 if guide else 0))
         os.replace(part, out)

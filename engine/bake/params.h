@@ -37,11 +37,20 @@ struct FrameParams {
 
   // Fractalize: used instead of the formula when mesh.path isn't empty
   MeshSettings mesh;
-  MeshStyle meshStyle = MeshStyle::Wrap;
   double meshAt = 0;     // frame of the mesh, from 0
   double freedom = 0.35, meshLimit = 0;
-  double meshLevels = 3, roughness = 0.5, growth = 0, detailSize = 0.5, spiral = 0.5;
-  bool protectThin = true, meshFit = true, meshEven = true;
+  bool protectThin = true, meshFit = true;
+  ReliefSettings relief;
+  ReliefLayout reliefLayout = ReliefLayout::Separate;
+  double reliefSeam = 2;
+  double reliefNumber = 12, reliefSize = 1, reliefVary = 0.3;
+  int reliefSeed = 1;
+  bool reliefTurned = true;
+  ReliefSide reliefSide = ReliefSide::Raise;
+  int holes = 0;  // 1: spread evenly, 2: in every triangle of the mesh
+  int holeNumber = 60;
+  double holeLevels = 3, holeSize = 1, holeDepth = 4;
+  bool holeHollow = true;
 
   // Density / extra grids
   double edge = 1.0;  // voxels

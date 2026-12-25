@@ -2,7 +2,7 @@
 // It stays hidden until somebody asks for it under File > Run custom programming.
 import { S, $, h, api, edit, refresh, on, emit, tip, dialog, toast, complain, pick, baseName, dirName, duration, plain, fingerprint } from "./core.js";
 import { Editor, startOf } from "./editor.js";
-import { F, get, put } from "./channels.js";
+import { F, get, put, hasMesh } from "./channels.js";
 import { home, pref } from "./prefs.js";
 import { provide } from "./shortcuts.js";
 import { retryDraft, stopDraft, isBaked } from "./viewport.js";
@@ -148,20 +148,20 @@ export async function runIt(quiet) {
     }
     if (!f.bundled) { f.trusted = true; if (!(await write(f, f.path, true))) return; }
     const text = f.ed.text, language = f.ed.language, path = f.bundled && language !== "cpp" && /^mandelbulb\./i.test(f.name) ? "" : f.path, rev = f.bundled ? undefined : fingerprint(text);
-    if (get("engine") !== language || get("kernel") !== path || F().kernelRev?.[1] !== rev) edit(null, () => {
+    if (get("engine") !== language || get("kernel") !== path || !wraps() || F().kernelRev?.[1] !== rev) edit(null, () => {
       const other = get("engine") !== language || get("kernel") !== path;
       if (get("engine") !== language) { put("engine", language); put("kernel_tool", ""); }
       put("kernel", path);
+      if (hasMesh()) put("relief", "formula");  // on a mesh it becomes the relief
       if (rev) F().kernelRev = [baseName(path), rev]; else delete F().kernelRev;
       if (other) suggest(f.path, wanted(text));
     }, true);
     f.ran = text; f.ed.setMark(null); S.draft.said = ""; started = performance.now(); sought = "";
-    if (!wraps()) toast("The style of the mesh is built in and doesn't use a formula. Choose the style “Fractal skin” to wrap this one around it.");
-    else if (!quiet || !isBaked()) retryDraft();
+    if (!quiet || !isBaked()) retryDraft();
   } catch (e) { complain(e); } finally { running = false; refresh(); }
 }
 // "suggested: power=2, iterations=9" in the text of a formula: values it looks good with.
-const wanted = t => Object.fromEntries([.../\bsuggested: ([^\n]*)/.exec(t)?.[1].matchAll(/(\w+) *= *(-?[\d.]+(?:e-?\d+)?)/g) || []].map(m => [m[1], +m[2]]));
+const wanted = t => Object.fromEntries([.../\bsuggested: ([^\n]*)/.exec(t)?.[1].matchAll(/(\w+) *= *(-?[\d.]+(?:e-?\d+)?|[a-z_]+)/g) || []].map(m => [m[1], isNaN(m[2]) ? m[2] : +m[2]]));
 
 // ---------- showing the page ----------
 export const codeShown = () => !!S.settings.layout?.codeTab;
@@ -200,7 +200,7 @@ function state() {
   const f = active, d = S.draft;
   if (!f) return ["", ""];
   if (!inUse(f)) return ["", f.bundled ? "One of the included formulas. Run it, or change it: that makes a copy of your own." : "Run it to see it as a fractal."];
-  if (!wraps()) return ["", "The style of the mesh is built in and doesn't use a formula."];
+  if (!wraps()) return ["", "The mesh has a built-in relief. Run this one to lay it on the mesh instead."];
   if (d.busy || d.wanted) { const s = (performance.now() - started) / 1000; return ["busy", started && s > 1 ? `Running… ${Math.round(s)} s` : "Running…"]; }
   if (d.ask) return ["bad", "It hasn't been allowed to run."];
   if (d.error && !isBaked()) return ["bad", d.error.split("\n\n")[0]];

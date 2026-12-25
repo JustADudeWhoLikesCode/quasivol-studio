@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "platform/platform.h"
+#include "studio/mesh_export.h"
 #include "studio/meshes.h"
 #include "studio/project.h"
 #include "studio/render_job.h"
@@ -25,6 +26,7 @@ usage: quasivol [FILE.quasi]         open the app, with a project
        quasivol render FILE.quasi    render a project to images
        quasivol video FOLDER OUT.mp4 make a video from rendered pictures
        quasivol project COMMAND      show, pack or unpack project files
+       quasivol export FILE          make a mesh (GLB, OBJ, PLY, STL) from a baked volume
        quasivol mesh FILE            take an animated mesh out of a .blend, FBX, ... for Fractalize
        quasivol selftest FILE.vdb    compare the graphics card with the processor
 
@@ -42,6 +44,7 @@ int main(int argc, char** argv) {
     if (cmd == "bake") return bakeMain(argc - 1, argv + 1);
     if (cmd == "render") return qv::renderMain(args);
     if (cmd == "project") return qv::projectMain(args);
+    if (cmd == "export") return qv::exportMain(args);
     if (cmd == "mesh") return qv::meshMain(args);
     if (cmd == "video") return qv::videoMain(args);
     if (cmd == "selftest") return qv::selfTest(args);

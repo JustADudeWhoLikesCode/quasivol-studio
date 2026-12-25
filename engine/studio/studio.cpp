@@ -362,6 +362,7 @@ class Studio {
     if (what == "draft") return draft(in);
     if (what == "render") return render(in);
     if (what == "video") return video(in);
+    if (what == "export-mesh") return exportMesh(in);
     if (what == "free-name") {
       // "Pictures" becomes "Pictures 2", or whichever number isn't taken.
       std::string base = in["path"].string("");
@@ -444,7 +445,12 @@ class Studio {
           std::stringstream line(text.substr(at + 11, text.find('\n', at) - at - 11));
           for (std::string part; std::getline(line, part, ',');) {
             const size_t eq = part.find('='), from = part.find_first_not_of(' ');
-            if (eq != std::string::npos && from < eq) suggested.set(part.substr(from, eq - from), std::atof(part.c_str() + eq + 1));
+            if (eq != std::string::npos && from < eq) {
+              const std::string word = part.substr(eq + 1);
+              const size_t a = word.find_first_not_of(" ");
+              if (a != std::string::npos && std::isalpha(uint8_t(word[a]))) suggested.set(part.substr(from, eq - from), word.substr(a, word.find_last_not_of(" .") + 1 - a));
+              else suggested.set(part.substr(from, eq - from), std::atof(word.c_str()));
+            }
           }
         }
         kernels.push(Json::object().set("language", lang).set("name", f).set("path", joinPath(dir, f)).set("suggested", suggested));
@@ -700,6 +706,23 @@ class Studio {
     std::string err;
     const int id = jobs_.run(estimate ? "estimate" : "render", in["title"].string("Rendering"), a, in["info"], err);
     if (!id) throw Error("The render could not be started: " + err);
+    return Json::object().set("job", id);
+  }
+
+  Json exportMesh(const Json& in) {
+    if (jobs_.busy("export") || jobs_.busy("export-estimate")) throw Error("A mesh is already being made.");
+    const bool estimate = in["estimate"].boolean();
+    const std::string out = in["path"].string(""), dir = joinPath(dataDir(), "work"), file = joinPath(dir, "export-" + std::to_string(getpid()) + ".json");
+    if (!estimate && !isAbsolute(out)) throw Error("Choose where to save the mesh.");
+    makeDirs(dir);
+    if (!writeText(file, Json::object().set("scene", in["scene"]).set("export", in["settings"]).set("volume", in["volume"]).dump())) throw Error("Can't write to " + dataDir());
+    std::vector<std::string> a{executablePath(), "export", file, "--events"};
+    if (!out.empty()) a.push_back("-o"), a.push_back(out);
+    if (estimate) a.push_back("--estimate");
+    if (const int t = settings_["threads"].integer(); t > 0) a.push_back("--threads"), a.push_back(std::to_string(t));
+    std::string err;
+    const int id = jobs_.run(estimate ? "export-estimate" : "export", in["title"].string("Exporting a mesh"), a, in["info"], err);
+    if (!id) throw Error("The mesh could not be made: " + err);
     return Json::object().set("job", id);
   }
 

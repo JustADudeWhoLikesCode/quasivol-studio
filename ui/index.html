@@ -77,26 +77,29 @@
       <div id="view" tabindex="0" aria-label="Scene view"><canvas id="pic"></canvas><canvas id="over"></canvas><p class="msg hidden" id="view_msg"></p></div>
     </div>
     </div>
-    <div id="time">
-      <button type="button" id="t_start" aria-label="First frame">⏮</button>
-      <button type="button" id="t_prev" aria-label="Previous keyframe">◆◀</button>
-      <button type="button" id="t_play">▶</button>
-      <button type="button" id="t_next" aria-label="Next keyframe">▶◆</button>
-      <button type="button" id="t_end" aria-label="Last frame">⏭</button>
-      <canvas id="track" aria-hidden="true"></canvas>
-      <span id="t_time"></span>
-      <label>Frame <input type="number" id="t_frame" step="1"></label>
-      <label>Start <input type="number" id="t_a" step="1"></label>
-      <label>End <input type="number" id="t_b" step="1"></label>
-      <label>FPS <input type="number" id="t_fps" step="any" min="1"></label>
-      <button type="button" id="t_config">Scene Config</button>
-    </div>
     <div id="splitter" class="split" role="separator" aria-orientation="horizontal" aria-label="Resize the bottom editor" tabindex="0"></div>
-    <div id="editors" role="group" aria-label="Editors">
-      <button type="button" data-v="timeline" aria-controls="tldock"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 4.500h14M1 11.500h14M9 1.500v13"/><circle cx="4" cy="4.500" r="1.900"/><circle cx="12.500" cy="11.500" r="1.900"/></svg>Timeline</button>
-      <button type="button" data-v="graph" aria-controls="graphdock"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13C6 13 6 3 14 3"/><circle cx="2.5" cy="13" r="1.8"/><circle cx="13.5" cy="3" r="1.8"/></svg>Graph editor<span class="count" id="ed_count"></span></button>
-      <button type="button" data-v="nodes" aria-controls="nodes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 5C9 5 7 11 11 11"/><rect x="1" y="2.5" width="4.5" height="5" rx="1"/><rect x="10.5" y="8.5" width="4.5" height="5" rx="1"/></svg>Material nodes</button>
-      <span class="note" id="ed_hint"></span>
+    <div id="bar">
+      <div id="editors" role="group" aria-label="Editors">
+        <button type="button" data-v="timeline" aria-controls="tldock"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 4.500h14M1 11.500h14M9 1.500v13"/><path class="f" d="M4 2 6.500 4.500 4 7 1.500 4.500zM12.500 9 15 11.500 12.500 14 10 11.500z"/></svg>Timeline</button>
+        <button type="button" data-v="graph" aria-controls="graphdock"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13C6 13 6 3 14 3"/><path class="f" d="M.8 11.300h3.400v3.400H.800zM11.800 1.300h3.400v3.400h-3.400z"/></svg>Graph editor<span class="count" id="ed_count"></span></button>
+        <button type="button" data-v="nodes" aria-controls="nodes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 5C9 5 7 11 11 11"/><rect x="1" y="2.5" width="4.5" height="5"/><rect x="10.5" y="8.5" width="4.5" height="5"/></svg>Material nodes</button>
+        <span class="note" id="ed_hint"></span>
+      </div>
+      <div id="time" role="group" aria-label="Playback">
+        <div class="keys3">
+        <button type="button" id="t_start" aria-label="First frame"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h2v10H3zM13 3v10L6 8z"/></svg></button>
+        <button type="button" id="t_prev" aria-label="Previous keyframe"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3v10L4 8zM13 6l2 2-2 2-2-2z"/></svg></button>
+        <button type="button" id="t_play"></button>
+        <button type="button" id="t_next" aria-label="Next keyframe"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3v10l6-5zM3 6l2 2-2 2-2-2z"/></svg></button>
+        <button type="button" id="t_end" aria-label="Last frame"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3h2v10h-2zM3 3v10l7-5z"/></svg></button>
+        </div>
+        <canvas id="track" aria-hidden="true"></canvas>
+        <span id="t_time"></span>
+        <label>Frame <input type="number" id="t_frame" step="1"></label>
+        <label>Start <input type="number" id="t_a" step="1"></label>
+        <label>End <input type="number" id="t_b" step="1"></label>
+        <label>FPS <input type="number" id="t_fps" step="any" min="1"></label>
+      </div>
     </div>
     <div id="dock">
       <div id="tldock" class="hidden">
@@ -140,6 +143,7 @@
     </div>
     <div id="job_panel" class="hidden"><div id="jobs"></div></div>
     <div id="panels"></div>
+    <div id="next" class="hidden"><span class="note" id="next_what"></span><button type="button" id="b_next"><span></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button></div>
   </aside>
 </main>
 <div id="toasts" popover="manual" aria-live="polite"></div>

@@ -12,8 +12,8 @@ const advanced = title => pref("allAdvanced") || !!(S.settings.advanced || {})[t
 const hintOf = (panel, o) => o.hint || HINTS[`${panel}/${o.label}`] || HINTS[o.label] || o.about || "";
 
 export class Panel {
-  constructor(title, rows, { open = true, help, id, key = title } = {}) {
-    this.title = title; this.key = key;
+  constructor(title, rows, { open = true, help, id, key = title, when } = {}) {
+    this.title = title; this.when = when; this.key = key;
     this.rows = rows.filter(Boolean);
     for (const r of this.rows) {
       if (r.label) tip(r.el, hintOf(title, r), r.label);
@@ -29,6 +29,7 @@ export class Panel {
     tip(this.head, PANEL_HINTS[title]);
   }
   refresh() {
+    if (this.when) this.el.classList.toggle("hidden", !this.when());
     const all = this.tick ? this.tick.checked = advanced(this.key) : true;
     if (this.tick) this.tick.disabled = pref("allAdvanced");
     for (const r of this.rows) {
@@ -131,7 +132,7 @@ export const custom = (el, refresh, o = {}) => ({ ...bind({ ...o, refresh }), el
 export const buttons = (list, o = {}) => {
   list = list.map(bind); o = bind(o);
   const els = list.map(b => h("button", { type: "button", class: b.how || "", onclick: () => Promise.resolve(b.do()).catch(complain) }, b.label));
-  return { ...o, list: els.map((el, i) => [el, list[i]]), el: h("div", { class: "btns" }, els), refresh: () => list.forEach((b, i) => { if (b.when) els[i].classList.toggle("hidden", !b.when()); if (b.off) els[i].disabled = b.off(); if (b.text) els[i].textContent = b.text(); }) };
+  return { ...o, list: els.map((el, i) => [el, list[i]]), el: h("div", { class: "btns" + (o.pairs ? " pairs" : "") }, els), refresh: () => list.forEach((b, i) => { if (b.when) els[i].classList.toggle("hidden", !b.when()); if (b.off) els[i].disabled = b.off(); if (b.text) els[i].textContent = b.text(); }) };
 };
 // Shortcut for a field of an object in the project: field(() => doc.scene.render, "samples", number, {...})
 export function field(object, key, make, o) {

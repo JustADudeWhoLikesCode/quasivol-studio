@@ -158,11 +158,11 @@ export function drawTimeline(playing) {
   const css = getComputedStyle(document.documentElement), accent = css.getPropertyValue("--accent"), bright = css.getPropertyValue("--bright");
   c.fillStyle = "#33222a"; c.fillRect(0, BAR + 2, w, HEAD - BAR - 6);
   c.fillStyle = accent; c.globalAlpha = 0.5; c.fillRect(X(a), BAR + 2, Math.max(1, X(b) - X(a)), HEAD - BAR - 6); c.globalAlpha = 1;
-  c.fillStyle = bright; for (const [f, side] of [[a, -1], [b, 1]]) { c.beginPath(); c.roundRect(X(f) - (side < 0 ? 6 : 0), BAR, 6, HEAD - BAR - 2, 2); c.fill(); }
+  c.fillStyle = bright; for (const [f, side] of [[a, -1], [b, 1]]) { c.beginPath(); c.roundRect(X(f) - (side < 0 ? 6 : 0), BAR, 6, HEAD - BAR - 2, 0); c.fill(); }
   const x = X(S.frame);
   c.fillStyle = "#d81e45"; c.fillRect(x - 1, BAR - 4, 2, H);
   const t = say(S.frame); c.font = "12px ui-monospace, Menlo, monospace"; const tw = Math.max(26, c.measureText(t).width + 12), tx = Math.max(0, Math.min(x - tw / 2, w - tw));
-  if (x > -tw && x < w + tw) { c.beginPath(); c.roundRect(tx, 3, tw, 18, 4); c.fill(); c.fillStyle = "#fff"; c.fillText(t, tx + tw / 2, 12.5); }
+  if (x > -tw && x < w + tw) { c.beginPath(); c.rect(tx, 3, tw, 18); c.fill(); c.fillStyle = "#fff"; c.fillText(t, tx + tw / 2, 12.5); }
 }
 function names(list) {
   const box = $("tl_list"), key = JSON.stringify([list.map(r => [r.id, r.name, r.locked, r.kind]), V.row]);

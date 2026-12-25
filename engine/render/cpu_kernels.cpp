@@ -202,6 +202,7 @@ CpuKernel findCpuKernel(const std::string& name, bool emission, bool biased, boo
   if (name == "buildProxy") return k.buildProxy;
   if (name == "testBounds") return k.testBounds;
   if (name == "trace") return k.trace;
+  if (name == "shade") return k.shade;
   using namespace msl::post;
 #define ROW [](const CpuArgs& a, uint32_t b, uint32_t e, uint32_t y, uint32_t)
 #define EACH for (uint32_t x = b; x < e; x++)

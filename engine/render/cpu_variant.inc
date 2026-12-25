@@ -22,6 +22,29 @@ inline qv::CpuKernels kernels() {
   k.testBounds = [](const CpuArgs& a, uint32_t b, uint32_t e, uint32_t, uint32_t) {
     EACH testBounds(V, A(BuildArgs), static_cast<atomic_uint*>(const_cast<void*>(a.data[2])), x);
   };
+  // What the material is around places in reference space (w: how wide the place is). Two values for
+  // each: scattered color with the density as its fourth number, and own light.
+  k.shade = [](const CpuArgs& a, uint32_t b, uint32_t e, uint32_t, uint32_t) {
+    const GPUVolume* vols = V;
+    const BuildArgs& how = A(BuildArgs);
+    const float4* at = static_cast<const float4*>(a.data[2]);
+    float4* out = static_cast<float4*>(const_cast<void*>(a.data[3]));
+    for (uint32_t x = b; x < e; x++) {
+      const uint i = how.first + x;
+      Rng r{hashMix(i, 5, 9)};
+      float3 ss = 0, st = 0, em = 0;
+      constexpr int n = 12;
+      for (int k = 0; k < n; k++) {
+        Ctx c;
+        c.m = at[i].xyz + (r.f3() - 0.5f) * at[i].w;
+        c.jm = c.m, c.frame = how.frame, c.time = how.time;
+        const Med m = evalGraph(vols[how.volume], how.volume, c);
+        ss += m.ss, st += m.st, em += m.em;
+      }
+      const float3 d = max(st, 1e-12f);
+      out[2 * i] = float4(ss / d, max3(st.x, st.y, st.z) / n), out[2 * i + 1] = float4(em / max3(d.x, d.y, d.z), max3(em.x, em.y, em.z) / n);
+    }
+  };
 #if HAS_EMISSION
   k.buildProxy = [](const CpuArgs& a, uint32_t b, uint32_t e, uint32_t, uint32_t) {
     EACH buildProxy(V, A(ProxyArgs), *static_cast<atomic_uint*>(const_cast<void*>(a.data[2])), static_cast<GPUEmitCell*>(const_cast<void*>(a.data[3])), x);

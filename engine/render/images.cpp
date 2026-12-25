@@ -584,4 +584,15 @@ void writePicture(const Picture& p, ImageFormat f, bool alpha, bool premultiplie
   save(f == ImageFormat::jpeg ? jpeg(b, p.width, p.height, 95) : png(b, p.width, p.height, channels, bits, 4), path);
 }
 
+std::vector<uint8_t> pictureFile(const std::vector<uint8_t>& rgb, int width, int height, int quality) { return quality > 0 ? jpeg(rgb, width, height, quality) : png(rgb, width, height, 3, 8, 6); }
+std::vector<uint8_t> shownBytes(const std::vector<float3>& linear) {
+  std::vector<uint8_t> out(linear.size() * 3);
+  for (size_t i = 0; i < linear.size(); i++)
+    for (int k = 0; k < 3; k++) {
+      const float v = std::clamp(linear[i][k], 0.f, 1.f);
+      out[i * 3 + size_t(k)] = uint8_t(255 * (v <= 0.0031308f ? 12.92f * v : 1.055f * std::pow(v, 1 / 2.4f) - 0.055f) + 0.5f);
+    }
+  return out;
+}
+
 }  // namespace qv

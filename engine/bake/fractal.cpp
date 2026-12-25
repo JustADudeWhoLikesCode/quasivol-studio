@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <mutex>
 
 #include "kernel.h"
+#include "threadpool.h"
 
 #if defined(__APPLE__) && !defined(MB_NO_ACCELERATE)
 #define MB_USE_ACCELERATE 1
@@ -21,14 +23,6 @@ struct Evaluator::Lanes {
   // temporaries for the general-power path
   alignas(64) double rho[kBatch], r[kBatch], th[kBatch], ph[kBatch], lr[kBatch], rp[kBatch];
   alignas(64) double sth[kBatch], cth[kBatch], sph[kBatch], cph[kBatch];
-};
-
-struct Evaluator::MeshAsk {
-  std::unique_ptr<Evaluator> formula;
-  double x[kBatch], y[kBatch], z[kBatch], safe[kBatch], seen[kBatch];
-  int id[kBatch];
-  Sample s[kBatch];
-  float d[kBatch];
 };
 
 namespace {
@@ -228,25 +222,85 @@ Evaluator::StepFn selectIntStep(int p, bool std, bool phase) {
 }  // namespace
 
 namespace {
+// The person's own formula, or the one of the Shape settings, at z = 0.
+struct PlaneAsk {
+  std::vector<std::unique_ptr<Evaluator>> workers;
+  double steps;
+  PlaneAsk(const FractalSetup& s, size_t n) : workers(n), steps(s.iterations) {
+    for (auto& w : workers) w = std::make_unique<Evaluator>(s);
+  }
+  void operator()(int worker, const double* x, const double* y, int n, PlanePoint* out) {
+    const std::vector<double> z(size_t(n), 0.0);
+    std::vector<Sample> s(size_t(n), Sample{});
+    std::vector<float> d(size_t(n), 0.0f);
+    workers[size_t(worker)]->eval(x, y, z.data(), n, s.data(), d.data());
+    for (int i = 0; i < n; ++i) out[i] = {s[size_t(i)].density >= 1, d[size_t(i)], float(double(s[size_t(i)].iter) * steps), s[size_t(i)].trap};
+  }
+};
+
+std::shared_ptr<const ReliefPicture> picture(const FrameParams& fp, ReliefPart part, int size) {
+  // What the picture depends on.
+  FrameParams key;
+  key.relief = fp.relief, key.resolution = size, key.threads = int(part);
+  const bool own = fp.relief.kind == ReliefKind::Formula;
+  if (own) {
+    key.power = fp.power, key.iterations = fp.iterations, key.bailout = fp.bailout, key.thetaPhase = fp.thetaPhase, key.phiPhase = fp.phiPhase;
+    key.juliaMix = fp.juliaMix, key.juliaX = fp.juliaX, key.juliaY = fp.juliaY, key.juliaZ = fp.juliaZ;
+    key.formula = fp.formula, key.trap = fp.trap, key.trapRadius = fp.trapRadius;
+  }
+  static std::mutex m;
+  static std::vector<std::pair<FrameParams, std::shared_ptr<const ReliefPicture>>> kept;
+  std::lock_guard<std::mutex> l(m);
+  for (const auto& k : kept)
+    if (k.first == key) return k.second;
+  std::shared_ptr<PlaneAsk> ask;
+  if (own) {
+    FrameParams flat = key;
+    flat.edge = 0;
+    ask = std::make_shared<PlaneAsk>(FractalSetup::from(flat, 1), size_t(MeshShape::pool() ? MeshShape::pool()->size() : 1));
+  }
+  auto out = std::make_shared<const ReliefPicture>(fp.relief, part, size, [ask](int w, const double* x, const double* y, int n, PlanePoint* o) { (*ask)(w, x, y, n, o); });
+  kept.emplace_back(key, out);
+  if (kept.size() > 4) kept.erase(kept.begin());
+  return out;
+}
+
 // The same calculation is asked for by trials, bounds and the bake itself.
 std::shared_ptr<const Fractalizer> fractalizer(const FrameParams& fp, double voxelSize) {
   FractalizeSetup m;
   m.shape = MeshShape::get(fp.mesh);
-  m.style = fp.meshStyle;
-  m.limit = meshReach(fp);
-  m.levels = fp.meshLevels, m.roughness = fp.roughness, m.growth = fp.growth, m.detail = fp.detailSize, m.spiral = fp.spiral, m.protect = fp.protectThin, m.even = fp.meshEven;
-  m.turnA = fp.thetaPhase * M_PI / 180, m.turnB = fp.phiPhase * M_PI / 180;
-  // The Mandelbulb's surface lies between these radii: outside the first every orbit escapes, inside the second none does.
-  const double n = std::max(fp.power, 1.5), outer = std::pow(2.0, 1 / (n - 1)), inner = (n - 1) * std::pow(n, -n / (n - 1));
-  m.shell[1] = outer + 0.15 * std::clamp(fp.juliaMix, 0.0, 1.0);
-  m.shell[0] = inner + 0.3 * (outer - inner);
+  m.limit = meshReach(fp), m.protect = fp.protectThin;
   if (!fp.meshFit) {
     m.toMesh = double(m.shape->scale);
     for (int a = 0; a < 3; ++a) m.offset[a] = double(m.shape->centre[a]);
   }
-  m.voxel = voxelSize * m.toMesh;
-  const float cell = float(std::clamp(1.3 * m.voxel, 2.0 / 400, 2.0 / 40));
-  m.frame = m.shape->frame(fp.meshAt, cell, float(m.limit) + 2 * cell);
+  const double voxel = voxelSize * m.toMesh;
+  m.margin = 3 * voxel;
+  m.layout = fp.reliefLayout, m.seam = fp.reliefSeam / 50, m.side = fp.reliefSide;
+  auto pixels = [&](double wide) { return std::clamp(int(std::lround(wide / voxel * 1.3 / 64)) * 64, 192, 3072); };
+  if (fp.relief.kind == ReliefKind::None || m.limit <= 0) {
+  } else if (m.layout == ReliefLayout::Whole) {
+    m.map = SurfaceMap::whole(m.shape);
+    m.picture = picture(fp, ReliefPart::Near, pixels(3)), m.far = picture(fp, ReliefPart::Far, pixels(3));
+  } else if (m.layout == ReliefLayout::Own) {
+    m.map = SurfaceMap::own(m.shape);
+    if (m.map) m.picture = picture(fp, ReliefPart::Circle, pixels(4));
+  } else if (fp.reliefNumber > 0) {
+    const int count = std::max(1, int(std::ceil(fp.reliefNumber - 1e-9)));
+    m.spots = ReliefSpots::get(m.shape, count, fp.reliefSeed);
+    m.number = fp.reliefNumber, m.size = fp.reliefSize, m.vary = fp.reliefVary, m.turned = fp.reliefTurned;
+    if (!m.spots->spots.empty()) {
+      const size_t last = std::min(m.spots->spots.size(), size_t(count)) - 1;
+      const double wide = 2.5 * std::min(2.4, 0.68 * double(m.spots->spots[last].cover) * fp.reliefSize);
+      m.picture = picture(fp, ReliefPart::Circle, pixels(wide));
+    }
+  }
+  if (fp.holes) {
+    m.net = HoleNet::get(m.shape, fp.holeNumber, fp.holes == 2);
+    m.holeLevels = fp.holeLevels, m.holeSize = fp.holeSize, m.depth = fp.holeDepth / 50, m.hollow = fp.holeHollow;
+  }
+  const float cell = float(std::clamp(1.3 * voxel, 2.0 / 400, 2.0 / 40));
+  m.frame = m.shape->frame(fp.meshAt, cell, float(std::max(m.limit, m.net ? m.depth : 0) + m.margin) + 2 * cell);
   return std::make_shared<Fractalizer>(m);
 }
 }  // namespace
@@ -296,12 +350,6 @@ double influenceDistance(const FrameParams& fp, double voxelSize) {
 
 Evaluator::Evaluator(const FractalSetup& setup) : s_(setup), lanes_(std::make_unique<Lanes>()) {
   double p = s_.power;
-  if (s_.mesh) {
-    FractalSetup inner = s_;  // the formula alone, which "wrap" asks
-    inner.mesh.reset(), inner.rotated = false, inner.edgeWidth = 0;
-    ask_ = std::make_unique<MeshAsk>();
-    ask_->formula = std::make_unique<Evaluator>(inner);
-  }
   if (kernelActive() && !s_.mesh) kernel_ = KernelClient::connect(s_, p);
   maxIter_ = std::clamp(int(std::ceil(s_.iterations - 1e-9)), 1, 500);
   bailout2_ = s_.bailout * s_.bailout;
@@ -388,36 +436,17 @@ void Evaluator::evalExternal(int n, Sample* out, float* dist) {
 // Fractalize. The points are already in lanes_.
 void Evaluator::evalMesh(int n, Sample* out, float* dist) {
   const Lanes& L = *lanes_;
-  auto put = [&](int k, double safe, double seen, float level, float trap) {
-    Sample& s = out[k];
-    if (safe <= 0) s.density = s.glow = 1.0f;
-    else {
-      s.density = s_.edgeWidth > 0.0 ? float(std::max(0.0, 1.0 - seen / s_.edgeWidth)) : 0.0f;
-      s.glow = float(std::exp(-seen / s_.glowRadius));
-    }
-    s.trap = trap, s.iter = level;
-    if (dist) dist[k] = float(std::max(safe, 0.0));
-  };
-  MeshAsk& A = *ask_;
-  int m = 0;
   for (int k = 0; k < n; ++k) {
     const FractalizeResult r = s_.mesh->at(L.x[k], L.y[k], L.z[k]);
     iters_ += uint64_t(r.work);
-    if (!r.ask) {
-      put(k, r.distance, r.seen, r.level, r.trap);
-      continue;
+    Sample& s = out[k];
+    if (r.distance <= 0) s.density = s.glow = 1.0f;
+    else {
+      s.density = s_.edgeWidth > 0.0 ? float(std::max(0.0, 1.0 - double(r.seen) / s_.edgeWidth)) : 0.0f;
+      s.glow = float(std::exp(-double(r.seen) / s_.glowRadius));
     }
-    A.x[m] = r.x, A.y[m] = r.y, A.z[m] = r.z, A.safe[m] = r.safeScale, A.seen[m] = r.seenScale, A.id[m++] = k;
-  }
-  if (m) {
-    const uint64_t before = A.formula->iterations();
-    A.formula->eval(A.x, A.y, A.z, m, A.s, A.d);
-    iters_ += A.formula->iterations() - before;
-    for (int i = 0; i < m; ++i) {
-      const bool inside = A.s[i].density >= 1.0f;
-      const double d = std::max(double(A.d[i]), 1e-9);
-      put(A.id[i], inside ? -1 : d * A.safe[i], inside ? -1 : d * A.seen[i], A.s[i].iter, A.s[i].trap);
-    }
+    s.trap = r.trap, s.iter = r.level;
+    if (dist) dist[k] = std::max(r.distance, 0.0f);
   }
   samples_ += uint64_t(n);
 }

@@ -2,15 +2,18 @@
  "app": "QuasiVol Studio",
  "format": 1,
  "title": "Fractal starfish",
- "about": "A waving starfish mesh, turned into a fractal that moves with it. Change Freedom and Style, or choose a mesh of your own.",
+ "about": "A waving starfish mesh with a relief of flat fractals that moves with it. Try other reliefs and the holes, or choose a mesh of your own.",
  "order": 8,
  "fractal": {
   "settings": {
    "mesh": "starfish.glb",
    "resolution": 384,
-   "grids": "density,trap",
-   "detail_size": 0.4,
-   "freedom": 0.4
+   "grids": "density,iteration",
+   "freedom": 0.45,
+   "relief": "newton",
+   "relief_layout": "separate",
+   "relief_number": 60,
+   "relief_power": 3
   },
   "curves": {},
   "animated": true,
@@ -151,7 +154,7 @@
        "y": 330,
        "values": {},
        "options": {
-        "grid": "trap"
+        "grid": "iteration"
        },
        "muted": false
       },
@@ -165,10 +168,10 @@
          1
         ],
         "a": [
-         0.7
+         0
         ],
         "b": [
-         1.15
+         1
         ],
         "c": [
          0
@@ -205,8 +208,8 @@
           "position": 0,
           "color": [
            0.03,
-           0.08,
-           0.22,
+           0.14,
+           0.36,
            1
           ]
          },
@@ -315,7 +318,7 @@
      0.86,
      0.7
     ],
-    "power": 520,
+    "power": 1144,
     "radius": 0.4,
     "spotAngle": 45,
     "spotBlend": 0.15,
@@ -349,7 +352,7 @@
      0.65,
      1
     ],
-    "power": 420,
+    "power": 924,
     "radius": 0.5,
     "spotAngle": 45,
     "spotBlend": 0.15,

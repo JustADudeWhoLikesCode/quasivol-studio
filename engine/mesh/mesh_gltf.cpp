@@ -105,6 +105,8 @@ class Gltf final : public MeshSource {
       const uint32_t base = uint32_t(out.points.size());
       out.points.insert(out.points.end(), pts.begin(), pts.end());
       for (const uint32_t c : p.corners) out.corners.push_back(base + c);
+      for (const uint32_t c : p.corners)
+        if (mapped_) out.uv.push_back(p.uv[size_t(c) * 2]), out.uv.push_back(p.uv[size_t(c) * 2 + 1]);
     }
     for (const auto& q : out.points)
       if (!std::isfinite(q.x) || !std::isfinite(q.y) || !std::isfinite(q.z)) bad("a point has no valid position");
@@ -118,7 +120,7 @@ class Gltf final : public MeshSource {
     std::vector<uint32_t> corners;
     std::vector<std::vector<Vec3f>> shapes;
     std::vector<uint32_t> joints;
-    std::vector<float> amounts, weights;
+    std::vector<float> amounts, weights, uv;
   };
   struct Skin {
     std::vector<int> joints;
@@ -249,6 +251,8 @@ class Gltf final : public MeshSource {
       for (const uint32_t j : p.joints)
         if (j >= skins_[size_t(skin)].joints.size()) bad("a skeleton is damaged");
     }
+    if (prim["attributes"].has("TEXCOORD_0")) p.uv = numbers(prim["attributes"]["TEXCOORD_0"].integer(-1), 2);
+    if (p.uv.size() != p.points.size() * 2) mapped_ = false;
     parts_.push_back(std::move(p));
   }
 
@@ -429,6 +433,7 @@ class Gltf final : public MeshSource {
   std::vector<Skin> skins_;
   std::vector<Channel> channels_;
   double first_ = 0;
+  bool mapped_ = true;  // every part has a UV map
 };
 
 }  // namespace
