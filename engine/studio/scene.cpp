@@ -1,5 +1,6 @@
 // Reads a scene from its JSON, applies keyframes for a frame, and fills in what is missing.
 #include "scene.h"
+#include "../bake/params.h"
 
 #include <cmath>
 #include <cstdio>
@@ -88,6 +89,7 @@ Transform keyedTransform(const std::vector<Key>& keys, float frame, KeyCurve mod
 }
 }  // namespace
 
+// The scene at one frame: keyframes turned into plain values.
 Scene Scene::at(int frame) const {
   Scene s = *this;
   const float f = float(frame);
@@ -114,6 +116,7 @@ std::vector<int> TimelineSettings::frames() const {
   return r;
 }
 
+// The color at a place of a ramp.
 float4 Ramp::sample(float t) const {
   std::vector<RampStop> s = stops;
   if (s.empty()) return vec<float4>(0);
@@ -182,6 +185,7 @@ QV_NAMES(TimeDisplay, "frames|Frames", "seconds|Seconds", "timecode|Timecode")
 
 // Projects can come from anyone: no number may become infinite or absurd.
 float sane(double v) { return std::isfinite(v) ? float(std::clamp(v, -1e12, 1e12)) : 0.f; }
+// Reads values that may be missing or of the wrong kind; what is there already stays then.
 struct Reader {
   const Json& j;
   void operator()(const char* k, bool& v) { v = j[k].boolean(v); }
@@ -235,6 +239,7 @@ double tidy(float f) {
   }
   return std::strtod(b, nullptr);
 }
+// The same way back.
 struct Writer {
   Json& j;
   void operator()(const char* k, bool& v) { j.set(k, v); }
@@ -311,6 +316,7 @@ template <class V> void visit(V& v, NodeGraph& o) {
 }
 }  // namespace
 
+// A material from its JSON.
 NodeGraph nodeGraphFrom(const Json& j) {
   NodeGraph g;
   for (const Json& n : j["nodes"].items()) {
@@ -343,6 +349,7 @@ NodeGraph nodeGraphFrom(const Json& j) {
   return g;
 }
 
+// And back.
 Json nodeGraphJson(const NodeGraph& g) {
   Json nodes = Json::array(), links = Json::array();
   for (const Node& n : g.nodes) {
@@ -384,26 +391,37 @@ Scene Scene::standard() {
   s.lights.push_back(sun);
   return s;
 }
-// The flashes are a volume of their own, in the same place as the fractal. Its file is drawn when it is needed.
+// Each lightning effect is a volume of its own, in the same place as the fractal. Its file is drawn when it is needed.
 static void addLightning(Scene& s, const Json& l) {
   const auto f = std::find_if(s.volumes.begin(), s.volumes.end(), [](const VolumeObject& v) { return v.id == "fractal" && !v.path.empty(); });
-  if (!l.isObject() || f == s.volumes.end() || (l["settings"]["lightning"].string("") != "on" && !l["settings"]["lightning"].boolean(false))) return;
-  VolumeObject v = *f;
-  v.id = "lightning", v.name = "Lightning", v.interpolation = {};
-  v.path = "lightning:" + Json::object().set("around", f->path).set("settings", l["settings"]).set("frames", l["frames"].string("1")).dump();
-  // The grid holds the brightness, the material adds the color.
-  Json color = Json::array();
-  for (int i = 0; i < 3; i++) color.push(l["color"].items().size() == 3 ? l["color"].items()[size_t(i)].number(1) : 1.0);
-  Json graph;
-  std::string err;
-  Json::parse(R"({"nodes":[{"id":1,"type":"output"},{"id":2,"type":"emission","values":{"color":[1,1,1],"strength":[1]}},{"id":3,"type":"grid","options":{"grid":"lightning"}}],
-    "links":[{"from":3,"output":"value","to":2,"input":"strength"},{"from":2,"output":"shader","to":1,"input":"volume"}]})", graph, err);
-  graph.at("nodes").items()[1].at("values").set("color", color);
-  Reader r{graph};
-  visit(r, v.graph);
-  s.volumes.push_back(std::move(v));
+  if (!l.isObject() || f == s.volumes.end()) return;
+  const VolumeObject fractal = *f;
+  for (int n = 1; n <= mb::kMostLightning; n++) {
+    const std::string name = mb::lightningName(n);
+    if (const Json& on = l["settings"][name]; on.string("") != "on" && !on.boolean(false)) continue;
+    // Its settings, under the names of the first effect: the volume stays the same if effects change places.
+    Json own = Json::object();
+    double color[3] = {0.55, 0.72, 1};
+    for (const auto& [k, v] : l["settings"].members()) {
+      if (k == name + "_color") std::sscanf(v.string("").c_str(), "%lf %lf %lf", color, color + 1, color + 2);
+      else if (k == name || k.rfind(name + "_", 0) == 0) own.set("lightning" + k.substr(name.size()), v);
+    }
+    VolumeObject v = fractal;
+    v.id = name, v.name = "Lightning " + std::to_string(n), v.interpolation = {};
+    v.path = "lightning:" + Json::object().set("around", fractal.path).set("settings", own).set("frames", l["frames"].string("1")).dump();
+    // The grid holds the brightness, the material adds the color.
+    Json graph;
+    std::string err;
+    Json::parse(R"({"nodes":[{"id":1,"type":"output"},{"id":2,"type":"emission","values":{"color":[1,1,1],"strength":[1]}},{"id":3,"type":"grid","options":{"grid":"lightning"}}],
+      "links":[{"from":3,"output":"value","to":2,"input":"strength"},{"from":2,"output":"shader","to":1,"input":"volume"}]})", graph, err);
+    graph.at("nodes").items()[1].at("values").set("color", Json::array().push(color[0]).push(color[1]).push(color[2]));
+    Reader r{graph};
+    visit(r, v.graph);
+    s.volumes.push_back(std::move(v));
+  }
 }
 
+// A whole scene from a project.
 Scene Scene::from(const Json& j) {
   Scene s = standard();
   Reader r{j};

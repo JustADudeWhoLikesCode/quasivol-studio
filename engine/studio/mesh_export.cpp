@@ -3,7 +3,6 @@
 #include "mesh_export.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -40,7 +39,6 @@ namespace {
 using mb::TriMesh;
 using mb::Vec3f;
 
-double clockNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 CancelFlag stopping;
 void onStop(int) { stopping.cancel(); }
@@ -96,6 +94,7 @@ struct Finished {
   bool colored() const { return !color.empty() || !picture.empty(); }
 };
 
+// STL: triangles only, for 3D printing.
 void writeStl(const Finished& m, const std::string& path) {
   File f(path);
   char head[80] = "QuasiVol Studio";
@@ -114,6 +113,7 @@ void writeStl(const Finished& m, const std::string& path) {
   f.finish();
 }
 
+// PLY: one color per point.
 void writePly(const Finished& m, const std::string& path) {
   File f(path);
   const bool c = !m.color.empty();
@@ -139,6 +139,7 @@ void writeBytes(const std::vector<uint8_t>& b, const std::string& path) {
   f.raw(b), f.finish();
 }
 
+// OBJ, with its material file and pictures beside it.
 void writeObj(const Finished& m, const std::string& path) {
   const std::string base = path.substr(0, path.size() - 4), name = fileStem(path), ending = m.jpeg ? ".jpg" : ".png";
   if (m.colored()) {
@@ -314,6 +315,7 @@ class Exporter {
   int threads = 0, only = 0;
   bool hasOnly = false;
 
+  // All frames in turn, or an estimate from two small meshes.
   void run() {
     const auto it = std::find_if(scene.volumes.begin(), scene.volumes.end(), [&](const VolumeObject& v) { return volume.empty() ? !v.path.empty() : v.id == volume || v.name == volume; });
     if (it == scene.volumes.end()) throw Error(volume.empty() ? "There is no baked volume. Bake the fractal first." : "There is no volume called " + volume + ".");
@@ -421,6 +423,7 @@ class Exporter {
       if (exists(base + e)) n += fileSize(base + e);
     return n;
   }
+  // Everything into one ZIP file.
   void pack(const std::string& folder, const std::string& to) {
     std::string err;
     mb::ThreadPool pool(threads);
@@ -471,12 +474,12 @@ class Exporter {
       grow = small ? 1 : many(found) / double(found);
       return side(size_t(double(triangles) * grow));
     });
-    const double t0 = clockNow();
+    const double t0 = now();
     const std::string path = joinPath(shop.folder, "fractal." + ext_);
     write(m, path);
     double bytes = double(written(path));
     if (zipped) pack(shop.folder, path + ".zip"), bytes = double(fileSize(path + ".zip"));
-    const double save = clockNow() - t0, area = std::max(0.0, (times_.surface - coarse) * (small ? 1 : 4.0 / 3)), fixed = std::max(0.0, times_.surface - area);
+    const double save = now() - t0, area = std::max(0.0, (times_.surface - coarse) * (small ? 1 : 4.0 / 3)), fixed = std::max(0.0, times_.surface - area);
     const double seconds = in->seconds + (small ? times_.surface : fixed + area * grow) + times_.prepare + (times_.color + save) * grow;
     const double n = double(frames.size()), triangles = double(m.mesh.triangles()) * grow;
     const int across = m.picture.empty() ? 0 : int(double(m.width) * std::sqrt(grow));
@@ -493,8 +496,9 @@ class Exporter {
     return b;
   }
 
+  // Reads the volume of a frame.
   std::shared_ptr<Loaded> load(int f) {
-    const double t0 = clockNow();
+    const double t0 = now();
     auto out = std::make_shared<Loaded>();
     const Scene moment = scene.at(f);
     out->frame = f, out->v = *std::find_if(moment.volumes.begin(), moment.volumes.end(), [&](const VolumeObject& x) { return x.id == volume; });
@@ -519,7 +523,7 @@ class Exporter {
     out->placed = settings.place ? Affine::from(v.matrix(bakedRotation(file.grids))) : Affine{};
     for (int a = 0; a < 3; a++) out->longest = std::max(out->longest, out->d.bboxMax[a] - out->d.bboxMin[a]);
     steps_ = settings.resolution > 0 ? std::min(settings.resolution, out->longest) : out->longest;
-    out->seconds = clockNow() - t0;
+    out->seconds = now() - t0;
     return out;
   }
 
@@ -533,12 +537,12 @@ class Exporter {
     const bool shaded = settings.colors != "none" && ext_ != "stl";
     Finished m;
     m.round = settings.round, m.jpeg = settings.quality > 0, m.compact = settings.compact && ext_ == "glb";
-    const double part = shaded ? 0.55 : 0.9, t0 = clockNow();
+    const double part = shaded ? 0.55 : 0.9, t0 = now();
     m.mesh = mb::findSurface(in->d, how, [&](const char* phase, double fraction) {
       const std::string p = phase;
       report(p, part * (p == "Finding the surface" ? 0.6 * fraction : p == "Smoothing" ? 0.65 + 0.1 * fraction : p == "Leaving out triangles" ? 0.75 + 0.25 * fraction : 0.62));
     });
-    times_ = {clockNow() - t0, 0, 0};
+    times_ = {now() - t0, 0, 0};
     if (!m.mesh.triangles()) throw Error("There is no surface at this density. Choose a lower surface level, or a higher resolution.");
     if (choose) forced = choose(m.mesh.triangles(), m.mesh.found);
 
@@ -609,17 +613,18 @@ class Exporter {
       for (size_t i = 0; i < n; i++)
         if (!known[i]) color[i] = sum / float(seen), light[i] = lit / float(seen);
   }
+  // Asks the renderer for the material's colors and puts them into pictures or points.
   void color(Finished& m, Scene now, VolumeObject v, int f, double cell, double voxel, int forced) {
-    const double t0 = clockNow();
+    const double t0 = qv::now();
     report("Reading the shading", 0.55);
     v.visible = true, v.transform = {}, v.keys.clear(), v.undoBakedRotation = false;
     now.volumes = {v}, now.lights.clear(), now.environment = {};
     renderer_->prepare(now, 64, 64, &stopping);
-    const double t1 = clockNow();
+    const double t1 = qv::now();
     times_.prepare = t1 - t0;
     struct Clock {
       double from, &to;
-      ~Clock() { to = clockNow() - from; }
+      ~Clock() { to = qv::now() - from; }
     } clock{t1, times_.color};
     const float step = float(cell * voxel), wide = float(std::max(1.0, cell));
     const std::vector<Vec3f> normal = mb::normalsOf(m.mesh);
@@ -733,6 +738,7 @@ The ending of OUT chooses the kind of file: .glb, .obj, .ply or .stl. With .zip,
 )";
 }  // namespace
 
+// quasivol export.
 int exportMain(const std::vector<std::string>& args) {
   Exporter e;
   try {

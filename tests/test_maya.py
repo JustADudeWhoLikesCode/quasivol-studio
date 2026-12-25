@@ -150,13 +150,13 @@ class Maya(unittest.TestCase):
         scene["volumes"][0].update(id="fractal", path="/a/bulb.vdb")
         for baked in (True, False):
             q.cmds = fake = FakeMaya()
-            q.import_scene(dict(scene, lightning={"baked": baked, "color": [0, 0.5, 1]}))
+            q.import_scene(dict(scene, lightning={"baked": baked, "settings": {"lightning": "on", "lightning3": True}}))
             shaders = [n for n, (k, _) in fake.nodes.items() if k == "aiStandardVolume"]
-            self.assertEqual(len(shaders), 2 if baked else 1)
+            self.assertEqual(len(shaders), 3 if baked else 1)
         q.cmds = fake = FakeMaya()
-        q.import_scene(dict(scene, lightning={"baked": True, "color": [0, 0.5, 1]}))
+        q.import_scene(dict(scene, lightning={"baked": True, "settings": {"lightning2": True, "lightning2_color": "0 0.5 1"}}))
         shader = [n for n, (k, _) in fake.nodes.items() if k == "aiStandardVolume"][1]
-        self.assertEqual([fake.values[shader + "." + k] for k in ("emissionChannel", "emissionMode", "density")], ["lightning", 1, 0.0])
+        self.assertEqual([fake.values[shader + "." + k] for k in ("emissionChannel", "emissionMode", "density")], ["lightning2", 1, 0.0])
 
     def test_frame_rate(self):
         for fps, unit, said in ((24, None, None), (30, "ntsc", "now 30"), (23.976, "23.976fps", "now 23.976"), (17.5, None, "keeps")):

@@ -8,7 +8,11 @@ export const F = () => S.doc.fractal;
 export const C = () => F().curves;
 export const T = () => S.doc.scene.timeline;
 export const SPEC = {};  // name -> what the program says about it
-export function initSpecs(list) { for (const p of list) SPEC[p.name] = p; }
+export function initSpecs(list) { 
+  for (const p of list) SPEC[p.name] = p;
+  // The settings of further lightning effects are like those of the first.
+  for (const p of list) if (p.name.startsWith("lightning")) for (let n = 2; n <= 12; n++) SPEC["lightning" + n + p.name.slice(9)] = { ...p, name: "lightning" + n + p.name.slice(9) };
+}
 
 // colour of the curve, slider range and step
 export const CHANNELS = {

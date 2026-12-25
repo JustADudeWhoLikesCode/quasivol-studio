@@ -19,29 +19,33 @@ const advanced = title => pref("allAdvanced") || !!(S.settings.advanced || {})[t
 // What a setting does: its own text, or the one in hints.js, or what the program says about it.
 const hintOf = (panel, o) => o.hint || HINTS[`${panel}/${o.label}`] || HINTS[o.label] || o.about || "";
 
+const plain = title => title.replace(/ \d+$/, "");  // "Lightning 2" is explained like "Lightning"
+
 export class Panel {
   // toggle: { get, set } puts a checkbox into the heading that switches the whole panel.
   // inside: more panels, below the rows.
   // now: { key, rows } adds rows that are made anew whenever key() gives something else.
-  constructor(title, rows, { open = true, help, id, key = title, when, toggle, now, inside = [] } = {}) {
+  // tools: [sign, what it does, function, when it can be used] are small buttons in the heading. about: a short text there. after: something below the panels inside.
+  constructor(title, rows, { open = true, help, id, key = title, when, toggle, now, inside = [], tools = [], about, after } = {}) {
     this.title = title; this.inside = inside; this.when = when; this.key = key; this.toggle = toggle && bind(toggle);
-    this.rows = rows.filter(Boolean);
+    this.rows = rows.filter(Boolean); this.says = about;
+    this.tools = tools.map(([sign, what, go, usable = () => true]) => Object.assign(h("button", { type: "button", "aria-label": what, title: what, onclick: e => { e.preventDefault(); e.stopPropagation(); go(); } }, sign), { usable }));
     this.now = now; this.fixed = this.rows;
     this.explain(this.rows);
     this.body = h("div", { class: "rows" }, this.rows.map(r => r.el));
     const hasAdv = this.rows.some(r => r.adv);
     this.tick = hasAdv ? h("input", { type: "checkbox", checked: advanced(key), onchange: () => { saveState({ advanced: { ...S.settings.advanced, [key]: this.tick.checked } }); refresh(); } }) : null;
     this.main = toggle ? h("input", { type: "checkbox", "aria-label": "Use " + title, title: "Switches all of this on or off. The settings are kept.", onclick: e => e.stopPropagation(), onchange: () => { this.toggle.set(this.main.checked); if (this.main.checked) this.el.open = true; } }) : null;
-    this.el = h("details", { class: "panel", open, id }, this.head = h("summary", {}, this.main, h("span", {}, title)),
+    this.el = h("details", { class: "panel", open, id }, this.head = h("summary", {}, this.main, h("span", {}, title), about ? this.about = h("small", {}) : null, tools.length ? h("span", { class: "tools" }, this.tools) : null),
       hasAdv ? h("label", { class: "advtick", title: "Show every setting of this panel" }, this.tick, " Advanced") : null,
-      help ? h("p", { class: "note" }, help) : null, this.body, inside.length ? h("div", { class: "inside" }, inside.map(p => p.el)) : null);
-    tip(this.head, PANEL_HINTS[title]);
+      help ? h("p", { class: "note" }, help) : null, this.body, inside.length ? h("div", { class: "inside" }, inside.map(p => p.el), after) : null);
+    tip(this.head, PANEL_HINTS[plain(title)]);
   }
   explain(rows) {
     for (const r of rows) {
-      if (r.label) tip(r.el, hintOf(this.title, r), r.label);
+      if (r.label) tip(r.el, hintOf(plain(this.title), r), r.label);
       learn(r);
-      for (const [el, b] of r.list || []) tip(el, hintOf(this.title, b));
+      for (const [el, b] of r.list || []) tip(el, hintOf(plain(this.title), b));
     }
   }
   refresh() {
@@ -53,6 +57,8 @@ export class Panel {
       this.body.replaceChildren(...this.rows.map(r => r.el));
     }
     if (this.when) this.el.classList.toggle("hidden", !this.when());
+    if (this.about) this.about.textContent = this.says();
+    for (const b of this.tools) b.disabled = !b.usable();
     const all = this.tick ? this.tick.checked = advanced(this.key) : true;
     if (this.tick) this.tick.disabled = pref("allAdvanced");
     const used = !this.toggle || !!this.toggle.get();

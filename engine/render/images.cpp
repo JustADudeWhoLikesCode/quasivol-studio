@@ -61,6 +61,7 @@ Bytes zip(const Bytes& in, int level) {
   return r;
 }
 
+// Writes under another name first, so that a stopped program leaves no half picture.
 void save(const Bytes& b, const std::string& path) {
   const std::string tmp = path + ".partial";
   const int fd = px::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -78,6 +79,7 @@ void save(const Bytes& b, const std::string& path) {
 
 // ------------------------------------------------------------------ PNG
 
+// PNG. The rows are compressed in parallel and joined.
 Bytes png(const Bytes& pixels, int w, int h, int channels, int bits, int level) {
   const size_t bpp = size_t(channels * bits / 8), row = size_t(w) * bpp;
   Bytes f((row + 1) * size_t(h));
@@ -130,6 +132,7 @@ Bytes png(const Bytes& pixels, int w, int h, int channels, int bits, int level) 
 
 // ------------------------------------------------------------------ TIFF, 16 bits
 
+// TIFF with 16 bits per channel.
 Bytes tiff(const std::vector<uint16_t>& px, int w, int h, int channels, bool premultiplied) {
   Bytes o{'I', 'I', 42, 0, 0, 0, 0, 0};
   const int rows = 64, strips = (h + rows - 1) / rows;
@@ -177,6 +180,7 @@ Bytes tiff(const std::vector<uint16_t>& px, int w, int h, int channels, bool pre
 
 // ------------------------------------------------------------------ OpenEXR
 
+// OpenEXR with ZIP compression, 16 lines in each piece.
 Bytes exr(const Picture& p, bool half, bool alpha) {
   const int w = p.width, h = p.height, lines = 16, chunks = (h + lines - 1) / lines;
   Bytes o;
@@ -241,6 +245,7 @@ Bytes exr(const Picture& p, bool half, bool alpha) {
   return o;
 }
 
+// Reads numbers from a file's bytes and stops at the end instead of running past it.
 struct Cursor {
   const uint8_t *p, *e;
   template <class T>
@@ -354,6 +359,7 @@ bool readExr(const uint8_t* data, size_t size, Picture& out) {
 
 // ------------------------------------------------------------------ Radiance .hdr
 
+// Radiance .hdr with its simple packing.
 bool readHdr(const uint8_t* data, size_t size, Picture& out) {
   const std::string head(reinterpret_cast<const char*>(data), std::min<size_t>(size, 4096));
   if (head.rfind("#?", 0) != 0) return false;
@@ -402,6 +408,7 @@ bool readHdr(const uint8_t* data, size_t size, Picture& out) {
 
 // ------------------------------------------------------------------ JPEG, baseline 4:4:4
 
+// JPEG, without loss of color resolution: 8 by 8 blocks, a cosine transform, and fixed Huffman tables.
 Bytes jpeg(const Bytes& rgb, int w, int h, int quality) {
   static const uint8_t zig[64] = {0,  1,  8,  16, 9,  2,  3,  10, 17, 24, 32, 25, 18, 11, 4,  5,  12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6,  7,  14, 21, 28,
                                   35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63};
@@ -537,6 +544,7 @@ Picture halfSize(const Picture& p) {
   return r;
 }
 
+// By the file's first bytes, not by its name. A Mac reads the usual formats too.
 Picture readPicture(const std::string& path) {
   const BlobRef f = openBytes(path);
   Picture p;
@@ -566,6 +574,7 @@ Picture readPicture(const std::string& path) {
   throw Error("The image " + fileName(path) + " has a format that can't be read here. Use an .hdr file, or an .exr with ZIP, RLE or no compression.");
 }
 
+// Any of the formats, from linear or finished colors.
 void writePicture(const Picture& p, ImageFormat f, bool alpha, bool premultiplied, const std::string& path) {
   if (f == ImageFormat::exrHalf || f == ImageFormat::exrFull) return save(exr(p, f == ImageFormat::exrHalf, alpha), path);
   const int channels = alpha && f != ImageFormat::jpeg ? 4 : 3, bits = f == ImageFormat::png8 || f == ImageFormat::jpeg ? 8 : 16;

@@ -97,7 +97,7 @@ class FrameSource {
     std::string solidKey;                 // the frame it is from
   };
   void openLightning(const std::string& json);
-  mb::FrameParams measured(int frame, const CancelFlag* c);  // and fills lo and hi
+  mb::LightningEffect measured(int frame, const CancelFlag* c);  // and fills lo and hi
   void findSolid(int frame, double inset, const CancelFlag* c);
   std::unique_ptr<Drawn> drawn_;
 

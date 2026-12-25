@@ -54,6 +54,7 @@ std::string S(const fs::path& p) {
 }  // namespace
 
 #ifdef _WIN32
+// Windows: says where the program stopped, instead of ending without a word.
 static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
   const EXCEPTION_RECORD& r = *e->ExceptionRecord;
   const HANDLE self = GetCurrentProcess();
@@ -114,6 +115,7 @@ std::string env(const char* name) {
 
 // ------------------------------------------------------------------ places
 
+// Where this program is, to find its other files.
 std::string executablePath() {
 #ifdef __APPLE__
   char buf[4096];
@@ -155,6 +157,7 @@ static std::string homeDir() {
 #endif
 }
 
+// The folder for settings and rescue copies, where each system wants it.
 std::string dataDir() {
   std::string d = env("QUASIVOL_DATA");
   if (d.empty()) {
@@ -351,6 +354,7 @@ void preferFastCores() {}
 #endif
 #endif
 
+// The computer doesn't go to sleep during a long bake or render.
 bool keepAwake(const std::string& why) {
 #if defined(_WIN32)
   return SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) != 0;
@@ -426,6 +430,8 @@ void* librarySymbol(void* lib, const char* name) { return dlsym(lib, name); }
 #endif
 
 // ------------------------------------------------------------------ processes
+
+double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 std::string findProgram(const std::string& name) {
   if (name.empty()) return {};
@@ -730,6 +736,7 @@ bool Process::readExact(void* p, size_t n) {
   return true;
 }
 
+// Waits for a program and collects what it says.
 int runCommand(const std::vector<std::string>& argv, std::string& output, const std::string& cwd) {
   Process::Options o;
   o.pipeOut = o.mergeErr = true;
@@ -747,6 +754,7 @@ int runCommand(const std::vector<std::string>& argv, std::string& output, const 
 
 // ------------------------------------------------------------------ file windows
 
+// The system's own window to choose a file. On Linux through zenity or kdialog.
 bool pickPath(const PickRequest& r, std::string& path, bool& cancelled) {
   cancelled = false;
   std::string start = expandHome(r.start);
@@ -873,6 +881,7 @@ ssize_t pwrite(int fd, const void* p, size_t n, int64_t o) {
   return r;
 }
 int truncate(int fd, int64_t n) { return _chsize_s(fd, n) == 0 ? 0 : -1; }
+// Windows: replaces a file that exists, as other systems do.
 int rename(const char* from, const char* to) {
   const fs::path a(reinterpret_cast<const char8_t*>(from)), b(reinterpret_cast<const char8_t*>(to));
   if (MoveFileExW(a.c_str(), b.c_str(), MOVEFILE_REPLACE_EXISTING)) return 0;

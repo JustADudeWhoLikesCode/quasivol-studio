@@ -129,8 +129,7 @@ def load_project(path, folder):
         v["path"] = real(v.get("path", ""))
     scene["environment"]["hdriPath"] = real(scene["environment"].get("hdriPath", ""))
     f = doc.get("fractal") or {}
-    if (f.get("settings") or {}).get("lightning") in (True, "on"):
-        scene["lightning"] = {"color": f.get("lightningColor"), "baked": bool((f.get("baked") or {}).get("lightning"))}
+    scene["lightning"] = {"settings": f.get("settings") or {}, "baked": bool((f.get("baked") or {}).get("lightning"))}
     return scene
 
 
@@ -246,15 +245,27 @@ def set_frame_rate(fps):
     return "Maya has no frame rate of %g; the scene keeps its own" % round(fps, 3)
 
 
+def lightning_effects(settings):
+    """[(grid, color)] of the lightning effects that are switched on: "lightning", "lightning2", ..."""
+    found = []
+    for n in range(1, 13):
+        name = "lightning" + (str(n) if n > 1 else "")
+        if settings.get(name) in (True, "on"):
+            color = [float(x) for x in str(settings.get(name + "_color") or "0.55 0.72 1").split()]
+            found.append((name, color if len(color) == 3 else [1.0, 1.0, 1.0]))
+    return found
+
+
 def lightning(scene, notes):
-    """The flashes: the fractal's files once more, shining where their grid says so."""
-    l, fractal = scene.get("lightning"), next((v for v in scene["volumes"] if v.get("id") == "fractal"), None)
-    if not l or not fractal:
+    """The flashes: the fractal's files once more for each effect, shining where its grid says so."""
+    l, fractal = scene.get("lightning") or {}, next((v for v in scene["volumes"] if v.get("id") == "fractal"), None)
+    effects = lightning_effects(l.get("settings") or {})
+    if not effects or not fractal:
         return []
     if not l.get("baked"):
         notes.append("the lightning isn't in the baked files; bake again with lightning switched on")
         return []
-    return [dict(fractal, id="lightning", name="Lightning", glow={"grid": "lightning", "color": list(l.get("color") or (1, 1, 1))})]
+    return [dict(fractal, id=grid, name=("Lightning " + grid[9:]).strip(), glow={"grid": grid, "color": color}) for grid, color in effects]
 
 
 def import_scene(scene, name="QuasiVol"):

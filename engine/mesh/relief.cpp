@@ -132,6 +132,7 @@ PlanePoint newton(const ReliefSettings& s, double x, double y) {
 
 // ---------------------------------------------------------------- the picture
 
+// Calculates the flat fractal once, as a picture of heights, steps and trap values.
 ReliefPicture::ReliefPicture(const ReliefSettings& s, ReliefPart part, int size, const PlaneFormula& formula) : n_(size), v_(size_t(size) * size_t(size) * 3) {
   double cx = s.x, cy = s.y, radius = 1.5;
   switch (s.kind) {
@@ -263,6 +264,7 @@ void ReliefPicture::at(float u, float v, float blur, float& height, float& colou
 
 // ---------------------------------------------------------------- where the pictures lie
 
+// Spreads places evenly over the mesh. They belong to its triangles, so they move with it.
 std::shared_ptr<const ReliefSpots> ReliefSpots::get(const std::shared_ptr<const MeshShape>& shape, int count, int seed) {
   struct Kept {
     std::shared_ptr<const MeshShape> shape;
@@ -543,6 +545,7 @@ std::shared_ptr<const SurfaceMap> SurfaceMap::whole(const std::shared_ptr<const 
   });
 }
 
+// The UV map that comes with the mesh, and how near each place is to a cut in it.
 std::shared_ptr<const SurfaceMap> SurfaceMap::own(const std::shared_ptr<const MeshShape>& shape) {
   if (shape->uv().empty()) return nullptr;
   static std::mutex mutex;
@@ -573,6 +576,7 @@ std::shared_ptr<const SurfaceMap> SurfaceMap::own(const std::shared_ptr<const Me
   });
 }
 
+// Covers the mesh with large triangles, which the Sierpinski holes are cut into.
 std::shared_ptr<const HoleNet> HoleNet::get(const std::shared_ptr<const MeshShape>& shape, int count, bool faces) {
   struct Kept {
     std::shared_ptr<const MeshShape> shape;
@@ -769,6 +773,7 @@ std::shared_ptr<const HoleNet> HoleNet::get(const std::shared_ptr<const MeshShap
   return out;
 }
 
+// How deep a place is in a hole: the triangle is divided again and again, and the middle part left out.
 float sierpinski(const Vec3f& bary, const Vec3f& height, double levels, double size) {
   Vec3f b = bary;
   float best = -1e30f, scale = 1;

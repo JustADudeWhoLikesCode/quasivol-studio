@@ -86,6 +86,7 @@ bool meshMoves(const std::string& path) {
 }
 }  // namespace
 
+// Everything a project uses, with sizes and whether it is there.
 Json projectFiles(const Json& given) {
   Json doc = given, all = Json::array();
   auto add = [&](const char* kind, const std::string& name, const std::string& path, double bytes, int frames, bool missing) {
@@ -116,6 +117,7 @@ Json projectFiles(const Json& given) {
   return all;
 }
 
+// Reads a project and finds its files again, also if the folder was moved.
 OpenedProject openProject(const std::string& path) {
   OpenedProject r;
   std::string err;
@@ -238,6 +240,7 @@ OpenedProject openProject(const std::string& path) {
   return r;
 }
 
+// Writes to a temporary file and swaps it in at the end, so a stop never costs the old project.
 Json saveProject(const std::string& path, Json doc, const std::string& thumbnail, const PackOptions& o, const CancelFlag* cancel, const Progress& progress) {
   const std::string folder = parentPath(path);
   if (!isDir(folder)) throw Error("The folder " + folder + " doesn't exist.");
@@ -443,6 +446,7 @@ Json saveProject(const std::string& path, Json doc, const std::string& thumbnail
   return live;
 }
 
+// Copies packed files into a folder and points the project to them.
 Json unpackProject(Json doc, const std::string& out, const CancelFlag* cancel, const Progress& progress) {
   struct Item {
     std::string to;
@@ -481,6 +485,7 @@ Json unpackProject(Json doc, const std::string& out, const CancelFlag* cancel, c
   return doc;
 }
 
+// quasivol project.
 int projectMain(const std::vector<std::string>& args) {
   const std::string cmd = args.empty() ? "" : args[0];
   auto option = [&](const char* name, const std::string& def) {

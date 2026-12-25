@@ -34,11 +34,11 @@
 #include "render_job.h"
 #include "video.h"
 #include "../version.h"
+#include "../platform/platform.h"
 
 namespace qv {
 
 namespace {
-double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 std::filesystem::path fsPath(const std::string& p) { return std::filesystem::path(reinterpret_cast<const char8_t*>(p.c_str())); }
 std::string utf8(const std::filesystem::path& p) {
   const auto s = p.generic_u8string();
@@ -79,6 +79,7 @@ const char* mimeOf(const std::string& ext) {
 struct Dir {
   std::vector<std::string> dirs, files;
 };
+// What is in a folder, for the app's own file window.
 Dir listDir(const std::string& path) {
   Dir d;
   std::error_code ec;
@@ -101,6 +102,7 @@ Json strings(const std::vector<std::string>& v) {
   return a;
 }
 
+// Everything the page can ask for. Each request is a function with JSON in and out.
 class Studio {
  public:
   Studio() : jobs_(events_) {
@@ -120,6 +122,7 @@ class Studio {
   std::string openFirst;
   std::mutex firstM;
 
+  // Checks the key, then sends files of the page or answers a request.
   HttpResponse handle(const HttpRequest& q) {
     lastRequest = now();
     if (q.path.rfind("/api/", 0) != 0) return page(q);
@@ -230,6 +233,7 @@ class Studio {
     const auto t = std::filesystem::last_write_time(fsPath(path), ec);
     return Json(std::to_string(fileSize(path)) + "-" + std::to_string(ec ? 0LL : static_cast<long long>(t.time_since_epoch().count())));
   }
+  // Keeps and returns the undo steps of a project.
   Json undoHistory(const Json& in) {
     namespace fs = std::filesystem;
     const std::string dir = joinPath(dataDir(), "undo"), path = in["path"].string("");
@@ -280,6 +284,7 @@ class Studio {
     r.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'";
     return r;
   }
+  // The newest live picture, as soon as there is one.
   HttpResponse frame(const HttpRequest& q) {
     HttpResponse r;
     LiveView::Frame f;
@@ -426,6 +431,7 @@ class Studio {
     throw Error("Unknown request " + what);
   }
 
+  // The first answer: settings, nodes, programs that were found, a rescue copy.
   Json hello() {
     Json j = Json::object();
     j.set("version", kVersion).set("system", kSystem).set("cpus", cpuCount()).set("memory", totalMemory());
@@ -556,6 +562,7 @@ class Studio {
     if (trusted(file, text)) return Json();
     return Json::object().set("ask", "kernel").set("engine", engine).set("path", file).set("text", text);
   }
+  // The command line of a bake, from the page's settings.
   std::vector<std::string> bakeArgs(const Json& settings, const std::string& tag) {
     std::vector<std::string> a{executablePath(), "bake", "--events", "--no-color"};
     std::string longOnes;
@@ -578,6 +585,7 @@ class Studio {
     }
     return a;
   }
+  // Starts a bake or an estimate.
   Json bake(const Json& in) {
     Json s = in["settings"];
     if (const Json ask = permission(s); !ask.isNull()) return ask;
@@ -678,6 +686,7 @@ class Studio {
     const std::string e = fileExt(path);
     if (e != "py" && e != "cpp" && e != "cc" && e != "cxx" && e != "lean") throw Error(fileName(path) + " isn't a Python, C++ or Lean file.");
   }
+  // Everything about formula files: list, read, save, check.
   Json kernel(const Json& in) {
     const std::string act = in["do"].string("read"), kept = joinPath(dataDir(), "open-code.json");
     std::string path = in["path"].string("");
@@ -742,6 +751,7 @@ class Studio {
     throw Error("Unknown request");
   }
 
+  // Starts a render.
   Json render(const Json& in) {
     if (jobs_.busy("render") || jobs_.busy("estimate")) throw Error("A render is already running.");
     const bool estimate = in["estimate"].boolean();
@@ -767,6 +777,7 @@ class Studio {
     return Json::object().set("job", id);
   }
 
+  // Starts making a mesh.
   Json exportMesh(const Json& in) {
     if (jobs_.busy("export") || jobs_.busy("export-estimate")) throw Error("A mesh is already being made.");
     const bool estimate = in["estimate"].boolean();
@@ -866,6 +877,7 @@ class Studio {
     settings_.set("recent", list);
     saveSettings();
   }
+  // Opens a project or settings of BulbC++ and VolTracer.
   Json open(const Json& in) {
     if (in["autosave"].boolean()) {
       Json a;
@@ -880,6 +892,7 @@ class Studio {
     else remember(path);
     return Json::object().set("doc", p.doc).set("notes", strings(p.notes)).set("example", example);
   }
+  // Saves a project, and forgets its rescue copy.
   Json save(const Json& in) {
     std::string path = in["path"].string("");
     if (!isAbsolute(path)) throw Error("Choose where to save the project.");
@@ -912,6 +925,7 @@ class Studio {
     if (fileExt(b) == "app") b = joinPath(b, "Contents/MacOS/Blender");
     return !b.empty() && exists(b) ? b : findBlender();
   }
+  // Makes a .blend file with Blender's own program.
   Json blender(const Json& in) {
     const std::string b = blenderPath(), out = in["path"].string("");
     if (b.empty()) throw Error("Blender wasn't found. Install it, or choose its program under Settings.");
@@ -959,6 +973,7 @@ class Studio {
     return Json::object().set("path", out);
   }
 
+  // Writes a script that builds the scene in Maya.
   Json maya(const Json& in) {
     const std::string out = in["path"].string("");
     if (!isAbsolute(out)) throw Error("Choose where to save the Maya script.");
@@ -1015,6 +1030,7 @@ std::string findBlender() {
   return findProgram("blender");
 }
 
+// quasivol serve: starts the server and opens the window.
 int serveMain(const std::vector<std::string>& args) {
   int port = 0;
   std::string file;

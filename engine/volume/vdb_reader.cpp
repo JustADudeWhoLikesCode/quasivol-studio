@@ -49,6 +49,7 @@ void setErr(char* err, const std::string& s) {
 
 // ---------------------------------------------------------------- byte cursor
 
+// Reads through the file and stops with an error at its end, never past it.
 struct Cursor {
   const uint8_t* p;
   size_t n;
@@ -78,6 +79,7 @@ struct Cursor {
 
 enum { COMPRESS_ZIP = 1, COMPRESS_ACTIVE_MASK = 2, COMPRESS_BLOSC = 4 };
 
+// LZ4, which Blosc uses. False if the data is damaged.
 bool lz4Decode(const uint8_t* s, size_t sn, uint8_t* d, size_t dn) {
   const uint8_t *se = s + sn, *d0 = d, *de = d + dn;
   while (s < se) {
@@ -163,6 +165,7 @@ bool blosclzDecode(const uint8_t* s, size_t sn, uint8_t* d, size_t dn) {
   return op == oe;
 }
 
+// Blosc: blocks, each of which may be split and shuffled, with one of several codecs.
 void bloscDecode(const uint8_t* s, size_t sn, uint8_t* out, size_t outN, std::vector<uint8_t>& tmp) {
   auto bad = [] { return Error("A Blosc-compressed block in the VDB file is damaged."); };
   if (sn < 16) throw bad();
@@ -241,6 +244,7 @@ struct TypeInfo {
   bool half = false;      // blocks store 16-bit floats
 };
 
+// One number out of a value of any type.
 float loadComponent(const TypeInfo& t, const uint8_t* p, bool stored, int ch) {
   switch (t.type) {
     case VT::Float:
@@ -297,6 +301,7 @@ int popcount(const uint8_t* m, int bytes) {
   return c;
 }
 
+// What the file says about a grid, and where its parts are.
 struct Grid {
   std::string name, type, gridClass, parent, message;
   TypeInfo ti;
@@ -323,11 +328,13 @@ struct Block {
   const uint8_t* data = nullptr;
 };
 
+// Reads the values of nodes and leaves, which leave out those that are all the same.
 struct TreeReader {
   const TypeInfo& ti;
   uint32_t compression;
   uint8_t bg[24] = {}, nbg[24] = {};
 
+  // Inactive voxels may stand for the background or its negative.
   void setBackground(const uint8_t* p) {
     memcpy(bg, p, ti.size);
     memcpy(nbg, p, ti.size);
@@ -353,6 +360,7 @@ struct TreeReader {
     }
   }
 
+  // The bytes in front of a block of values: which are missing, and how the rest is packed.
   Block header(Cursor& c, const uint8_t* mask, int total, int maskBytes) const {
     Block b;
     b.meta = c.get<int8_t>();
@@ -439,25 +447,10 @@ void* mapPages(size_t n) {
   return p;
 }
 
-uint32_t packHalf(float lo, float hi) {
-  qv::Half a = lo, b = hi;
-  uint16_t ua, ub;
-  memcpy(&ua, &a, 2);
-  memcpy(&ub, &b, 2);
-  return ua | (uint32_t(ub) << 16);
-}
-float halfLo(uint32_t y) {
-  uint16_t u = y & 0xffff;
-  qv::Half h;
-  memcpy(&h, &u, 2);
-  return h;
-}
-float halfHi(uint32_t y) {
-  uint16_t u = y >> 16;
-  qv::Half h;
-  memcpy(&h, &u, 2);
-  return h;
-}
+// Two of them in one number, as the shaders read them.
+uint32_t packHalf(float lo, float hi) { return qv::floatToHalf(lo) | (uint32_t(qv::floatToHalf(hi)) << 16); }
+float halfLo(uint32_t y) { return qv::halfToFloat(uint16_t(y)); }
+float halfHi(uint32_t y) { return qv::halfToFloat(uint16_t(y >> 16)); }
 // Largest half that is <= f.
 float halfFloor(float f) {
   qv::Half h = f;
@@ -476,6 +469,7 @@ struct Entry {
 };
 Entry constantEntry(float v) { return {0, packHalf(v, v)}; }
 
+// Runs fn on so many threads, and passes on the first error.
 void parallel(int threads, const std::function<void(int)>& fn) {
   std::vector<std::thread> pool;
   std::exception_ptr first;
@@ -520,6 +514,7 @@ struct VTFile {
 
 namespace {
 
+// The grid's metadata: class, size, and what this app adds.
 void readMeta(Cursor& c, Grid& g) {
   uint32_t n = c.get<uint32_t>();
   if (n > 100000) throw Error("The VDB file contains invalid metadata.");
@@ -547,6 +542,7 @@ void readMeta(Cursor& c, Grid& g) {
   }
 }
 
+// From voxels to the volume's own space.
 void readTransform(Cursor& c, Grid& g) {
   std::string type = c.str();
   auto d = [&] { return c.get<double>(); };
@@ -568,6 +564,7 @@ void readTransform(Cursor& c, Grid& g) {
   }
 }
 
+// Whether this grid can be shown, and if not, why.
 void classify(Grid& g) {
   std::string t = g.type;
   bool half = false;
@@ -616,6 +613,7 @@ void classify(Grid& g) {
 
 }  // namespace
 
+// Reads the header and the list of grids, but no voxels yet.
 VTFile* vt_vdb_open(const uint8_t* data, size_t size, char* err) {
   try {
     auto f = std::make_unique<VTFile>();
@@ -682,6 +680,7 @@ VTFile* vt_vdb_open(const uint8_t* data, size_t size, char* err) {
 void vt_vdb_close(VTFile* f) { delete f; }
 int32_t vt_vdb_grid_count(const VTFile* f) { return int32_t(f->grids.size()); }
 
+// The same facts for other parts of the program.
 void vt_vdb_grid_info(const VTFile* f, int32_t i, VTGridInfo* o) {
   const Grid& g = f->grids[size_t(i)];
   memset(o, 0, sizeof *o);

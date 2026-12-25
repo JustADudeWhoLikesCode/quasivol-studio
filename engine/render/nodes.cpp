@@ -82,6 +82,7 @@ struct MathOp {
   int inputs;
   Op op;
 };
+// The operations of the Math node.
 const std::vector<MathOp>& mathOps() {
   static const std::vector<MathOp> ops = {
       {"Add", 2, Op::m_add}, {"Subtract", 2, Op::m_sub}, {"Multiply", 2, Op::m_mul}, {"Divide", 2, Op::m_div},
@@ -125,6 +126,7 @@ Input shader(const char* k, const char* l) {
 
 using Out = std::map<std::string, Operand>;
 
+// Every node: its name, inputs, options and outputs, and how it becomes operations.
 const std::vector<Def>& catalog() {
   static const std::vector<Def> all = [] {
     std::vector<Def> d;
@@ -301,6 +303,7 @@ struct OpInfo {
   char result;
   std::string args;
 };
+// Name, result and arguments of an operation, from the list in ops.h.
 const OpInfo& info(Op op) {
 #define T(x) #x[0]
 #define O1(n, R, A) {#n, T(R), {T(A)}},
@@ -325,6 +328,7 @@ const OpInfo& info(Op op) {
 char base(char t) { return t == 'V' ? 'C' : t; }
 constexpr int kTable = 1024, kTableStride = 1024 * 21;  // the table, then 10 levels of running min and max
 
+// A color ramp as a table the shader can look up.
 void addTable(std::vector<float4>& out, const std::function<float4(float)>& fn) {
   std::vector<float4> t(kTable);
   for (int i = 0; i < kTable; i++) t[size_t(i)] = fn(float(i) / float(kTable - 1));
@@ -402,6 +406,7 @@ Operand GraphCompiler::blackbody() {
   return {Operand::Table, -1, 'L'};  // stored after the ramps
 }
 
+// Follows the links back from the output and writes down each node once, inputs first.
 GraphCompiler::GraphCompiler(const NodeGraph& g, const std::set<std::string>& known, const std::set<std::string>& vectors) : known_(known), vectors_(vectors) {
   const Node* out = nullptr;
   for (const Node& n : g.nodes)
@@ -490,6 +495,7 @@ GraphCompiler::GraphCompiler(const NodeGraph& g, const std::set<std::string>& kn
     error = "This material has too many nodes.";
 }
 
+// The material as shader source.
 std::string GraphCompiler::metal(int index) const {
   auto version = [&](bool bounds) {
     const char* names[] = {bounds ? "IF" : "float", bounds ? "IC" : "float3", bounds ? "IMed" : "Med"};
@@ -524,6 +530,7 @@ std::string GraphCompiler::metal(int index) const {
   return version(false) + version(true);
 }
 
+// The material as numbers, for the general shader.
 std::vector<uint32_t> GraphCompiler::program() const {
   std::vector<uint32_t> p(2 + steps_.size() * sizeof(ProgramStep) / 4);
   p[0] = uint32_t(steps_.size());
@@ -543,6 +550,7 @@ std::vector<uint32_t> GraphCompiler::program() const {
   return p;
 }
 
+// The values of all sliders. Changing them needs no new shader.
 std::vector<float4> GraphCompiler::params(const NodeGraph& g) const {
   std::vector<float4> out(size_t(std::max(paramCount_, 1)), vec<float4>(0));
   for (const auto& [i, c] : constants_) out[size_t(i)] = vec<float4>(c, 0);
@@ -560,6 +568,7 @@ std::vector<float4> GraphCompiler::params(const NodeGraph& g) const {
   return out;
 }
 
+// All ramps, one after another.
 std::vector<float4> GraphCompiler::tables(const NodeGraph& g) const {
   std::vector<float4> out;
   out.reserve((ramps_.size() + 1) * kTableStride);
@@ -580,6 +589,7 @@ std::vector<float4> GraphCompiler::tables(const NodeGraph& g) const {
   return out;
 }
 
+// What decides whether a new shader is needed: nodes and links, not values.
 std::string GraphCompiler::structure(const NodeGraph& g) {
   std::string s;
   for (const Node& n : g.nodes) {
@@ -612,6 +622,7 @@ Node makeNode(const std::string& type, int id, double x, double y) {
   return n;
 }
 
+// The same list for the page's node editor.
 Json nodeCatalogJson() {
   Json list = Json::array();
   auto strings = [](const std::vector<std::string>& v) {
@@ -639,6 +650,7 @@ Json nodeCatalogJson() {
   return list;
 }
 
+// The material a new volume starts with.
 NodeGraph standardMaterial(const std::vector<std::string>& grids) {
   auto pick = [&](std::initializer_list<const char*> names) -> std::string {
     for (const auto& g : grids) {
@@ -684,6 +696,7 @@ NodeGraph standardMaterial(const std::vector<std::string>& grids) {
   return g;
 }
 
+// The color of something this hot.
 V3 blackbodyColor(float T) {
   const V3 red = v3(1 / 0.2126f, 0, 0);
   if (T < 400) return red * std::max(0.f, (T - 200) / 200);

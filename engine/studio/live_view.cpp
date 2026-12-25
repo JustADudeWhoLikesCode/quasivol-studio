@@ -10,7 +10,6 @@
 namespace qv {
 
 namespace {
-double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 Json vec3(const double3& v) {
   Json a = Json::array();
   a.push(v.x), a.push(v.y), a.push(v.z);
@@ -26,6 +25,7 @@ void LiveView::setDevice(const std::string& which, int threads) {
   wake_.notify_all();
 }
 
+// Takes a new scene. The thread notices it and starts over.
 uint64_t LiveView::show(const Scene& s, int width, int height, Pass pass) {
   Request q;
   q.scene = s;
@@ -81,6 +81,7 @@ void LiveView::report(bool force) {
   onStatus(status_);
 }
 
+// The thread: waits for something to draw, and reports what goes wrong.
 void LiveView::loop() {
   preferFastCores();
   std::unique_ptr<Renderer> r;
@@ -127,6 +128,7 @@ void LiveView::loop() {
   }
 }
 
+// One picture: coarse at first while something moves, then more and more samples.
 void LiveView::draw(Renderer& r, const Request& q, uint64_t seen, const CancelFlag* cancel) {
   status_ = Json::object().set("device", r.device().name).set("gpu", r.device().gpu);
   const double began = now();

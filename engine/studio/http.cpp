@@ -94,6 +94,7 @@ std::string HttpRequest::param(const char* name) const {
   return "";
 }
 
+// Opens the port on this computer's own address only.
 int HttpServer::listen(int port, std::string& err) {
 #ifdef _WIN32
   WSADATA d;
@@ -118,6 +119,7 @@ int HttpServer::listen(int port, std::string& err) {
   return port_ = ntohs(a.sin_port);
 }
 
+// One thread for each connection, up to a limit.
 void HttpServer::run(Handler h) {
   handler_ = std::move(h);
   for (;;) {
@@ -149,6 +151,7 @@ void HttpServer::run(Handler h) {
   }
 }
 
+// Reads requests until the page closes the connection.
 void HttpServer::serve(intptr_t s) {
   std::string in;
   char buf[65536];

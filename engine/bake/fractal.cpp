@@ -200,6 +200,7 @@ Evaluator::StepFn pickInt(bool std, bool phase) {
   return phase ? &stepInt<P, false, true> : &stepInt<P, false, false>;
 }
 
+// Picks the loop that is made for this power.
 Evaluator::StepFn selectIntStep(int p, bool std, bool phase) {
   switch (p) {
     case 2: return pickInt<2>(std, phase);
@@ -309,6 +310,7 @@ std::shared_ptr<const Fractalizer> fractalizer(const FrameParams& fp, double vox
 
 double meshReach(const FrameParams& fp) { return fp.meshLimit > 0 ? fp.meshLimit / 50 : 0.3 * std::pow(fp.freedom, 1.4); }
 
+// What the evaluator needs, in fractal units, from the settings of one frame.
 FractalSetup FractalSetup::from(const FrameParams& fp, double voxelSize) {
   FractalSetup s;
   s.power = fp.power;
@@ -351,6 +353,7 @@ double influenceDistance(const FrameParams& fp, double voxelSize) {
   return d;
 }
 
+// Chooses how points are calculated: a mesh, a formula file, or one of the built-in loops.
 Evaluator::Evaluator(const FractalSetup& setup) : s_(setup), lanes_(std::make_unique<Lanes>()) {
   double p = s_.power;
   if (kernelActive() && !s_.mesh) kernel_ = KernelClient::connect(s_, p);
@@ -454,6 +457,7 @@ void Evaluator::evalMesh(int n, Sample* out, float* dist) {
   samples_ += uint64_t(n);
 }
 
+// Iterates a batch of points until they escape, then turns steps and distance into density, glow and trap.
 void Evaluator::evalChunk(const double* px, const double* py, const double* pz, int n, Sample* out, float* dist) {
   Lanes& L = *lanes_;
   const double t = s_.juliaMix, omt = 1.0 - t;

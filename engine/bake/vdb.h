@@ -36,9 +36,6 @@ class ZipCompressor {
   std::vector<uint8_t> tmp_;
 };
 
-uint16_t floatToHalf(float f);
-float halfToFloat(uint16_t h);
-
 // Appends `count` values the way io::writeCompressedValues writes its data
 // block (after the per-node metadata byte). zip == nullptr means uncompressed.
 void encodeValues(const float* values, uint32_t count, bool half, ZipCompressor* zip,

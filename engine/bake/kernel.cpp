@@ -45,6 +45,7 @@ struct Watch {
   std::mutex m;
   std::vector<qv::Process*> all;
 };
+// Ends a formula that gives no answer for too long, so that a bake can't hang.
 Watch& watch() {
   static Watch* w = [] {
     auto* n = new Watch;  // never deleted: its thread runs until the program ends
@@ -115,6 +116,7 @@ void forgetOldest(const std::string& folder, size_t most) {
   for (size_t i = 0; i + most < all.size(); i++) fs::remove_all(all[i].second, e);
 }
 
+// Builds a C++ or Lean formula. The program is kept, so the same text is built only once.
 bool compile(const KernelChoice& c, const std::string& source, std::string& exe, std::string& err) {
   bool ok = false;
   const std::string text = qv::readText(source, &ok);
@@ -157,6 +159,7 @@ bool compile(const KernelChoice& c, const std::string& source, std::string& exe,
 }
 }  // namespace
 
+// Finds the language's program and gets the formula ready, or says what is missing.
 bool prepareKernel(const KernelChoice& c, std::string& description, std::string& err) {
   std::lock_guard<std::mutex> l(gMutex);
   gCommand.clear();
@@ -218,6 +221,7 @@ struct KernelClient::Impl {
   ~Impl() { watched(false); }
 };
 
+// Starts the formula and tells it the settings of the frame.
 std::unique_ptr<KernelClient> KernelClient::connect(const FractalSetup& s, double& degree) {
   auto k = std::unique_ptr<KernelClient>(new KernelClient);
   k->d_ = std::make_unique<Impl>();
@@ -298,6 +302,7 @@ KernelClient::~KernelClient() {
   if (gError.empty() && !gCommand.empty()) gIdle.push_back(std::move(d_->proc));
 }
 
+// Sends points and reads the results, both as plain binary numbers.
 bool KernelClient::eval(const double* x, const double* y, const double* z, int n, double* step, double* radius, double* derivative, double* trap) {
   if (d_->bad) return false;
   const size_t c = size_t(n);

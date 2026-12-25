@@ -198,6 +198,7 @@ kernel void buildRange(constant GPUVolume* vols [[buffer(0)]], constant BuildArg
   g.range[id] = as_type<uint>(half2(half(mn), half(mx)));
 }
 
+// Tries random points of a cell, to check its limit.
 inline float3 cellSampleMax(constant GPUVolume& V, uint vi, BCtx b, uint seed) {
   Rng r{hashMix(b.cell, seed, 77)};
   float3 m = 0;

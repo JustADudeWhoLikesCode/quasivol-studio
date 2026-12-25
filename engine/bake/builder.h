@@ -82,10 +82,12 @@ struct GridStats {
 
 struct GridOutput {
   GridKind kind = GRID_DENSITY;
+  int number = 0;                // of the lightning effect it belongs to
   double voxel = 0;              // voxel size in the file, if it isn't that of the volume
   std::vector<Node4Topo> nodes;  // in OpenVDB file order
   SpillStream buffers;           // the grid's leaf-buffer section, already encoded
   GridStats stats;
+  std::string name() const { return kind == GRID_LIGHTNING ? lightningName(number) : gridName(kind); }
 };
 
 // Answers whether a voxel of a finished grid holds something.

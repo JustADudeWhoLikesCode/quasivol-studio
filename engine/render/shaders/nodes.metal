@@ -93,6 +93,7 @@ inline float m_pow(float a, float b) {
   float v = min(pow(-a, b), kBig);
   return int(r) & 1 ? -v : v;
 }
+// Power with limits, also for negative numbers, as Blender does it.
 inline IF m_pow(IF a, IF b) {
   if (a.lo >= 0) {
     float4 c = float4(m_pow(a.lo, b.lo), m_pow(a.lo, b.hi), m_pow(a.hi, b.lo), m_pow(a.hi, b.hi));
@@ -217,6 +218,7 @@ inline float n_maprange(float v, float a, float b, float c, float d, int mode, f
   if (cl && mode < 2) t = clamp(t, 0.0f, 1.0f);
   return c + t * (d - c);
 }
+// Map Range: even, in steps, or with soft ends.
 inline IF n_maprange(IF v, IF a, IF b, IF c, IF d, int mode, IF steps, bool cl) {
   IF t;
   if (a.lo == a.hi && b.lo == b.hi) {
@@ -245,6 +247,7 @@ inline float4 lutAt(device const float4* L, float t) {
   int i = min(int(x), kLut - 2);
   return mix(L[i], L[i + 1], x - i);
 }
+// The darkest and brightest color of a part of a ramp.
 inline void lutRange(device const float4* L, IF t, thread float4& lo, thread float4& hi) {
   int a = clamp(int(floor(clamp(t.lo, 0.0f, 1.0f) * (kLut - 1))), 0, kLut - 1);
   int b = clamp(int(ceil(clamp(t.hi, 0.0f, 1.0f) * (kLut - 1))), a, kLut - 1);
@@ -283,6 +286,7 @@ inline float3 n_mix(float3 a, float3 b, float f, int mode) {
   }
   return mix(a, r, f);
 }
+// The ways to blend two colors.
 inline IC n_mix(IC a, IC b, IF f, int mode) {
   IC r, one = IC(float3(1));
   switch (mode) {
@@ -431,6 +435,7 @@ inline float perlin(float3 p) {
 }
 constant float kPerlinLip = 3.6f;  // bound on |gradient| of perlin()
 
+// Noise with finer and finer layers.
 inline float fbm(float3 p, float detail, float rough, float lac) {
   float sum = 0, amp = 1, norm = 0, fr = 1;
   int n = int(min(detail, 15.0f));
@@ -454,6 +459,7 @@ inline float n_noise(float3 p, float scale, float detail, float rough, float lac
                        perlin(p + float3(27.1f, 8.8f, 17.9f)));
   return 0.5f + 0.5f * fbm(p, max(detail, 0.0f), clamp(rough, 0.0f, 1.0f), lac);
 }
+// The Noise texture. A range of places gives a range of values.
 inline IF n_noise(IC p, IF scale, IF detail, IF rough, IF lac, IF dist) {
   if (scale.lo != scale.hi || detail.lo != detail.hi || rough.lo != rough.hi || lac.lo != lac.hi ||
       dist.lo != dist.hi)
@@ -496,6 +502,7 @@ inline float3 n_noiseC(float3 p, float scale, float detail, float rough, float l
 }
 inline IC n_noiseC(IC, IF, IF, IF, IF, IF) { return IC(float3(0), float3(1)); }
 
+// The two nearest cell points, and the color of the nearest.
 inline float3 voronoiF(float3 p, float rnd, thread float3& col) {
   float3 f0 = floor(p);
   int3 i = int3(f0);

@@ -1,15 +1,15 @@
 // quasivol selftest: checks the renderer against itself on this computer.
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 
 #include "render/renderer.h"
+#include "platform/platform.h"
 
 namespace qv {
 
 namespace {
-double seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
+// Small scenes that use different parts of the renderer.
 Scene testScene(const std::string& vdb, int kind) {
   Scene s = Scene::standard();
   VolumeObject v;
@@ -103,6 +103,7 @@ Difference compare(const Picture& a, const Picture& b) {
 }
 }  // namespace
 
+// Renders each on the GPU and on the processor and compares the pictures.
 int selfTest(const std::vector<std::string>& args) {
   if (args.empty() || args[0] == "--help" || args[0] == "-h") return std::fprintf(args.empty() ? stderr : stdout, "usage: quasivol selftest FILE.vdb [quick]\n\nRenders the volume in many ways on the graphics card and on the processor, and\nchecks that both give the same picture.\n"), args.empty() ? 2 : 0;
   const bool quick = args.size() > 1;
@@ -126,17 +127,17 @@ int selfTest(const std::vector<std::string>& args) {
     for (int kind = 0; kind < 3; kind++) {
       Scene s = testScene(args[0], kind);
       s.render.mode = biased ? TraceMode::biased : TraceMode::unbiased;
-      const double t0 = seconds();
+      const double t0 = now();
       const Picture a = shoot(cpu, s, size, spp);
-      const double t1 = seconds();
+      const double t1 = now();
       std::string label = std::string(names[kind]) + (biased ? ", ray marched" : ", exact");
       const auto v = cpu.verifyBounds(400000);
       std::snprintf(b, sizeof b, "%s: processor %.2fs, bounds hold for %llu samples", label.c_str(), t1 - t0, static_cast<unsigned long long>(v.filled));
       check(v.above == 0 && v.below == 0 && v.filled > 1000, b);
       if (gpu) {
-        const double t2 = seconds();
+        const double t2 = now();
         const Picture c = shoot(*gpu, s, size, spp);
-        const double t3 = seconds();
+        const double t3 = now();
         const Difference d = compare(a, c);
         std::snprintf(b, sizeof b, "%s: GPU %.2fs, mean %.4f, brightness differs %.3f%%, noise %.1f%%", label.c_str(), t3 - t2, d.mean, d.relative * 100, d.noise * 100);
         check(d.mean > 1e-3 && d.relative < 0.01, b);

@@ -19,6 +19,7 @@ namespace mb {
 
 int VolumeGeometry::maxDim() const { return int(std::max({dim(0), dim(1), dim(2)})); }
 
+// Adds up the counts of two parts of a grid.
 void GridStats::merge(const GridStats& o) {
   activeVoxels += o.activeVoxels;
   leaves += o.leaves;
@@ -91,6 +92,8 @@ struct NodeState {
   std::unique_ptr<BrickOut> outs[64];
 };
 
+// One frame: finds the bricks near the fractal, evaluates them on all cores, and puts them in the order of the
+// file.
 class BuildJob {
  public:
   BuildJob(ThreadPool& pool, const FrameParams& fp, const VolumeGeometry& geo, const BuildOptions& opt,
@@ -177,6 +180,7 @@ BuildJob::BuildJob(ThreadPool& pool, const FrameParams& fp, const VolumeGeometry
   }
 }
 
+// Divides the box into nodes of 128 voxels, sorted as they come in the file, each with 64 bricks.
 void BuildJob::setupNodes() {
   const int32_t n0[3] = {geo_.imin[0] >> 7, geo_.imin[1] >> 7, geo_.imin[2] >> 7};
   const int32_t n1[3] = {geo_.imax[0] >> 7, geo_.imax[1] >> 7, geo_.imax[2] >> 7};
@@ -307,6 +311,7 @@ void BuildJob::evaluate() {
   }
 }
 
+// Writes every node that is finished, in order. Whoever gets the lock does it for the others.
 void BuildJob::tryCommit() {
   for (;;) {
     {
@@ -391,6 +396,7 @@ void BuildJob::commitNode(uint32_t ni) {
   }
 }
 
+// A brick of 32 voxels: a look at the middle of each leaf tells which are empty, solid or in between.
 void BuildJob::processBrick(WorkerCtx& W, const NodeState& node, int local, BrickOut& out) {
   const int32_t o[3] = {node.o[0] + ((local >> 4) & 3) * 32, node.o[1] + ((local >> 2) & 3) * 32,
                         node.o[2] + (local & 3) * 32};
@@ -462,6 +468,7 @@ void BuildJob::processBlock(WorkerCtx& W, const int32_t o[3], int bx, int by, in
   emitLeaf(W, o, l, partial[l] != 0, out);
 }
 
+// True if every voxel on the outside of a block is inside the fractal.
 bool BuildJob::shellInside(WorkerCtx& W, const int32_t o[3], int bx, int by, int bz, int S) {
   std::vector<int>& pend = W.pending;
   pend.clear();
@@ -519,6 +526,7 @@ void BuildJob::evalLeaf(WorkerCtx& W, const int32_t o[3], int bx, int by, int bz
   if (!pend.empty()) evalIndices(W, o, pend.data(), int(pend.size()));
 }
 
+// Adds a solid leaf as a single value.
 void BuildJob::pushTile(const int32_t g[3], float trapMean, float levelMean, BrickOut& out) {
   LeafRec rec;
   rec.slot = leafSlot(g);
@@ -544,6 +552,7 @@ void BuildJob::pushTile(const int32_t g[3], float trapMean, float levelMean, Bri
   out.active += 512;
 }
 
+// The same for a leaf that wasn't evaluated voxel by voxel, with the mean of what is known of it.
 void BuildJob::emitTile(WorkerCtx& W, const int32_t o[3], int leaf, BrickOut& out) {
   const int a = leaf >> 4, b = (leaf >> 2) & 3, c = leaf & 3;
   const int32_t g[3] = {o[0] + 8 * a, o[1] + 8 * b, o[2] + 8 * c};
@@ -573,6 +582,7 @@ void BuildJob::emitTile(WorkerCtx& W, const int32_t o[3], int leaf, BrickOut& ou
   pushTile(g, trapMean, levelMean, out);
 }
 
+// Adds a leaf of 512 voxels to each grid, with a mask of those that hold something.
 void BuildJob::emitLeaf(WorkerCtx& W, const int32_t o[3], int leaf, bool partial, BrickOut& out) {
   const int a = leaf >> 4, b = (leaf >> 2) & 3, c = leaf & 3;
   const int32_t g[3] = {o[0] + 8 * a, o[1] + 8 * b, o[2] + 8 * c};
@@ -685,6 +695,7 @@ void BuildJob::emitLeaf(WorkerCtx& W, const int32_t o[3], int leaf, bool partial
   }
 }
 
+// Scans, evaluates, and sums up what the workers did.
 bool BuildJob::run(BuildStats& stats, std::string& err) {
   workers_.clear();
   for (int i = 0; i < pool_.size(); ++i) {

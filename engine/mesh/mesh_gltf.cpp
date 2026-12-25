@@ -49,6 +49,7 @@ struct Pose {
   }
 };
 
+// A glTF scene. Every frame is put together from its nodes: moved, bent by bones, and blended.
 class Gltf final : public MeshSource {
  public:
   explicit Gltf(const std::string& path) : path_(path) {
@@ -66,6 +67,7 @@ class Gltf final : public MeshSource {
     if (m.corners.empty()) bad("it has no faces");
   }
 
+  // The whole scene at a time, as one mesh.
   Mesh at(double frame) const override {
     const double time = first_ + std::clamp(frame, 0.0, double(frames - 1)) / fps;
     std::vector<Pose> pose = rest_;
@@ -137,6 +139,7 @@ class Gltf final : public MeshSource {
 
   [[noreturn]] void bad(const std::string& why) const { throw std::runtime_error(qv::fileName(path_) + ": " + why); }
 
+  // Reads the file's description: nodes, meshes, skeletons, animations.
   void read() {
     std::string err, text;
     auto file = qv::MappedFile::open(path_, err);
@@ -215,6 +218,7 @@ class Gltf final : public MeshSource {
     }
   }
 
+  // One piece of a mesh, with its triangles.
   void addPart(int n, const Json& node, const Json& mesh, const Json& prim) {
     const int mode = prim["mode"].integer(4);
     if (mode < 4 || !prim["attributes"].has("POSITION")) return;  // points and lines have no surface
@@ -257,6 +261,7 @@ class Gltf final : public MeshSource {
     parts_.push_back(std::move(p));
   }
 
+  // The bytes behind the description: inside the file, beside it, or written as text.
   std::vector<uint8_t> buffer(const Json& b, size_t i) {
     const std::string uri = b["uri"].string("");
     if (uri.empty()) {
@@ -362,6 +367,7 @@ class Gltf final : public MeshSource {
     return out;
   }
 
+  // The movements of the first animation.
   void loadAnimation(const Json& a, double& last) {
     for (const Json& c : a["channels"].items()) {
       const int n = c["target"]["node"].integer(-1);
@@ -385,6 +391,7 @@ class Gltf final : public MeshSource {
     }
   }
 
+  // One movement at a time: jump, straight, or a smooth curve.
   static void sample(const Channel& c, double time, std::vector<Pose>& pose, std::vector<std::vector<float>>& weights) {
     const auto& T = c.times;
     size_t i = size_t(std::upper_bound(T.begin(), T.end(), float(time)) - T.begin());

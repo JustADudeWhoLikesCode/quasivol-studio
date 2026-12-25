@@ -111,6 +111,7 @@ void inflateEntry(const uint8_t* src, uint64_t csize, const volatile int32_t* ca
 
 }  // namespace
 
+// An opened ZIP file.
 struct VTZip {
   std::unique_ptr<Mapping> map;
   const uint8_t* p = nullptr;
@@ -118,6 +119,7 @@ struct VTZip {
   std::string label;
   std::vector<Item> items;
 
+  // Finds the list at the end of the file, in the small or the large form, and checks every entry.
   void parse() {
     auto bad = [&] { return Error(label + " is not a valid ZIP file (it may be incomplete)."); };
     if (n < 22) throw bad();
@@ -188,6 +190,7 @@ struct VTZip {
   }
 };
 
+// Opens a ZIP file from the disk.
 VTZip* vt_zip_open(const char* path, char* err) {
   try {
     auto z = std::make_unique<VTZip>();
@@ -264,6 +267,7 @@ void vt_zip_entry(const VTZip* z, int32_t i, VTZipEntry* o) {
   o->size = it.size;
 }
 
+// Unpacks one entry and compares its checksum.
 int32_t vt_zip_read(VTZip* z, int32_t i, const volatile int32_t* cancel, VTBlob* out, char* err) {
   *out = {};
   try {

@@ -202,6 +202,7 @@ struct TrialResult {
   std::vector<double> leaves, tiles, active, bufBytes, nodes4;
 };
 
+// Bakes the same shape with fewer voxels and keeps only the counts. Two of these show how everything grows.
 TrialResult runTrial(ThreadPool& pool, const FrameParams& fp, const VolumeGeometry& geo, int fullRes, int res) {
   TrialResult tr;
   VolumeGeometry g = geo;

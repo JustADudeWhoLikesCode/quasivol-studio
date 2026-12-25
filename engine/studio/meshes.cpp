@@ -97,6 +97,7 @@ void tidy(const std::string& folder, const std::string& keep) {
 }
 }  // namespace
 
+// The numbered frames in a folder, as one name with # signs.
 std::string meshInFolder(const std::string& folder) {
   const auto files = meshFiles(folder);
   if (files.empty()) throw Error("There is no mesh in " + fileName(folder) + " that can be read directly. Use OBJ, STL, PLY or glTF files.");
@@ -117,6 +118,7 @@ std::string meshInFolder(const std::string& folder) {
   return first;
 }
 
+// What the page shows about a mesh: frames, triangles, holes, UV map.
 Json describeMesh(const std::string& path) {
   const auto s = mb::MeshSource::open(path);
   const mb::Mesh m = s->at(0);
@@ -151,6 +153,7 @@ Json listMeshes(const std::string& blender, const std::string& path) {
   return r;
 }
 
+// Where the converted copy of a file is kept. A changed file gets another name.
 std::string convertedMesh(const std::string& path, const std::string& object) {
   std::error_code ec;
   const auto t = fs::last_write_time(fsPath(path), ec);
@@ -166,6 +169,7 @@ std::string convertedMesh(const std::string& path, const std::string& object) {
   return joinPath(dataDir(), "meshes/" + name + "-" + hex + ".qvmesh");
 }
 
+// Lets Blender write the mesh of one object, with its modifiers, for all frames.
 Json convertMesh(const std::string& blender, const std::string& path, const std::string& object, const CancelFlag* cancel, const std::function<void(const std::string&, double)>& progress) {
   const std::string out = convertedMesh(path, object);
   std::error_code ec;
@@ -190,6 +194,7 @@ Json convertMesh(const std::string& blender, const std::string& path, const std:
   return describeMesh(out);
 }
 
+// quasivol mesh.
 int meshMain(const std::vector<std::string>& args) {
   std::string file, object, out;
   bool list = false, bad = args.empty(), help = false;

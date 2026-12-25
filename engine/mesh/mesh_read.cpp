@@ -115,6 +115,7 @@ struct Cursor {
   }
 };
 
+// Wavefront OBJ: points, texture places and faces with any number of corners.
 Mesh readObj(const std::string& path) {
   File f(path);
   Mesh m;
@@ -218,6 +219,7 @@ double plyNumber(const uint8_t* p, PlyType t, bool swap) {
   return t.size == 1 ? as(uint8_t()) : t.size == 2 ? as(uint16_t()) : as(uint32_t());
 }
 
+// PLY, as text or binary, with any order of values.
 Mesh readPly(const std::string& path) {
   File f(path);
   struct Property {
@@ -389,6 +391,7 @@ class Files final : public MeshSource {
 
  private:
   bool same(const Mesh& m) const { return m.points.size() == first_.points.size() && m.corners == first_.corners; }
+  // A few frames stay in memory, because neighbours are often needed again.
   std::shared_ptr<const Mesh> load(int i) const {
     {
       std::lock_guard<std::mutex> l(m_);
@@ -417,6 +420,7 @@ class Files final : public MeshSource {
 // At the end there may be a UV map: "UVS1", triangles (u32) of the first frame, and two f32 for each of their corners.
 class Baked final : public MeshSource {
  public:
+  // The app's own file, which Blender's meshes are saved in: all frames, one after the other.
   explicit Baked(const std::string& path) : path_(path), f_(path) {
     const char* p = f_.p;
     auto left = [&] { return uint64_t(f_.end - p); };
@@ -496,6 +500,7 @@ class Baked final : public MeshSource {
 
 }  // namespace
 
+// Writes that file.
 void writeMesh(const MeshSource& s, const std::string& path, bool turn) {
   struct Out {
     FILE* f;

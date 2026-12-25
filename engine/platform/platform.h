@@ -108,6 +108,7 @@ class Process {
   struct Impl;
   std::unique_ptr<Impl> d_;
 };
+double now();  // seconds, from a clock that never jumps
 // Full path of a program, looked up like a shell does; empty when missing.
 std::string findProgram(const std::string& name);
 // Runs a command to the end and returns its output.

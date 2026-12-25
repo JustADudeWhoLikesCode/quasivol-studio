@@ -16,6 +16,7 @@ SpillStream::~SpillStream() { release(); }
 
 SpillStream::SpillStream(SpillStream&& o) noexcept { *this = std::move(o); }
 
+// Takes over the memory and the file of another stream.
 SpillStream& SpillStream::operator=(SpillStream&& o) noexcept {
   if (this != &o) {
     release();
@@ -49,6 +50,7 @@ void SpillStream::configure(bool countOnly, uint64_t memoryCap, const std::strin
   err_.clear();
 }
 
+// Memory is full: everything so far goes into the temporary file.
 bool SpillStream::flushToDisk() {
   if (fd_ < 0) {
     std::string tmpl = dir_ + "/." + prefix_ + ".spill.XXXXXX";
@@ -82,6 +84,7 @@ bool SpillStream::flushToDisk() {
   return true;
 }
 
+// Adds bytes, in memory as long as there is room.
 bool SpillStream::append(const uint8_t* data, size_t n) {
   total_ += n;
   if (countOnly_ || failed_) return !failed_;
@@ -103,6 +106,7 @@ bool SpillStream::append(const uint8_t* data, size_t n) {
   return true;
 }
 
+// Hands out everything in order: first the file, then what is still in memory.
 bool SpillStream::copyTo(const std::function<bool(const void*, size_t)>& out, std::string& err) {
   if (failed_) {
     err = err_;

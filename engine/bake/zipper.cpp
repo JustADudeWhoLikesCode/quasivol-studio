@@ -82,6 +82,7 @@ struct Fd {
 
 }  // namespace
 
+// Writes to a certain place of the file, also if the system takes it in parts.
 bool ZipWriter::writeAll(const void* data, size_t n, uint64_t at, std::string& err) {
   const char* p = static_cast<const char*>(data);
   while (n > 0) {
@@ -116,6 +117,7 @@ void ZipWriter::discard() {
   entries_.clear();
 }
 
+// The few bytes in front of each file.
 std::string ZipWriter::localHeader(const Entry& e) const {
   std::string h;
   put32(h, 0x04034b50);
@@ -138,6 +140,7 @@ std::string ZipWriter::localHeader(const Entry& e) const {
   return h;
 }
 
+// The list at the end of a ZIP file, in the large form (ZIP64) where numbers need it.
 std::string ZipWriter::directory() const {
   std::string d;
   for (const Entry& e : entries_) {
@@ -283,6 +286,7 @@ bool ZipWriter::add(ThreadPool& pool, const std::function<bool(void*, size_t, ui
   return true;
 }
 
+// Stores a file as a link to one that is already inside.
 bool ZipWriter::addLink(const std::string& name, const std::string& target, std::string& err) {
   Entry e;
   e.name = name;
@@ -305,6 +309,7 @@ void ZipWriter::removeLast() {
   entries_.pop_back();
 }
 
+// Reads the finished ZIP file again and compares every checksum.
 bool ZipWriter::check(ThreadPool& pool, const std::function<void(double)>& progress, std::string& err) {
   std::vector<std::string> names;
   if (!zipNames(part_, names) || names.size() != entries_.size()) {
@@ -398,6 +403,7 @@ bool ZipWriter::finish(ThreadPool& pool, const std::string& finalPath, bool veri
   return true;
 }
 
+// The names in a ZIP file, to see which frames are already packed.
 bool zipNames(const std::string& path, std::vector<std::string>& names) {
   names.clear();
   const Fd in{px::open(path.c_str(), O_RDONLY)};

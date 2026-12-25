@@ -21,8 +21,10 @@ struct MetalTexture : Texture {
 std::string text(NSString* s) { return s ? std::string(s.UTF8String) : std::string(); }
 std::string text(NSError* e) { return text(e.localizedDescription); }
 
+// An Apple GPU. Work is sent in small pieces, so the computer stays usable.
 class MetalDevice : public Device {
  public:
+  // Chooses how much work a piece holds, by the kind of GPU.
   MetalDevice(id<MTLDevice> d) : dev_(d), q_([d newCommandQueue]) {
     gpu = true;
     name = text(d.name);
@@ -76,6 +78,7 @@ class MetalDevice : public Device {
     [m getBytes:out bytesPerRow:NSUInteger(t->width) * 16 fromRegion:MTLRegionMake2D(0, 0, NSUInteger(t->width), NSUInteger(t->height)) mipmapLevel:0];
   }
 
+  // Builds shaders for exactly this material in the background; until then a general one is used.
   bool setMaterial(const Material& m) override {
     std::string graphs = m.metal;
     auto cases = [&](const char* f) {
@@ -135,6 +138,7 @@ class MetalDevice : public Device {
     }
   }
 
+  // Sends one kernel to the GPU and reports how long it took.
   void submit(const std::string& kernel, const Args& a, int w, int h, int d, std::function<void(double)> done) override {
     @autoreleasepool {
       id<MTLComputePipelineState> p = pipe(kernel);

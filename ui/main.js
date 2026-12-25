@@ -2,7 +2,7 @@
 import { KEY_COLOR, S, $, h, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast, saveState } from "./core.js";
 import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves, put, setAnimated } from "./channels.js";
 import { allPanels } from "./controls.js";
-import { hasLightning } from "./lightning.js";
+import { hasLightning, lightnings } from "./lightning.js";
 import { initGraph, refreshGraph, fitView, graphModal, graphReady } from "./graph.js";
 import { initSketch, drawSketch, lookFrom } from "./sketch.js";
 import { View, initViewport, update, frames, frameSelected, toggleCamera, overlay, viewModal, selected, isBaked } from "./viewport.js";
@@ -53,7 +53,7 @@ on("hide-code", hideCode); on("edit-formula", () => editUsed().catch(complain));
 on("loaded", () => { borrowed = S.page === "render"; if (borrowed) View.camera = true; });
 const MAKERS = { fractal: fractalPanels, code: codePanels, bake: bakePanels, scene: scenePanels, shading: shadingPanels, render: renderPanels, config: configPanels };
 function buildPanels() {
-  const s = selected(), place = S.config ? "config" : S.page, key = [place, S.selection, s && s.kind, s && s.o.kind, S.project].join();
+  const s = selected(), place = S.config ? "config" : S.page, key = [place, S.selection, s && s.kind, s && s.o.kind, S.project, lightnings().length].join();
   if (key === shape) return;
   shape = key;
   for (const p of allPanels(panels)) opened[S.lastPage + (p.as || p.title)] = p.el.open;

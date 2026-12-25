@@ -1,11 +1,13 @@
 // Starts bakes and renders as their own processes, reads their progress, and stops them.
 #include "jobs.h"
+#include "../platform/platform.h"
 
 #include <chrono>
 #include <thread>
 
 namespace qv {
 
+// Adds the last useful line of a program's output to a message.
 std::string withReason(const std::string& message, const std::string& output) {
   if (message.find(" stopped before answering") == std::string::npos && message.find(" stopped while computing") == std::string::npos) return message;
   std::string last, source;
@@ -29,7 +31,6 @@ std::string withReason(const std::string& message, const std::string& output) {
 }
 
 
-static double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 void Events::post(const std::string& key, Json v) {
   std::lock_guard<std::mutex> l(m_);
@@ -74,6 +75,7 @@ void Jobs::end(const std::shared_ptr<Job>& j, const std::string& state) {
   onChange();
 }
 
+// Starts a program and reads its messages line by line.
 int Jobs::run(const std::string& kind, const std::string& title, const std::vector<std::string>& argv, Json info, std::string& err) {
   Process::Options o;
   o.pipeOut = o.mergeErr = o.lowPriority = true;
@@ -161,6 +163,7 @@ std::vector<int> Jobs::pictures(int id) {
   return r;
 }
 
+// The same for work inside this program, on a thread of its own.
 int Jobs::work(const std::string& kind, const std::string& title, Json info, Work w) {
   const auto j = add(kind, title, std::move(info));
   {
@@ -190,6 +193,7 @@ int Jobs::work(const std::string& kind, const std::string& title, Json info, Wor
   return j->id;
 }
 
+// Asks nicely first; what doesn't end within seconds is ended.
 void Jobs::stop(int id) {
   std::shared_ptr<Job> j;
   {

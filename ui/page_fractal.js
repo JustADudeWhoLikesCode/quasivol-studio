@@ -10,7 +10,7 @@ import { fitView } from "./graph.js";
 import { editorOf, showEditor } from "./layout.js";
 import "./guide.js";
 import { cleanRate } from "./time.js";
-import { lightningPanel } from "./lightning.js";
+import { lightningPanels, lightningAdd } from "./lightning.js";
 import { fromFile, filePath, fileChoices, chooseFile, openFile, setSource, reads, inputProblem, ownFile, Watch, runAgain, follow } from "./formula.js";
 
 // A setting that can move: slider, number, a diamond for keyframes, and a
@@ -241,7 +241,7 @@ function meshPanel(defaults) {
   ], { toggle: defaults ? undefined : { get: hasMesh, set: useMesh } });
 }
 // Effects that come with the app. More of them go here.
-const effectsPanel = defaults => new Panel("In-House Effects", [], { inside: [meshPanel(defaults), lightningPanel(defaults)] });
+const effectsPanel = defaults => new Panel("In-House Effects", [], { inside: [meshPanel(defaults), ...lightningPanels(defaults)], after: defaults ? null : lightningAdd() });
 
 // defaults: for the settings panel, without the parts that need a project.
 // Which program calculates, or what is missing.

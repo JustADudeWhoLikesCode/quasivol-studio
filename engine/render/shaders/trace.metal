@@ -16,6 +16,7 @@ struct Tracker {
   float eps;
 };
 
+// Where a ray enters a volume, in its cells.
 inline bool trackerInit(constant GPUVolume& V, thread Tracker& k, float3 o, float3 d, float tMax) {
   k.o = (V.worldToRef * float4(o, 1)).xyz;
   k.d = (V.worldToRef * float4(d, 0)).xyz;
@@ -32,6 +33,7 @@ inline bool trackerInit(constant GPUVolume& V, thread Tracker& k, float3 o, floa
   return k.t < k.tEnd;
 }
 
+// Takes the density limit of the cell the ray is in now.
 inline void enterCell(constant GPUVolume& V, thread Tracker& k) {
   float3 p = k.o + k.d * (k.t + k.eps);
   int3 c = clamp(int3(p / V.boxMax.w), int3(0), V.majDim.xyz - 1);
@@ -108,6 +110,7 @@ struct LightSample {
 };
 inline float maxc(float3 v) { return max3(v.x, v.y, v.z); }
 
+// Light from a lamp at a point: its direction, distance and strength.
 inline float3 lightEval(device const GPULight& l, float3 p, float2 u, thread float3& dir, thread float& dist) {
   uint type = uint(l.position.w);
   if (type == 2) {

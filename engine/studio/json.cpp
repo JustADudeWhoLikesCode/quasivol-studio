@@ -42,6 +42,7 @@ Json& Json::push(Json v) {
   return *this;
 }
 
+// A text with quotation marks, and signs that need it written as codes.
 std::string jsonQuote(const std::string& s) {
   std::string o = "\"";
   for (unsigned char c : s) {
@@ -64,6 +65,7 @@ std::string jsonQuote(const std::string& s) {
   return o + "\"";
 }
 
+// Writes a value with everything in it.
 void Json::write(std::string& out, int indent, int depth) const {
   auto line = [&](int d) {
     if (indent >= 0) out += '\n', out.append(size_t(indent * d), ' ');
@@ -114,6 +116,7 @@ std::string Json::dump(int indent) const {
 }
 
 namespace {
+// Reads one value after another; deeper than 200 levels is refused.
 struct Parser {
   const char* p;
   const char* end;
@@ -154,6 +157,7 @@ struct Parser {
     else if (c < 0x10000) s += char(0xe0 | (c >> 12)), s += char(0x80 | ((c >> 6) & 63)), s += char(0x80 | (c & 63));
     else s += char(0xf0 | (c >> 18)), s += char(0x80 | ((c >> 12) & 63)), s += char(0x80 | ((c >> 6) & 63)), s += char(0x80 | (c & 63));
   }
+  // A text, with its codes turned back into signs.
   bool text(std::string& s) {
     p++;
     while (p < end && *p != '"') {
@@ -186,6 +190,7 @@ struct Parser {
     p++;
     return true;
   }
+  // Any value, decided by its first sign.
   bool value(Json& out, int depth) {
     if (depth > 200) return fail("Nested too deeply");
     space();

@@ -16,6 +16,9 @@ export const HINTS = {
   "Bolt length": "How long a bolt gets. 1 is as long as the volume's longest side.",
   "Growth speed": "How far a bolt grows in each frame. 1 crosses the whole volume in one frame.",
   "Bolt thickness": "How thick a bolt is where it starts. 1 is as thick as the whole volume.",
+  "Only in a part": "Off, flashes appear in the whole animation. On, only between the two frames below; all are gone by the last one.",
+  "From frame": "The first frame in which a flash of this effect can start.",
+  "To frame": "By this frame, all flashes of this effect have faded.",
   "Taper": "How much thinner a bolt gets toward its end. 0 keeps it equally thick, 1 ends in a point.",
   "Hidden in the fractal": "Keeps all flashes inside the fractal, so they shine through it from within. Lower the density if you see too little.",
   "Bounds inset": "How far below the surface hidden flashes stay. 0.03 is 3% of the volume's longest side.",
@@ -380,7 +383,7 @@ export const HINTS = {
 export const PANEL_HINTS = {
   "Warnings": "What the app checks before a bake, a render or a save.",
   "In-House Effects": "Effects made for fractals that come with this app. Tick one to use it, and open it for its settings.",
-  "Lightning": "Random flashes of light in the fractal, as points or as branching bolts.",
+  "Lightning": "Random flashes of light in the fractal, as points or as branching bolts. Add several, each with its own frames and settings.",
   "Source": "Where the fractal comes from: made in the app, or calculated by a code file.",
   "Inputs of the file": "The settings that the code file asks for, each with its own type and range.",
   "Formula": "The open file, and which formula the fractal uses.", "Values": "The settings that this formula reads. They are the same as on the Fractal page.",

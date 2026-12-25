@@ -1263,8 +1263,12 @@ def check_lightning():
     need(len(set(sizes)) > 6, f"the flashes don't change: {sizes}")
     other = bake(os.path.join(d, "c_####.vdb"), *on, "--lightning_seed=2")
     need(sizes != [r["lightning_bytes"] for r in other], "another arrangement changes nothing")
-    for bad in ("--lightning_rate=1000", "--lightning_length=nan", "--lightning_shape=ball", "--lightning_taper=2", "--lightning_inset=-1"):
-        p = run(EXE, "bake", "--no-color", "-q", *on, bad, "-o", os.path.join(d, "bad_####.vdb"), ok=False)
+    # Two effects, each in its own part of the animation, and nothing between them.
+    two = bake(os.path.join(d, "two_####.vdb"), "-r", "64", "-f", "1-20", "--lightning=on", "--lightning_rate=3", "--lightning_frames=1-8", "--lightning_linger=2", "--lightning2=on", "--lightning2_rate=3", "--lightning2_frames=12-20", "--lightning2_linger=2", "--lightning2_shape=point")
+    lit = [{int(r["frame"]) for r in two if int(r[k]) > min(int(x[k]) for x in two)} for k in ("lightning_bytes", "lightning2_bytes")]
+    need(lit[0] and lit[1] and lit[0] <= set(range(1, 9)) and lit[1] <= set(range(12, 21)), f"the flashes are at other frames: {lit}")
+    for bad in ("--lightning2_rate=-1 --lightning2=on", "--lightning_frames=x", "--lightning13=on", "--lightning_rate=1000", "--lightning_length=nan", "--lightning_shape=ball", "--lightning_taper=2", "--lightning_inset=-1"):
+        p = run(EXE, "bake", "--no-color", "-q", *on, *bad.split(), "-o", os.path.join(d, "bad_####.vdb"), ok=False)
         need(p.returncode != 0 and "lightning" in p.stdout + p.stderr, f"{bad} was accepted")
 
     # A project draws them by itself: the volume here has no lightning in it.
@@ -1273,7 +1277,7 @@ def check_lightning():
         project(file, baked, lambda s: (s["volumes"][0].update(id="fractal"), s["timeline"].update(start=1, end=1)))
         with zipfile.ZipFile(file) as z:
             doc = json.loads(z.read("project.json"))
-        doc["fractal"] = {"settings": settings, "lightningColor": [1, 1, 1]}
+        doc["fractal"] = {"settings": dict(settings, lightning_color="1 1 1")}
         with zipfile.ZipFile(file, "w") as z:
             z.writestr("project.json", json.dumps(doc))
         return read_png(os.path.join(out, render(file, out, "--device", "cpu")[0]))[3]
@@ -1288,7 +1292,8 @@ def check_lightning():
     if not os.path.exists(blender):
         return "Blender isn't here to look at them"
     baked = os.path.join(d, "still.vdb")
-    bake(baked, "-r", "64", "--report=off", "--lightning=on", "--lightning_rate=8", "--lightning_area=1.2", "--lightning_hollow=0.9")
+    # The first effect is so weak that only the second can be what Blender shows.
+    bake(baked, "-r", "64", "--report=off", "--lightning=on", "--lightning_min=0", "--lightning_max=0", "--lightning2=on", "--lightning2_rate=8", "--lightning2_area=1.2", "--lightning2_hollow=0.9")
     hidden = os.path.join(d, "hidden.vdb")
     bake(hidden, "-r", "128", "--report=off", "--lightning=on", "--lightning_rate=8", "--lightning_hidden=on", "--lightning_inset=0", "--lightning_taper=1")
     scene = json.load(open(project_json(os.path.join(d, "blender.json"), baked, True), encoding="utf8"))
@@ -1317,7 +1322,7 @@ look, spots = solid.getConstAccessor(), [i.min for i in light.iterOnValues() if 
 print("hidden", len(spots), sum(look.getValue(tuple(round(x) for x in solid.transform.worldToIndex(light.transform.indexToWorld(p)))) <= 0 for p in spots))
 """)
     said = run(blender, "--background", "--factory-startup", "--python-exit-code", "1", "--python", script).stdout
-    need("lightning" in said.split("grids", 1)[-1], said[-800:])
+    need("'lightning', 'lightning2'" in said.split("grids", 1)[-1], said[-800:])
     spots, seen = map(int, re.search(r"hidden (\d+) (\d+)", said).groups())
     need(spots > 200 and seen == 0, f"{seen} of {spots} voxels of hidden lightning are outside the fractal")
     dark, bright = (sum(read_png(os.path.join(d, f"blender_{i}.png"))[3]) for i in (0, 1))
@@ -1329,7 +1334,7 @@ def project_json(path, volume_path, baked):
     """What the app hands to Blender: the scene of a project with lightning."""
     s = copy.deepcopy(SCENE)
     s["volumes"][0].update(path=volume_path, id="fractal")
-    s["lightning"] = {"settings": {"lightning": "on"}, "color": [1, 1, 1], "frames": "1-1", "baked": baked}
+    s["lightning"] = {"settings": {"lightning": "on", "lightning2": "on", "lightning2_color": "1 1 1"}, "frames": "1-1", "baked": baked}
     with open(path, "w", encoding="utf8") as f:
         json.dump({"scene": s, "frame": 1}, f)
     return path

@@ -51,6 +51,7 @@ struct alignas(16) Slot {
 };
 static_assert(sizeof(Med) <= 64 && sizeof(IMed) <= 64);
 
+// Runs a compiled material step by step, for processors that can't build shaders.
 template <template <char> class Kind>
 struct Machine {
   const float4* params;
@@ -191,6 +192,7 @@ texture2d<float, A> image(const CpuArgs& a, int i) {
 }
 }  // namespace
 
+// The right version of a kernel: with or without own light, for one volume or many.
 CpuKernel findCpuKernel(const std::string& name, bool emission, bool biased, bool many) {
   const int v = (many ? 4 : 0) | (biased ? 2 : 0) | (emission ? 1 : 0);
   static const CpuKernels all[8] = {v000::kernels(), v001::kernels(), v010::kernels(), v011::kernels(),

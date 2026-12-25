@@ -93,6 +93,7 @@ double easeShape(CurveMode m, CurveEase e, double u) {
   return u < 0.5 ? easeIn(m, 2 * u) / 2 : 1 - easeIn(m, 2 - 2 * u) / 2;
 }
 
+// The value between two keyframes, by the interpolation of the first one.
 double evalSegment(const CurveKey& a, const CurveKey& b, double f) {
   const double u = (f - a.f) / (b.f - a.f);
   if (a.mode == C_CONSTANT) return a.v;
@@ -117,6 +118,7 @@ double evalSegment(const CurveKey& a, const CurveKey& b, double f) {
   return a.v + (b.v - a.v) * e;
 }
 
+// The value of a whole curve, also before its first and after its last keyframe.
 double evalCurve(const std::vector<CurveKey>& k, CurveExtend ext, double f) {
   const CurveKey &a = k.front(), &z = k.back();
   if (k.size() > 1 && ext == EXTEND_CYCLE) {
@@ -199,6 +201,7 @@ const FnDef kFns[] = {
 
 using NodeP = std::shared_ptr<Expr::Node>;
 
+// Turns the text into a tree, by the usual order: conditions, sums, products, powers, single values.
 class Parser {
  public:
   explicit Parser(const std::string& s) : s_(s) {}
@@ -352,6 +355,7 @@ class Parser {
     if (accept('^')) return bin('^', base, unary());  // right-associative
     return base;
   }
+  // A number, a name, a function with its arguments, or something in brackets.
   NodeP atom() {
     skipWs();
     if (pos_ >= s_.size()) {
@@ -429,6 +433,7 @@ class Parser {
   int depth_ = 0, parts_ = 0;
 };
 
+// Calculates the tree for one frame.
 double evalNode(const Expr::Node& n, const ExprContext& ctx) {
   switch (n.kind) {
     case Expr::Node::Num:

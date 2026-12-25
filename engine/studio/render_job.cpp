@@ -1,7 +1,6 @@
 // Renders the frames of a scene to picture files, saves progress, and carries on after a stop.
 #include "render_job.h"
 
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -19,7 +18,6 @@ namespace qv {
 namespace {
 constexpr const char* kSession = "QuasiVol session.json";
 
-double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 std::string timeText(double s) {
   char b[64];
   if (s < 60) std::snprintf(b, sizeof b, "%.1fs", s);
@@ -55,6 +53,7 @@ Json sessionOf(const Scene& scene, const std::string& folder) {
   return look(Scene::from(s["scene"])) == look(scene) ? s : Json::object();
 }
 
+// A render from start to end, with its messages for the page.
 class Job {
  public:
   Scene scene;
@@ -156,6 +155,7 @@ class Job {
     return s + e.json().dump();
   }
 
+  // One frame after another. Those that exist are skipped if the user wants that.
   void render() {
     if (folder.empty()) throw Error("Choose an output folder first.");
     if (!makeDirs(folder)) throw Error("The output folder " + folder + " can't be created.");
@@ -269,6 +269,7 @@ class Job {
     live_.set("emissionPercent", double(s.emissionPercent));
   }
 
+  // Samples until the noise or the limit is reached, and saves progress on the way.
   void trace(Film& film, Resolved& image, const Scene& s, const std::string& check, const std::string& id, const std::function<void(double)>& total) {
     const RenderSettings& r = s.render;
     const int target = std::max(1, r.samples);
@@ -308,6 +309,7 @@ class Job {
     if (film.active == 0) say("log", "All pixels reached the noise threshold after " + std::to_string(film.samples) + " samples");
   }
 
+  // Writes the finished picture, and the one before denoising if wanted.
   void save(Resolved& r, Film& f, const Scene& s, const std::string& path) {
     const OutputSettings& o = s.output;
     const bool linear = o.format == ImageFormat::exrHalf || o.format == ImageFormat::exrFull;
@@ -323,6 +325,7 @@ class Job {
     r.denoised = d;
   }
 
+  // A small picture for the page while the render runs.
   void showPreview(Resolved& r, Film& f, const Scene& s) {
     if (preview.empty()) return;
     const double k = std::min(1.0, 1280.0 / std::max(r.width, r.height));
@@ -358,6 +361,7 @@ class Job {
     removeFile(tmp);
     say("warning", "The checkpoint could not be saved; the disk may be full");
   }
+  // Goes on where a stopped render was, if nothing about it changed.
   bool loadCheckpoint(const std::string& path, Film& f, const std::string& id) {
     FILE* i = px::openFile(path.c_str(), "rb");
     if (!i) return false;
@@ -455,6 +459,7 @@ EarlierRender earlierRender(const Scene& given, const std::string& folder) {
   return r;
 }
 
+// quasivol render.
 int renderMain(const std::vector<std::string>& args) {
   Job j;
   std::string input, output;
@@ -483,7 +488,7 @@ int renderMain(const std::vector<std::string>& args) {
       if (const Json& f = p.doc["fractal"]; f["settings"].isObject()) {
         const Json& t = p.doc["scene"]["timeline"];
         const int a = t["start"].integer(1), b = std::max(a, t["end"].integer(1));
-        Json l = Json::object().set("settings", f["settings"]).set("color", f["lightningColor"]).set("frames", std::to_string(a) + "-" + std::to_string(b));
+        Json l = Json::object().set("settings", f["settings"]).set("frames", std::to_string(a) + "-" + std::to_string(b));
         p.doc.at("scene").set("lightning", l);
       }
       j.scene = Scene::from(p.doc["scene"]);

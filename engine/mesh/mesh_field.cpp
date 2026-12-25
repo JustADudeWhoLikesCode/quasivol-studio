@@ -90,6 +90,7 @@ bool hasHoles(const std::vector<uint32_t>& tris) {
 
 // ---------------------------------------------------------------- tree
 
+// Sorts the triangles into boxes inside boxes, always halving the longest side.
 void MeshTree::build(const std::vector<Vec3f>& points, const std::vector<uint32_t>& tris) {
   const uint32_t n = uint32_t(tris.size() / 3);
   order.resize(n), nodes.clear(), nodes.reserve(n);
@@ -122,6 +123,7 @@ void MeshTree::build(const std::vector<Vec3f>& points, const std::vector<uint32_
   refit(points, tris);
 }
 
+// New sizes for the same boxes, when the points have moved. Much faster than building them again.
 void MeshTree::refit(const std::vector<Vec3f>& points, const std::vector<uint32_t>& tris) {
   corners.resize(order.size() * 3);
   for (size_t i = 0; i < order.size(); ++i)
@@ -152,6 +154,7 @@ void MeshTree::refit(const std::vector<Vec3f>& points, const std::vector<uint32_
   }
 }
 
+// The nearest triangle: the nearer box first, and boxes that are farther than the best so far not at all.
 void MeshTree::nearest(const Vec3f& p, Hit& best) const {
   if (nodes.empty()) return;
   struct Entry {
@@ -180,6 +183,7 @@ void MeshTree::nearest(const Vec3f& p, Hit& best) const {
   }
 }
 
+// All triangles within a radius. False if there are too many.
 bool MeshTree::around(const Vec3f& p, float radius, std::vector<uint32_t>& slots, size_t most) const {
   slots.clear();
   Hit h;
@@ -255,6 +259,7 @@ void Surface::look() {
 
 // ---------------------------------------------------------------- boxes of numbers
 
+// Between eight stored distances, with the slope.
 float DenseField::sample(const Vec3f& p) const {
   Vec3f g;
   return sample(p, g);
@@ -285,6 +290,7 @@ float DenseField::sample(const Vec3f& p, Vec3f& g) const {
   return d;
 }
 
+// Distance to the mesh in this frame, and where that place was in the reference frame.
 bool MeshFrame::sample(const Vec3f& p, float& distance, Vec3f& rest) const {
   int c[3] = {}, k[3] = {};
   float f[3] = {};
@@ -349,6 +355,7 @@ std::shared_ptr<const MeshShape> MeshShape::get(const MeshSettings& s) {
   return shape;
 }
 
+// Loads the mesh, moves it to its usual size and place, and finds out whether it is closed.
 MeshShape::MeshShape(const MeshSettings& s) : s_(s) {
   source = MeshSource::open(s.source.empty() ? s.path : s.source);
   Mesh m = source->at(s.rest);
@@ -434,6 +441,7 @@ void MeshShape::place(std::vector<Vec3f>& points) const {
   }
 }
 
+// The mesh as it is at a time, between two stored frames if need be.
 Mesh MeshShape::posed(double at) const {
   Mesh m = source->at(at);
   place(m.points);
@@ -667,6 +675,7 @@ std::vector<Turn> turns(const std::vector<Vec3f>& now, const std::vector<Vec3f>&
 
 }  // namespace
 
+// Stores the distance in a coarse grid that covers the whole mesh.
 bool MeshShape::fill(Surface& s, DenseField& f, const std::function<float(const MeshTree::Hit&)>& scale) const {
   const size_t X = size_t(f.n[0]), Y = size_t(f.n[1]), Z = size_t(f.n[2]);
   f.v.resize(X * Y * Z);
@@ -760,6 +769,7 @@ void MeshShape::bounds(double at, Vec3f& lo, Vec3f& hi) const {
   lo = lo - h, hi = hi + h;
 }
 
+// Everything about one frame: a coarse grid for all of space, and fine blocks near the surface.
 std::shared_ptr<const MeshFrame> MeshShape::frame(double at, float cell, float reach) const {
   if (source->frames == 1) at = s_.rest;
   at = std::clamp(at, 0.0, double(source->frames - 1));

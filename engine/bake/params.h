@@ -21,6 +21,7 @@ enum class TrapMode { Origin, PlaneX, PlaneY, PlaneZ, Sphere };
 enum GridKind : int { GRID_DENSITY = 0, GRID_TRAP = 1, GRID_ITERATION = 2, GRID_GLOW = 3, GRID_COUNT = 4,
                       GRID_LIGHTNING = 4 };  // drawn by itself, not voxel by voxel like the others
 const char* gridName(GridKind k);
+std::string lightningName(int number, const char* setting = "");  // 1: "lightning_rate", 3: "lightning3_rate"
 
 // Everything needed to compute and write one frame.
 struct FrameParams {
@@ -57,8 +58,7 @@ struct FrameParams {
   double holeLevels = 3, holeSize = 1, holeDepth = 4;
   bool holeHollow = true;
 
-  LightningSettings lightning;
-  std::vector<Flash> flashes;  // that shine in this frame
+  std::vector<LightningEffect> lightning;  // those that are switched on
 
   // Density / extra grids
   double edge = 1.0;  // voxels
@@ -169,6 +169,7 @@ class ParamSet {
   double number(const std::string& name, const ExprContext& ctx) const;
   double interpolate(const State& st, const ExprContext& ctx) const;
   const State& state(const std::string& name) const;
+  void reset(const ParamSpec& spec);  // to its default
 
   std::map<std::string, State> states_;
   int start_ = 1, end_ = 1, step_ = 1;

@@ -37,6 +37,7 @@ struct CpuTexture : Texture {
   std::vector<float4> px;
 };
 
+// The processor as a device: every kernel runs over rows of pixels on all cores.
 class CpuDevice : public Device {
  public:
   explicit CpuDevice(int threads) : pool_(threads > 0 ? threads : cpuCount()) {
@@ -171,6 +172,7 @@ Denoiser::~Denoiser() {
   if (d_ && d_->dev) d_->a.releaseDevice(d_->dev);
 }
 
+// Looks for Open Image Denoise: the user's choice, beside the app, in Blender, in the system.
 std::string Denoiser::find() {
 #ifdef _WIN32
   const std::vector<std::string> names{"OpenImageDenoise.dll"};
@@ -211,6 +213,7 @@ std::string Denoiser::find() {
   return {};
 }
 
+// Loads the library when the app runs, so the app also works without it.
 std::unique_ptr<Denoiser> Denoiser::open(Device& owner, std::string& why) {
   const std::string path = find();
   if (path.empty()) {
@@ -273,6 +276,7 @@ std::unique_ptr<Denoiser> Denoiser::open(Device& owner, std::string& why) {
   return d;
 }
 
+// Cleans one picture, with color and direction as guides.
 void Denoiser::run(const Job& j) {
   const Api& a = d_->a;
   const size_t w = size_t(j.width), h = size_t(j.height);

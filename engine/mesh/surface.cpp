@@ -15,20 +15,6 @@
 namespace mb {
 namespace {
 
-float halfAt(uint32_t bits) {
-  qv::Half h;
-  const uint16_t b = uint16_t(bits);
-  std::memcpy(static_cast<void*>(&h), &b, 2);
-  return float(h);
-}
-
-void parallel(ThreadPool& pool, size_t n, size_t step, const std::function<void(size_t, size_t)>& f) {
-  std::atomic<size_t> next{0};
-  pool.run([&](int) {
-    for (size_t a; (a = next.fetch_add(step)) < n;) f(a, std::min(n, a + step));
-  });
-}
-
 // The density in steps of `cell` voxels, one slice along x after the other. Every value is the
 // average of the voxels in its box, so nothing is skipped however large the steps are.
 class Slices {
@@ -69,7 +55,7 @@ class Slices {
     const size_t Y = size_t(size_[1]), Z = size_t(size_[2]), CZ = size_t(n_[2]);
     const float* layer = &slab_[size_t(X & 7) * Y * Z];
     if (used_.empty()) return;
-    parallel(pool_, Y, 32, [&](size_t p, size_t q) {
+    parallelFor(pool_, Y, 32, [&](size_t p, size_t q, int) {
       for (size_t y = p; y < q; ++y) {
         const float* v = layer + y * Z;
         float* r = &rows_[y * CZ];
@@ -85,7 +71,7 @@ class Slices {
         }
       }
     });
-    parallel(pool_, size_t(n_[1]), 16, [&](size_t p, size_t q) {
+    parallelFor(pool_, size_t(n_[1]), 16, [&](size_t p, size_t q, int) {
       for (size_t j = p; j < q; ++j) {
         const double a = from_[1] + double(j) * cell, b = a + cell;
         float* o = &out[(j + size_t(border_)) * size_t(nz) + size_t(border_)];
@@ -103,11 +89,12 @@ class Slices {
     loaded_ = bx, used_.clear();
     const int by0 = g_.bboxMin[1] >> 3, by1 = (g_.bboxMax[1] - 1) >> 3;
     std::vector<uint8_t> any(size_t(by1 - by0 + 1), 0);
-    parallel(pool_, any.size(), 2, [&](size_t p, size_t q) {
+    parallelFor(pool_, any.size(), 2, [&](size_t p, size_t q, int) {
       for (size_t r = p; r < q; ++r) any[r] = loadRow(bx, by0 + int(r));
     });
     if (std::any_of(any.begin(), any.end(), [](uint8_t a) { return a; })) used_.push_back(1);
   }
+  // Unpacks one row of blocks. False if there is nothing in it.
   bool loadRow(int bx, int by) {
     const size_t Y = size_t(size_[1]), Z = size_t(size_[2]);
     const int y0 = std::max(by * 8, g_.bboxMin[1]), y1 = std::min(by * 8 + 8, g_.bboxMax[1]);
@@ -124,7 +111,7 @@ class Slices {
         if (e[0] >> 29 == 7) std::memcpy(e, nodes + 2 * ((size_t(e[0] & 0x1fffffffu) << 12) + size_t((bx & 15) << 8 | (by & 15) << 4 | (bz & 15))), 8);
       }
       const uint32_t code = e[0] >> 29;
-      const float lo = halfAt(e[1] & 0xffff), hi = halfAt(e[1] >> 16), scale = g_.valueScale;
+      const float lo = qv::halfToFloat(uint16_t(e[1])), hi = qv::halfToFloat(uint16_t(e[1] >> 16)), scale = g_.valueScale;
       const uint32_t bits = code <= 1 ? 1 : 2u << (code - 1), most = (1u << std::min(bits, 16u)) - 1;
       const uint32_t* data = leaves + (size_t(e[0] & 0x1fffffffu) << 4);
       any |= code != 0 || lo != 0;
@@ -137,7 +124,7 @@ class Slices {
           }
           for (int z = z0; z < z1; ++z) {
             const uint32_t at = uint32_t(x << 6 | (y & 7) << 3 | (z & 7)) * bits, w = data[at >> 5] >> (at & 31);
-            o[z - z0] = scale * (code == 4 ? halfAt(w & 0xffff) : lo + (hi - lo) * (float(w & most) / float(most)));
+            o[z - z0] = scale * (code == 4 ? qv::halfToFloat(uint16_t(w)) : lo + (hi - lo) * (float(w & most) / float(most)));
           }
         }
     }
@@ -172,7 +159,7 @@ class Blurred {
       ++next_;
     }
     out.assign(size_t(s_.ny) * size_t(s_.nz), 0.0f);
-    parallel(pool_, size_t(s_.ny), 16, [&](size_t a, size_t b) {
+    parallelFor(pool_, size_t(s_.ny), 16, [&](size_t a, size_t b, int) {
       for (size_t n = 0; n < window_.size(); ++n) {
         const float w = weight_[weight_.size() - window_.size() + n], *v = window_[n].data();
         for (size_t k = a * size_t(s_.nz); k < b * size_t(s_.nz); ++k) out[k] += w * v[k];
@@ -184,7 +171,7 @@ class Blurred {
   void flat(std::vector<float>& v) {
     const size_t J = size_t(s_.ny), K = size_t(s_.nz);
     std::vector<float> t(v.size(), 0.0f);
-    parallel(pool_, J, 16, [&](size_t a, size_t b) {
+    parallelFor(pool_, J, 16, [&](size_t a, size_t b, int) {
       for (size_t j = a; j < b; ++j)
         for (size_t k = size_t(r_); k + size_t(r_) < K; ++k) {
           float sum = 0;
@@ -193,7 +180,7 @@ class Blurred {
         }
     });
     std::fill(v.begin(), v.end(), 0.0f);
-    parallel(pool_, J, 16, [&](size_t a, size_t b) {
+    parallelFor(pool_, J, 16, [&](size_t a, size_t b, int) {
       for (size_t j = std::max(a, size_t(r_)); j < std::min(b, J - size_t(r_)); ++j)
         for (int d = -r_; d <= r_; ++d) {
           const float w = weight_[size_t(d + r_)], *from = &t[size_t(int(j) + d) * K];
@@ -219,7 +206,7 @@ TriMesh extract(Slices& s, double blur, float level, uint64_t most, ThreadPool& 
   std::vector<uint8_t> inA(J * K), inB(J * K);
   std::vector<uint32_t> before(J * K, UINT32_MAX), now(J * K, UINT32_MAX);
   auto mark = [&](const std::vector<float>& v, std::vector<uint8_t>& in) {
-    parallel(pool, J * K, 1 << 16, [&](size_t a, size_t b) {
+    parallelFor(pool, J * K, 1 << 16, [&](size_t a, size_t b, int) {
       for (size_t i = a; i < b; ++i) in[i] = v[i] >= level;
     });
   };
@@ -239,7 +226,7 @@ TriMesh extract(Slices& s, double blur, float level, uint64_t most, ThreadPool& 
     if (i % 8 == 0) progress("Finding the surface", double(i) / s.nx);
     slices.slice(i + 1, B), mark(B, inB);
     // Points of the steps between these two slices.
-    parallel(pool, J - 1, 16, [&](size_t from, size_t to) {
+    parallelFor(pool, J - 1, 16, [&](size_t from, size_t to, int) {
       for (size_t j = from; j < to; ++j) {
         Row& r = rows[j];
         r.p.clear(), r.k.clear();
@@ -265,7 +252,7 @@ TriMesh extract(Slices& s, double blur, float level, uint64_t most, ThreadPool& 
         }
       }
     });
-    parallel(pool, now.size(), 1 << 16, [&](size_t a, size_t b) { std::fill(now.begin() + long(a), now.begin() + long(b), UINT32_MAX); });
+    parallelFor(pool, now.size(), 1 << 16, [&](size_t a, size_t b, int) { std::fill(now.begin() + long(a), now.begin() + long(b), UINT32_MAX); });
     for (size_t j = 0; j + 1 < J; ++j)
       for (size_t n = 0; n < rows[j].p.size(); ++n) now[j * K + rows[j].k[n]] = uint32_t(out.points.size()), out.points.push_back(rows[j].p[n]);
     // A cut edge along x is in the middle of four of them; edges along y and z lie between two slices of them.
@@ -347,7 +334,7 @@ void smooth(TriMesh& s, int rounds, ThreadPool& pool, const SurfaceProgress& pro
   for (int r = 0; r < rounds * 2; ++r) {
     progress("Smoothing", double(r) / (rounds * 2));
     const float by = r % 2 ? -0.52f : 0.5f;
-    parallel(pool, N, 1 << 14, [&](size_t a, size_t b) {
+    parallelFor(pool, N, 1 << 14, [&](size_t a, size_t b, int) {
       for (size_t i = a; i < b; ++i) {
         Vec3f sum{};
         const uint32_t n = first[i + 1] - first[i];
@@ -508,6 +495,7 @@ void simplify(TriMesh& s, size_t target, const SurfaceProgress& progress) {
 
 }  // namespace
 
+// All steps in order: surface, loose pieces, smoothing, fewer triangles.
 TriMesh findSurface(const VTGridData& grid, const SurfaceSettings& s, const SurfaceProgress& progress) {
   ThreadPool pool(s.threads);
   Slices slices(grid, std::max(1.0, s.cell), Blurred::border(s.blur), pool);

@@ -60,6 +60,7 @@ size_t Console::visibleLength(const std::string& s) {
   return n;
 }
 
+// A progress bar made of block characters.
 std::string Console::bar(double f, int w) const {
   static const char* parts[] = {"", "▏", "▎", "▍", "▌", "▋", "▊", "▉"};
   f = std::clamp(f, 0.0, 1.0);
@@ -109,6 +110,7 @@ void Console::warn(const std::string& s) {
   std::fflush(stderr);
 }
 
+// Rewrites the last line, shortened to the width of the terminal. Without one, a plain line now and then.
 void Console::live(const std::vector<std::string>& segments) {
   if (quiet) return;
   if (!tty_) {

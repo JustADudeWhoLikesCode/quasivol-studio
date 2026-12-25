@@ -33,6 +33,7 @@ usage: quasivol [FILE.quasi]         open the app, with a project
 Every command explains itself with --help.
 )";
 
+// The first word chooses the command. A project, or nothing, opens the app.
 int main(int argc, char** argv) {
   qv::reportCrashes();
   const std::string cmd = argc > 1 ? argv[1] : "serve";

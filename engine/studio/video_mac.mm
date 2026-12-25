@@ -21,6 +21,7 @@ static CGImageRef load(const std::string& path) {
   return i;
 }
 
+// One picture after another into an MP4 file.
 void makeVideo(const VideoJob& job) {
   @autoreleasepool {
     CGImageRef first = load(job.pictures.front());

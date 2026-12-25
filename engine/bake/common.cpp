@@ -36,6 +36,7 @@ double nowSeconds() {
   return std::chrono::duration<double>(clock::now() - t0).count();
 }
 
+// printf into a string of any length.
 std::string sfmt(const char* fmt, ...) {
   char buf[512];
   va_list ap;
@@ -127,6 +128,7 @@ namespace {
 
 }  // namespace
 
+// The computer's name, processor and memory, for the first lines of a bake.
 SystemInfo querySystem() {
   SystemInfo info;
   info.logicalCores = int(std::max(1u, std::thread::hardware_concurrency()));
@@ -197,6 +199,7 @@ std::string unquote(const std::string& s) {
   return t;
 }
 
+// Splits at any of the separators and leaves out empty parts.
 std::vector<std::string> splitList(const std::string& s, const char* seps) {
   std::vector<std::string> out;
   std::string cur;
@@ -249,6 +252,7 @@ bool fileExists(const std::string& path) {
   return px::stat(path.c_str(), &st) == 0 && S_ISREG(st.mode);
 }
 
+// Compares two files byte by byte.
 bool sameContents(const std::string& a, const std::string& b) {
   px::Stat sa, sb;
   if (px::stat(a.c_str(), &sa) != 0 || px::stat(b.c_str(), &sb) != 0 || sa.size != sb.size) return false;
@@ -277,6 +281,7 @@ double freeDiskBytes(const std::string& path) {
   }
 }
 
+// Makes the same file appear under a second name: as a clone, a hard link, or at worst a copy.
 LinkKind linkOrCopyFile(const std::string& from, const std::string& to, std::string& err) {
   const std::string tmp = to + ".part";
   px::unlink(tmp.c_str());

@@ -122,6 +122,7 @@ int ZipArchive::findFile(const std::string& name) const {
 
 // ------------------------------------------------------------------ frames
 
+// Decides by the path what it is: a file, a folder, a numbered sequence or a ZIP.
 FrameSource::FrameSource(const std::string& path) : path_(path) {
   if (path.rfind("lightning:", 0) == 0) {
     openLightning(path.substr(10));
@@ -153,6 +154,7 @@ void FrameSource::add(const std::string& n, Place p, int fallback) {
   places_.emplace(f >= 0 ? int(f) : fallback, std::move(p));
 }
 
+// All .vdb and .zip files of a folder that fit the pattern.
 void FrameSource::openFolder(const std::string& path, const std::string& pattern) {
   std::vector<std::string> items, vdbs;
   std::error_code ec;
@@ -193,6 +195,7 @@ void FrameSource::openFolder(const std::string& path, const std::string& pattern
   summary = label + " with " + plural(opened_.size(), "ZIP") + ", " + plural(places_.size(), "frame");
 }
 
+// The same inside a ZIP file, also for ZIP files in it.
 void FrameSource::openZip(const std::string& prefix) {
   outer_ = ZipArchive::open(path_);
   auto vdbs = [&](const ZipArchive& a, const std::string& zip) {
@@ -283,7 +286,10 @@ FrameSource::Place FrameSource::resolve(Place p, const CancelFlag* c, int depth)
 }
 
 bool FrameSource::stored(int frame, SequenceEnd end, int& out) const {
-  if (drawn_) return out = frame, !drawn_->params.evaluate(frame).flashes.empty();
+  if (drawn_) {
+    const mb::FrameParams p = drawn_->params.evaluate(frame);
+    return out = frame, !p.lightning.empty() && !p.lightning[0].flashes.empty();
+  }
   const int first = frames.front(), last = frames.back();
   // Holes in a sequence show the frame before them.
   auto before = [&](int f) { return *std::prev(std::upper_bound(frames.begin(), frames.end(), std::max(f, first))); };
@@ -295,6 +301,7 @@ bool FrameSource::stored(int frame, SequenceEnd end, int& out) const {
   out = before(int(((int64_t(frame) - first) % n + n) % n + first));
   return true;
 }
+// Two frames with the same key hold the same data, so it is loaded once.
 std::string FrameSource::contentKey(int f) {
   const std::lock_guard<std::mutex> g(lock_);
   if (drawn_) {
@@ -314,12 +321,13 @@ std::string FrameSource::contentKey(int f) {
   const auto t = fs::last_write_time(fs::path(reinterpret_cast<const char8_t*>(p.file.c_str())), ec).time_since_epoch().count();
   return p.file + "|" + std::to_string(fileSize(p.file)) + "|" + std::to_string(int64_t(t));
 }
+// The bytes of a frame, from the disk without a copy where possible.
 BlobRef FrameSource::open(int f, const CancelFlag* c) {
   if (drawn_) {
     const std::lock_guard<std::mutex> g(lock_);
-    const mb::FrameParams p = measured(f, c);
-    if (p.lightning.hidden) findSolid(f, p.lightning.inset, c);
-    return Blob::own(mb::flashesFile(p.lightning, p.flashes, drawn_->lo, drawn_->hi, p.lightning.hidden ? drawn_->solid.get() : nullptr));
+    const mb::LightningEffect l = measured(f, c);
+    if (l.settings.hidden) findSolid(f, l.settings.inset, c);
+    return Blob::own(mb::flashesFile(l.settings, l.flashes, drawn_->lo, drawn_->hi, l.settings.hidden ? drawn_->solid.get() : nullptr));
   }
   std::shared_ptr<ZipArchive> a;
   Place p;
@@ -347,6 +355,8 @@ std::string FrameSource::frameName(int f) const {
 
 // ------------------------------------------------------------------ lightning
 
+static bool isLightning(const std::string& grid) { return grid.rfind("lightning", 0) == 0; }
+
 // {"around": the volume's path, "settings": {"lightning": "on", ...}, "frames": "1-48"}
 void FrameSource::openLightning(const std::string& text) {
   Json j;
@@ -364,7 +374,8 @@ void FrameSource::openLightning(const std::string& text) {
   frames = {drawn_->params.frameStart()};
   summary = "Lightning";
 }
-mb::FrameParams FrameSource::measured(int frame, const CancelFlag* c) {
+// The flashes of a frame, and the box of the fractal they belong to.
+mb::LightningEffect FrameSource::measured(int frame, const CancelFlag* c) {
   Drawn& d = *drawn_;
   int stored = 0;
   d.around->stored(frame, SequenceEnd::hold, stored);
@@ -372,7 +383,7 @@ mb::FrameParams FrameSource::measured(int frame, const CancelFlag* c) {
     const VdbFile file(d.around->open(stored, c));
     d.key.clear();
     for (const VTGridInfo& g : file.grids) {
-      if (!g.hasBBox || std::string(g.name) == "lightning") continue;
+      if (!g.hasBBox || isLightning(g.name)) continue;
       const Affine m = Affine::from(g.indexToWorld);
       const double3 a = m.point(d3(g.bboxMin[0], g.bboxMin[1], g.bboxMin[2])), b = m.point(d3(g.bboxMax[0], g.bboxMax[1], g.bboxMax[2]));
       for (int i = 0; i < 3; i++) d.lo[i] = std::min(a[i], b[i]), d.hi[i] = std::max(a[i], b[i]);
@@ -381,7 +392,8 @@ mb::FrameParams FrameSource::measured(int frame, const CancelFlag* c) {
     }
     if (d.key.empty()) throw Error("The size of the volume with the lightning is unknown.");
   }
-  return d.params.evaluate(frame);
+  const mb::FrameParams p = d.params.evaluate(frame);
+  return p.lightning.empty() ? mb::LightningEffect{} : p.lightning[0];
 }
 
 // Where the fractal is filled at a frame, so that hidden lightning can stay inside.
@@ -393,7 +405,7 @@ void FrameSource::findSolid(int frame, double inset, const CancelFlag* c) {
   const VdbFile file(d.around->open(stored, c));
   // The same grid that gave the box.
   int index = 0;
-  while (index < int(file.grids.size()) && (!file.grids[size_t(index)].hasBBox || std::string(file.grids[size_t(index)].name) == "lightning")) index++;
+  while (index < int(file.grids.size()) && (!file.grids[size_t(index)].hasBBox || isLightning(file.grids[size_t(index)].name))) index++;
   if (index == int(file.grids.size()) || file.grids[size_t(index)].channels != 1) return;
   struct Loaded : VTGridData {
     Loaded() : VTGridData{} {}
@@ -430,6 +442,7 @@ V3 bakedRotation(const std::vector<VTGridInfo>& grids) {
       return v3(float(g.bakedRotation[0]), float(g.bakedRotation[1]), float(g.bakedRotation[2]));
   return v3(0);
 }
+// What the page shows about the grids of a file.
 Json gridInfoJson(const std::vector<VTGridInfo>& grids) {
   Json a = Json::array();
   for (const auto& g : grids) {

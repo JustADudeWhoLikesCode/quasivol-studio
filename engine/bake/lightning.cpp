@@ -250,6 +250,7 @@ class Canvas {
 
 }  // namespace
 
+// Marks the solid cells, measures how deep each is, and from that how far it is to the part that is deep enough.
 SolidMap::SolidMap(const double lo[3], const double hi[3], double inset, const std::function<bool(const double p[3])>& filled) {
   const double side = std::max({hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9});
   cell_ = side / 128;
@@ -318,24 +319,31 @@ void SolidMap::pullIn(double p[3]) const {
   std::copy(to, to + 3, p);
 }
 
+// Every flash has its own dice, so its start and brightness are the same whichever frame is asked for.
 std::vector<Flash> flashesAt(const LightningSettings& s, int frame, int first, int last) {
   std::vector<Flash> out;
   if (!s.on || s.rate <= 0) return out;
-  const int64_t frames = int64_t(std::max(last, first)) - first + 1, count = std::max<int64_t>(1, std::llround(s.rate * double(frames)));
   // Without an animation the flashes are shown fully grown and at their brightest.
-  const bool still = frames == 1;
+  const bool still = last <= first;
+  if (s.part) {
+    if (frame < s.from || frame > s.to) return out;
+    first = s.from, last = s.to;
+  }
+  const int64_t frames = int64_t(std::max(last, first)) - first + 1, count = std::max<int64_t>(1, std::llround(s.rate * double(frames)));
   const double linger = std::max(s.linger, 1.0);
   for (int64_t i = 0; i < count; i++) {
     Dice d(uint64_t(s.seed), uint64_t(i), 0);
     Flash f;
     f.index = int(i);
-    const int64_t start = first + std::min(int64_t(d.next() * double(frames)), frames - 1);
+    const double when = d.next();
     const double light = d.between(std::min(s.minLight, s.maxLight), std::max(s.minLight, s.maxLight));
     f.bolt = s.shape == FlashShape::Bolt || (s.shape == FlashShape::Both && d.next() < 0.5);
-    const int64_t age = int64_t(frame) - start;
-    if (age < 0) continue;
     // It grows first, then fades.
     const double size = std::max(s.length, 1e-6), steps = f.bolt ? std::max(std::ceil(size / std::max(s.growth, 1e-6) - 1e-9), 1.0) : 1;
+    // In a part of the animation, flashes start early enough to be gone at its end.
+    const int64_t room = s.part ? std::max<int64_t>(1, frames - int64_t(std::ceil(steps - 1 + linger)) + 1) : frames;
+    const int64_t start = first + std::min(int64_t(when * double(room)), room - 1), age = still ? 0 : int64_t(frame) - start;
+    if (age < 0) continue;
     double fade = 1;
     if (!still) {
       const double old = double(age) - (steps - 1);
@@ -350,6 +358,7 @@ std::vector<Flash> flashesAt(const LightningSettings& s, int frame, int first, i
   return out;
 }
 
+// Gives each flash its place and form, and draws as much of it as has grown.
 void drawFlashes(const LightningSettings& s, const std::vector<Flash>& flashes, const double lo[3], const double hi[3], bool markBox, bool half, int zipLevel, GridOutput& out, const SolidMap* solid) {
   if (solid && solid->empty()) solid = nullptr;
   const double side = std::max({hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9});

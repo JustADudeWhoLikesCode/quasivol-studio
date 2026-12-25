@@ -22,6 +22,7 @@ void parallelRows(int n, const std::function<void(int)>& body) {
   for (auto& x : t) x.join();
 }
 
+// Prepares picking at random in proportion to the weights, in one step (Vose's method).
 AliasTable::AliasTable(const std::vector<float>& w) : prob(w.size(), 1.f), alias(w.size()) {
   const size_t n = w.size();
   double total = 0;
@@ -144,6 +145,7 @@ Picture hdri(const std::string& path) {
 }
 }  // namespace
 
+// The picture, and tables that send more light rays to its bright parts.
 EnvironmentMap::EnvironmentMap(const EnvironmentSettings& s, Device& d) {
   Picture p = s.mode == EnvironmentMode::gradient ? gradient(s) : s.mode == EnvironmentMode::sky ? sky(s) : s.mode == EnvironmentMode::hdri ? hdri(s.hdriPath) : Picture(64, 32);
   if (s.mode == EnvironmentMode::solid) std::fill(p.px.begin(), p.px.end(), vec<float4>(s.color, 1.f));

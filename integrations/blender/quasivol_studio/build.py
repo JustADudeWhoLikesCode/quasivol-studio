@@ -444,18 +444,30 @@ def set_output(scene, s, frame):
     view.exposure, view.gamma = o["exposure"], o["gamma"]
 
 
+def lightning_effects(settings):
+    """[(grid, color)] of the lightning effects that are switched on: "lightning", "lightning2", ..."""
+    found = []
+    for n in range(1, 13):
+        name = "lightning" + (str(n) if n > 1 else "")
+        if settings.get(name) in (True, "on"):
+            color = [float(x) for x in str(settings.get(name + "_color") or "0.55 0.72 1").split()]
+            found.append((name, color if len(color) == 3 else [1.0, 1.0, 1.0]))
+    return found
+
+
 def lightning(data, notes):
-    """The flashes: the fractal's files once more, with a material that shines where their grid says so."""
-    l, fractal = data.get("lightning"), next((v for v in data["volumes"] if v.get("id") == "fractal"), None)
-    if not l or not fractal:
+    """The flashes: the fractal's files once more for each effect, with a material that shines where its grid says so."""
+    l, fractal = data.get("lightning") or {}, next((v for v in data["volumes"] if v.get("id") == "fractal"), None)
+    effects = lightning_effects(l.get("settings") or {})
+    if not effects or not fractal:
         return []
     if not l.get("baked"):
         notes.append("the lightning isn't in the baked files; bake again with lightning switched on")
         return []
     node = lambda i, kind, x, values={}, options={}: {"id": i, "type": kind, "x": x, "y": 0, "values": values, "options": options}
-    graph = {"nodes": [node(1, "output", 500), node(2, "emission", 260, {"color": list(l.get("color") or (1, 1, 1)), "strength": [1]}), node(3, "grid", 0, {}, {"grid": "lightning"})],
-             "links": [{"from": 3, "output": "value", "to": 2, "input": "strength"}, {"from": 2, "output": "shader", "to": 1, "input": "volume"}]}
-    return [dict(fractal, id="lightning", name="Lightning", graph=graph)]
+    links = [{"from": 3, "output": "value", "to": 2, "input": "strength"}, {"from": 2, "output": "shader", "to": 1, "input": "volume"}]
+    return [dict(fractal, id=grid, name=("Lightning " + grid[9:]).strip(), graph={"links": links, "nodes": [
+        node(1, "output", 500), node(2, "emission", 260, {"color": color, "strength": [1]}), node(3, "grid", 0, {}, {"grid": grid})]}) for grid, color in effects]
 
 
 def build(scene, data, frame=None, beside=None, everything=True, collection=None):

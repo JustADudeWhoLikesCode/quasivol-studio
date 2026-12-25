@@ -2,7 +2,6 @@
 // removes its noise.
 #include "renderer.h"
 
-#include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <cstdio>
@@ -17,7 +16,6 @@ using msl::vec;
 using namespace gpu;
 
 namespace {
-double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 std::string fmt(const char* f, auto... a) {
   char b[512];
   std::snprintf(b, sizeof b, f, a...);
@@ -41,6 +39,7 @@ struct Renderer::Grid {
   uint64_t bytes() const { return data.topBytes + data.nodeBytes + data.leafBytes; }
 };
 
+// A volume in memory: its grids, its material, and how much light can be stopped where.
 struct Renderer::Volume {
   VolumeObject object;
   std::string contentKey;
@@ -135,6 +134,7 @@ void Renderer::pieces(const std::string& kernel, int64_t count, int64_t piece, c
   dev_->wait();
 }
 
+// Gets everything ready for a frame. What didn't change since the last one is used again.
 void Renderer::prepare(const Scene& s, int width, int height, const CancelFlag* cancel, const Status& status) {
   std::vector<const VolumeObject*> visible;
   for (const auto& v : s.volumes)
@@ -181,6 +181,7 @@ void Renderer::prepare(const Scene& s, int width, int height, const CancelFlag* 
   stats.resolution = active_.empty() ? "" : fmt("%d x %d x %d", active_[0]->boxDim[0], active_[0]->boxDim[1], active_[0]->boxDim[2]);
 }
 
+// Loads the grids that the material asks for.
 std::shared_ptr<Renderer::Volume> Renderer::loadVolume(const VolumeObject& v, int frame, const CancelFlag* cancel, const Status& status) {
   auto& held = volumes_[v.id];
   if (!held) held = std::make_shared<Volume>();
@@ -285,6 +286,7 @@ void Renderer::setMaterial(const RenderSettings& r, const Status& status) {
   if (dev_->setMaterial(m)) log(fmt("Compiled material in %.2fs", now() - t));
 }
 
+// A volume as the shaders read it.
 gpu::GPUVolume Renderer::describe(const Volume& s) const {
   GPUVolume g{};
   const Affine w = s.refToWorld(), l = s.refToLocal();
@@ -324,6 +326,7 @@ gpu::GPUVolume Renderer::describe(const Volume& s) const {
   return g;
 }
 
+// The colors of single points, for exporting a mesh.
 void Renderer::shade(const std::string& volume, const std::vector<float3>& at, float wide, int frame, float fps, std::vector<float4>& color, std::vector<float4>& light, const CancelFlag* cancel) {
   size_t index = 0;
   while (index < active_.size() && active_[index]->object.id != volume) index++;
@@ -350,6 +353,7 @@ void Renderer::uploadVolumes() {
   volumeBuffer_ = upload(v, "volumes");
 }
 
+// Upper limits of the density in every cell. They let rays pass empty space in one step.
 void Renderer::buildBounds(Volume& s, int index, const Scene& scene, const CancelFlag* cancel, const Status& status) {
   const auto& slots = s.compiler.slots;
   const float frame = float(scene.timeline.current);
@@ -467,6 +471,7 @@ void appendSorted(const GPUEmitCell* c, size_t n, const uint32_t dim[3], std::ve
 }
 }  // namespace
 
+// A coarse map of the volume's own light, so that rays are aimed at the bright parts.
 void Renderer::buildEmission(const Scene& scene, const CancelFlag* cancel, const Status& status) {
   uploadVolumes();
   if (!hasEmission_ || active_.empty()) {
@@ -559,6 +564,7 @@ void Renderer::buildEmission(const Scene& scene, const CancelFlag* cancel, const
 
 // ------------------------------------------------------------------ lights and camera
 
+// The lamps as the shaders read them.
 void Renderer::buildLights(const Scene& s) {
   std::vector<GPULight> l;
   for (const auto& o : s.lights) {
@@ -578,6 +584,7 @@ void Renderer::buildLights(const Scene& s) {
   lightBuffer_ = upload(l, "lights");
 }
 
+// Camera and settings of the frame.
 void Renderer::fillFrame(const Scene& s, int width, int height) {
   GPUFrame f{};
   f.numLights = frame_.numLights;
@@ -636,6 +643,7 @@ void Renderer::fillFrame(const Scene& s, int width, int height) {
 
 // ------------------------------------------------------------------ film
 
+// The sums of all samples so far, for each pixel.
 Film::Film(int w, int h, Device& d) : width(w), height(h), cost(d.firstCost) {
   const size_t n = size_t(w) * size_t(h);
   const std::string what = "a " + std::to_string(w) + " x " + std::to_string(h) + " image";
@@ -672,6 +680,7 @@ Resolved::Resolved(int w, int h, Device& d) : width(w), height(h) {
   for (BufferRef* b : {&color, &albedo, &normal, &output}) *b = d.buffer(size_t(w) * size_t(h) * 16, "the image");
 }
 
+// Adds samples, in portions that take about as long as asked for.
 bool Renderer::trace(Film& f, int samples, double jobSeconds, const std::function<bool()>& stop, const std::function<void(double)>& progress) {
   std::mutex m;
   std::condition_variable cv;
@@ -751,6 +760,7 @@ void Renderer::resolve(Film& f, Resolved& r) {
   r.denoised = false;
 }
 
+// Cleans the picture and, if wanted, its guides first.
 bool Renderer::denoise(Resolved& r, Denoise mode, Prefilter pre, Quality q, bool alpha) {
   if (mode == Denoise::off) return false;
   if (!denoiser_ && !denoiserTried_) {
@@ -781,6 +791,7 @@ bool Renderer::denoise(Resolved& r, Denoise mode, Prefilter pre, Quality q, bool
   return true;
 }
 
+// Blurs the bright parts in ever smaller copies and adds them up.
 TextureRef Renderer::bloom(const BufferRef& src, int w, int h, const BloomSettings& b) {
   const int levels = std::clamp(int(std::log2(double(std::min(w, h)))) - 2, 1, 9);
   const int w0 = std::max(1, w / 2), h0 = std::max(1, h / 2);
@@ -802,6 +813,7 @@ TextureRef Renderer::bloom(const BufferRef& src, int w, int h, const BloomSettin
   return levels > 1 ? bloomUp_[0] : bloomDown_[0];
 }
 
+// From light to a picture: bloom, exposure, color look.
 Picture Renderer::present(Resolved& r, Film& f, const OutputSettings& o, const BloomSettings& b, int w, int h, const PresentOptions& q) {
   const BufferRef src = q.pass == Pass::albedo ? r.albedo : q.pass == Pass::normal ? r.normal : r.final();
   const bool glow = b.enabled && b.intensity > 0 && q.pass == Pass::beauty;
@@ -844,6 +856,7 @@ bool Renderer::localBounds(const std::string& id, double3& lo, double3& hi) cons
   return true;
 }
 
+// For the self test: no density may be above its limit.
 Renderer::BoundsCheck Renderer::verifyBounds(int points) {
   BoundsCheck r;
   for (size_t i = 0; i < active_.size(); i++) {

@@ -108,6 +108,7 @@ double KernelInput::given(double v) const {
   return type == InputType::Angle ? v * M_PI / 180 : v;
 }
 
+// Finds all lines that begin with "input:" and checks type, value and range of each.
 bool parseInputs(const std::string& text, std::vector<KernelInput>& out, std::string& err) {
   out.clear();
   std::set<std::string> names;

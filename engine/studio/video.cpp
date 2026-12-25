@@ -19,6 +19,7 @@ static std::string ffmpeg() {
   return own.empty() ? findProgram("ffmpeg") : own;
 }
 bool canMakeVideo() { return !ffmpeg().empty(); }
+// Hands the pictures to ffmpeg in the right order.
 void makeVideo(const VideoJob& job) {
   const std::string program = ffmpeg();
   if (program.empty()) throw Error("Videos are made with ffmpeg, which wasn't found on this computer.");
@@ -56,6 +57,7 @@ usage: quasivol video FOLDER OUT.mp4 [options]
 macOS makes it by itself. Other systems need ffmpeg.
 )";
 
+// quasivol video.
 int videoMain(const std::vector<std::string>& args) {
   bool events = false;
   auto say = [&](const Json& j) { std::printf("@%s\n", j.dump().c_str()), std::fflush(stdout); };

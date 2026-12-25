@@ -88,6 +88,7 @@ struct Cli {
   std::string referenceDump;
 };
 
+// Splits the command line into settings for the bake and options for this program.
 bool parseCli(int argc, char** argv, Cli& cli, std::string& err) {
   auto value = [&](int& i, const std::string& opt, std::string& out) {
     if (i + 1 >= argc) {
@@ -206,11 +207,12 @@ std::string label(const char* name) { return "  " + con.dim(sfmt("%-11s", name))
 std::string gridSummary(const FrameParams& fp) {
   std::string g;
   for (GridKind k : fp.grids) g += (g.empty() ? "" : ", ") + std::string(gridName(k));
-  if (fp.lightning.on) g += std::string(", ") + gridName(GRID_LIGHTNING);
+  for (const LightningEffect& l : fp.lightning) g += ", " + lightningName(l.number);
   return g + con.dim(sfmt("  (%s, %s)", fp.half ? "16-bit half" : "32-bit float",
                           fp.zip ? sfmt("zip level %d", fp.zipLevel).c_str() : "uncompressed"));
 }
 
+// One line that says which shape is baked.
 std::string fractalSummary(const FrameParams& fp) {
   std::vector<std::string> p = {
       "power " + fmtNum(fp.power), "iterations " + fmtNum(fp.iterations), "bailout " + fmtNum(fp.bailout),
@@ -242,6 +244,7 @@ void printBanner(const SystemInfo& sys, int threads) {
                                         sfmt("%d worker threads", threads)}));
 }
 
+// The list of settings at the start, with where each value came from.
 void printSettings(const ParamSet& params, const FrameParams& fp, const std::vector<int>& frames) {
   con.print(label("fractal") + fractalSummary(fp));
   con.print(label("density") +
@@ -668,19 +671,23 @@ FrameOutcome renderFrame(ThreadPool& pool, const ParamSet& params, const FramePa
     return out;
   }
   con.endLive();
-  if (fp.lightning.on) {
+  if (!fp.lightning.empty()) {
     // The box and the solid part come from the finished grid, as they do in the live view.
     const double voxel = geo.h * fp.scale;
     double lo[3], hi[3];
     const bool filled = !grids.empty() && grids[0].stats.activeVoxels > 0;
     for (int a = 0; a < 3; ++a) lo[a] = (filled ? grids[0].stats.bbmin : geo.imin)[a] * voxel, hi[a] = (filled ? grids[0].stats.bbmax : geo.imax)[a] * voxel;
-    std::unique_ptr<SolidMap> solid;
-    if (fp.lightning.hidden && filled && !fp.flashes.empty()) {
-      const ActiveVoxels has(grids[0]);
-      solid = std::make_unique<SolidMap>(lo, hi, fp.lightning.inset, [&](const double p[3]) { return has(int(std::lround(p[0] / voxel)), int(std::lround(p[1] / voxel)), int(std::lround(p[2] / voxel))); });
+    grids.reserve(grids.size() + fp.lightning.size());  // `has` looks at the first one
+    for (const LightningEffect& l : fp.lightning) {
+      std::unique_ptr<SolidMap> solid;
+      if (l.settings.hidden && filled && !l.flashes.empty()) {
+        const ActiveVoxels has(grids[0]);
+        solid = std::make_unique<SolidMap>(lo, hi, l.settings.inset, [&](const double p[3]) { return has(int(std::lround(p[0] / voxel)), int(std::lround(p[1] / voxel)), int(std::lround(p[2] / voxel))); });
+      }
+      grids.emplace_back();
+      grids.back().number = l.number;
+      drawFlashes(l.settings, l.flashes, lo, hi, geo.markCorners, fp.half, fp.zip ? fp.zipLevel : 0, grids.back(), solid.get());
     }
-    grids.emplace_back();
-    drawFlashes(fp.lightning, fp.flashes, lo, hi, geo.markCorners, fp.half, fp.zip ? fp.zipLevel : 0, grids.back(), solid.get());
   }
 
   uint64_t active = 0, leaves = 0, tiles = 0;
@@ -709,7 +716,7 @@ FrameOutcome renderFrame(ThreadPool& pool, const ParamSet& params, const FramePa
       const double mean = g.stats.activeVoxels ? g.stats.sum / double(g.stats.activeVoxels) : 0;
       con.detail(sfmt("              grid %-9s %s leaves · %s tiles · %s nodes · values %.4g…%.4g (mean %.4g) · "
                       "bbox [%d,%d,%d]…[%d,%d,%d] · %s buffered (%s spilled to disk)",
-                      gridName(g.kind), fmtCount(double(g.stats.leaves)).c_str(),
+                      g.name().c_str(), fmtCount(double(g.stats.leaves)).c_str(),
                       fmtCount(double(g.stats.tiles)).c_str(), fmtCount(double(g.stats.nodes4)).c_str(),
                       double(g.stats.minV), double(g.stats.maxV), mean, g.stats.bbmin[0], g.stats.bbmin[1],
                       g.stats.bbmin[2], g.stats.bbmax[0], g.stats.bbmax[1], g.stats.bbmax[2],
@@ -730,7 +737,7 @@ FrameOutcome renderFrame(ThreadPool& pool, const ParamSet& params, const FramePa
   const double writeSec = nowSeconds() - tw;
   std::string per;
   for (size_t gi = 0; gi < grids.size(); ++gi)
-    per += std::string(per.empty() ? "" : ", ") + gridName(grids[gi].kind) + " " + fmtBytes(double(wr.gridBytes[gi]));
+    per += std::string(per.empty() ? "" : ", ") + grids[gi].name() + " " + fmtBytes(double(wr.gridBytes[gi]));
   if (!compact) con.print("    " + con.cyan("write     ") + con.bold(fmtBytes(double(wr.fileBytes))) + " → " + out.path +
             con.dim("  (" + per + sfmt(", %.0f MB/s)", wr.fileBytes / std::max(writeSec, 1e-6) / 1e6)) +
             con.dim(sfmt("  %.2fs", writeSec)));
@@ -823,11 +830,12 @@ bool referenceDump(ThreadPool& pool, const FrameParams& fp, const VolumeGeometry
 // and a resumed run replaces the rows of the frames it renders again.
 class CsvReport {
  public:
+  // Starts the table. Rows of an earlier, stopped bake are kept if the columns are the same.
   bool open(const std::string& path, const FrameParams& fp, bool keepExisting) {
     path_ = path;
     header_ = "frame,file,seconds,file_bytes";
     for (GridKind k : fp.grids) header_ += std::string(",") + gridName(k) + "_bytes";
-    if (fp.lightning.on) header_ += std::string(",") + gridName(GRID_LIGHTNING) + "_bytes";
+    for (const LightningEffect& l : fp.lightning) header_ += "," + lightningName(l.number) + "_bytes";
     header_ += ",active_voxels,leaves,solid_tiles,voxel_samples,iterations_computed,power,iterations,bailout,"
                "theta_phase,phi_phase,julia_mix,julia_x,julia_y,julia_z,edge,density_scale";
     const std::string before = header_;  // reports from before rotation was added
@@ -927,6 +935,7 @@ class FrameZips {
     return every_ == 0 || zip_.count() < every_ || finish(keep, err);
   }
 
+  // Closes the open ZIP file, checks it, and only then deletes what is in it.
   bool finish(const std::string& keep, std::string& err) {
     if (!zip_.isOpen()) {
       deleteZipped(keep);
@@ -1014,6 +1023,7 @@ class FrameZips {
   uint64_t bytes_ = 0;
 };
 
+// The whole bake: read the settings, find the box, estimate, then one frame after another.
 int runBake(int argc, char** argv);
 
 }  // namespace
@@ -1117,6 +1127,7 @@ int runBake(int argc, char** argv) {
   std::vector<size_t> groupOf;              // per entry of `frames`: index into `distinct`
   const std::vector<int> boundFrames = params.isAnimation() && !cli.ownBox ? params.frameList() : frames;
   std::vector<int> boundDistinct;
+  // Frames whose settings are all equal are calculated once and linked.
   auto findDistinct = [&](const std::vector<int>& list, std::vector<int>& firsts, std::vector<size_t>* group) {
     std::vector<FrameParams> seen;
     for (int f : list) {

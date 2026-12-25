@@ -29,6 +29,8 @@ struct LightningSettings {
   double area = 0.85, hollow = 0.7;       // where flashes start: up to the box, and not nearer to the middle than this
   bool hidden = false;                    // only inside the fractal, and
   double inset = 0.03;                    // at least this far below its surface
+  bool part = false;                      // only from frame `from` to `to`
+  int from = 0, to = 0;
   int seed = 1, detail = 256;
   bool operator==(const LightningSettings&) const = default;
 };
@@ -40,6 +42,15 @@ struct Flash {
   float grown = 1;    // how much of the bolt's length is there, 0 to 1
   bool bolt = true;
   bool operator==(const Flash&) const = default;
+};
+
+// One of the effects of a frame. A project can have several, each with settings and a grid of its own.
+constexpr int kMostLightning = 12;
+struct LightningEffect {
+  int number = 1;
+  LightningSettings settings;
+  std::vector<Flash> flashes;  // that shine in this frame
+  bool operator==(const LightningEffect&) const = default;
 };
 
 // The flashes that shine at a frame of an animation from `first` to `last`.

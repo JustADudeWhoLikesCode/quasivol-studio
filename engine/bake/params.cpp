@@ -11,6 +11,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <string_view>
 #include <mutex>
 #include <sstream>
 #include <utility>
@@ -152,6 +153,8 @@ const std::vector<ParamSpec> kSpecs = {
     {"lightning_hollow", "", PType::Number, false, "0.7", "", "Lightning", "The inner part where none start, 0 to 1. The inside of a fractal is mostly solid and would hide them."},
     {"lightning_hidden", "", PType::Bool, false, "off", "", "Lightning", "Keeps all flashes inside the fractal, so that they shine through it from within."},
     {"lightning_inset", "", PType::Number, false, "0.03", "", "Lightning", "With lightning_hidden: how far below the surface they stay, as a part of the volume's longest side."},
+    {"lightning_frames", "", PType::Text, false, "", "", "Lightning", "The part of the animation with flashes, such as 20-60. Empty: all of it."},
+    {"lightning_color", "", PType::Text, false, "0.55 0.72 1", "", "Lightning", "Color of the light: red, green and blue, 1 is full. The file holds only the brightness; the material of this app, Blender and Maya adds the color."},
     {"lightning_seed", "", PType::Integer, false, "1", "", "Lightning", "Another number, other flashes."},
     {"lightning_detail", "", PType::Integer, false, "256", "", "Lightning", "Voxels of the lightning grid along the longest side. It has its own voxels, so it stays small in large bakes."},
 
@@ -260,6 +263,7 @@ bool lookupInterp(const std::string& s, Interp& out) {
   return false;
 }
 
+// "12" or "1-120".
 bool parseFrameRange(const std::string& s, int& a, int& b) {
   std::string t = trim(s);
   long long x = 0, y = 0;
@@ -279,6 +283,7 @@ bool parseFrameRange(const std::string& s, int& a, int& b) {
   return false;
 }
 
+// Names of grids, separated by commas, each once and in the order of the file.
 bool parseGrids(const std::string& s, std::vector<GridKind>& out, std::string& err) {
   bool want[GRID_COUNT] = {false, false, false, false};
   for (const std::string& raw : splitList(s, ", ;+")) {
@@ -308,6 +313,7 @@ bool parseGrids(const std::string& s, std::vector<GridKind>& out, std::string& e
   return true;
 }
 
+// auto, a radius, or the two corners of a box.
 bool parseBounds(const std::string& s, FrameParams& p, std::string& err) {
   const std::string t = toLower(trim(s));
   if (t == "auto" || t.empty()) {
@@ -406,9 +412,35 @@ static const ParamSpec* inputSpec(const std::string& name) {
   return &i->second;
 }
 
+std::string lightningName(int number, const char* setting) {
+  return "lightning" + (number > 1 ? std::to_string(number) : std::string()) + (*setting ? "_" + std::string(setting) : std::string());
+}
+// "lightning3_rate" is a setting like "lightning_rate", for the third effect. 0: not such a name.
+static int lightningNumber(const std::string& name) {
+  int n = 0;
+  size_t i = 9;
+  if (name.rfind("lightning", 0) != 0) return 0;
+  for (; i < name.size() && i < 11 && name[i] >= '0' && name[i] <= '9'; ++i) n = n * 10 + (name[i] - '0');
+  return n >= 2 && n <= kMostLightning && name[9] != '0' && (i == name.size() || name[i] == '_') ? n : 0;
+}
+static const ParamSpec* lightningSpec(const std::string& name, int number) {
+  static std::mutex m;
+  static std::map<std::string, ParamSpec> made;  // its entries stay where they are
+  const std::string first = "lightning" + name.substr(lightningName(number).size());
+  for (const auto& s : kSpecs)
+    if (first == s.name) {
+      std::lock_guard<std::mutex> l(m);
+      const auto [i, fresh] = made.try_emplace(name, s);
+      if (fresh) i->second.name = i->first.c_str();
+      return &i->second;
+    }
+  return nullptr;
+}
+
 const ParamSpec* ParamSet::findSpec(const std::string& rawName) {
   const std::string name = normalizeKey(rawName);
   if (name.size() > kInputPrefix.size() && name.rfind(kInputPrefix, 0) == 0) return inputSpec(name);
+  if (const int n = lightningNumber(name)) return lightningSpec(name, n);
   for (const auto& s : kSpecs) {
     if (name == s.name) return &s;
     for (const auto& a : splitList(s.aliases, " "))
@@ -418,17 +450,19 @@ const ParamSpec* ParamSet::findSpec(const std::string& rawName) {
 }
 
 ParamSet::ParamSet() {
-  for (const auto& s : kSpecs) {
-    std::string err;
-    State& st = states_[s.name];
-    st.spec = &s;
-    st.raw = s.def;
-    if (s.type == PType::Number || s.type == PType::Integer) st.expr = Expr::parse(s.def, err);
-  }
+  for (const auto& s : kSpecs) reset(s);
+}
+void ParamSet::reset(const ParamSpec& s) {
+  std::string err;
+  State& st = states_[s.name];
+  st.spec = &s;
+  st.raw = s.def;
+  if (s.type == PType::Number || s.type == PType::Integer) st.expr = Expr::parse(s.def, err);
 }
 
 const ParamSet::State& ParamSet::state(const std::string& name) const { return states_.at(name); }
 
+// Sets one value: a number, a formula, a curve or a choice. Says what is wrong with it otherwise.
 bool ParamSet::set(const std::string& rawName, const std::string& rawValue, Source src, std::string& err) {
   const ParamSpec* spec = findSpec(rawName);
   if (retired(rawName)) {
@@ -443,6 +477,10 @@ bool ParamSet::set(const std::string& rawName, const std::string& rawValue, Sour
     return false;
   }
   const std::string value = unquote(rawValue);
+  // Another lightning effect: all its settings come into being with the first one that is named.
+  if (const int n = lightningNumber(spec->name); n && !states_.count(lightningName(n)))
+    for (const auto& s : kSpecs)
+      if (std::string_view(s.name).starts_with("lightning")) reset(*findSpec(lightningName(n) + (s.name + 9)));
   State& st = states_[spec->name];
   st.spec = spec;
   switch (spec->type) {
@@ -536,6 +574,7 @@ bool ParamSet::addKey(double frame, const std::string& rawName, const std::strin
   return true;
 }
 
+// Reads a settings file: name = value lines, and keyframes in brackets.
 bool ParamSet::loadFile(const std::string& path, std::string& err) {
   std::ifstream in(px::pathOf(path));
   if (!in) {
@@ -619,6 +658,7 @@ ExprContext ParamSet::contextFor(double frame) const {
   return c;
 }
 
+// The value between keyframes of a settings file.
 double ParamSet::interpolate(const State& st, const ExprContext& ctx) const {
   const auto& k = st.keys;
   auto valueAt = [&](size_t i) { return k[i].value->eval(contextFor(k[i].frame)); };
@@ -669,6 +709,7 @@ double ParamSet::constant(const std::string& name) const { return number(name, E
 
 std::string ParamSet::text(const std::string& name) const { return state(name).raw; }
 
+// All settings as numbers for one frame.
 FrameParams ParamSet::evaluate(int frame) const {
   const ExprContext ctx = contextFor(frame);
   FrameParams p;
@@ -739,17 +780,26 @@ FrameParams ParamSet::evaluate(int frame) const {
   p.densityScale = number("density_scale", ctx);
   p.threshold = number("threshold", ctx);
 
-  LightningSettings& l = p.lightning;
-  l.on = boolean("lightning");
-  const std::string shape = text("lightning_shape");
-  l.shape = shape == "point" ? FlashShape::Point : shape == "both" ? FlashShape::Both : FlashShape::Bolt;
-  auto whole = [&](const char* name) { return int(std::lround(std::clamp(number(name, ctx), -1e9, 1e9))); };
-  l.minLight = number("lightning_min", ctx), l.maxLight = number("lightning_max", ctx), l.rate = number("lightning_rate", ctx), l.linger = number("lightning_linger", ctx);
-  l.pointSize = number("lightning_point_size", ctx), l.breaks = whole("lightning_breaks"), l.branches = whole("lightning_branches");
-  l.straightness = number("lightning_straightness", ctx), l.length = number("lightning_length", ctx), l.growth = number("lightning_growth", ctx), l.width = number("lightning_width", ctx), l.taper = number("lightning_taper", ctx);
-  l.flicker = number("lightning_flicker", ctx), l.area = number("lightning_area", ctx), l.hollow = number("lightning_hollow", ctx), l.hidden = boolean("lightning_hidden"), l.inset = number("lightning_inset", ctx), l.seed = whole("lightning_seed"), l.detail = whole("lightning_detail");
-  // Frames without a flash stay equal to each other, so repeated ones are still baked only once.
-  p.flashes = flashesAt(l, frame, start_, end_);
+  for (int n = 1; n <= kMostLightning; ++n) {
+    if (!states_.count(lightningName(n)) || !boolean(lightningName(n))) continue;
+    LightningEffect e;
+    e.number = n;
+    LightningSettings& l = e.settings;
+    auto value = [&](const char* name) { return number(lightningName(n, name), ctx); };
+    auto whole = [&](const char* name) { return int(std::lround(std::clamp(value(name), -1e9, 1e9))); };
+    l.on = true;
+    const std::string shape = text(lightningName(n, "shape"));
+    l.shape = shape == "point" ? FlashShape::Point : shape == "both" ? FlashShape::Both : FlashShape::Bolt;
+    l.minLight = value("min"), l.maxLight = value("max"), l.rate = value("rate"), l.linger = value("linger"), l.flicker = value("flicker");
+    l.pointSize = value("point_size"), l.breaks = whole("breaks"), l.branches = whole("branches"), l.straightness = value("straightness");
+    l.length = value("length"), l.growth = value("growth"), l.width = value("width"), l.taper = value("taper");
+    l.area = value("area"), l.hollow = value("hollow"), l.hidden = boolean(lightningName(n, "hidden")), l.inset = value("inset");
+    l.seed = whole("seed"), l.detail = whole("detail");
+    l.part = parseFrameRange(text(lightningName(n, "frames")), l.from, l.to);
+    // Frames without a flash stay equal to each other, so repeated ones are still baked only once.
+    e.flashes = flashesAt(l, frame, start_, end_);
+    p.lightning.push_back(std::move(e));
+  }
 
   p.resolution = int(std::lround(number("resolution", ctx)));
   p.voxelSize = number("voxel_size", ctx);
@@ -771,6 +821,7 @@ FrameParams ParamSet::evaluate(int frame) const {
   return p;
 }
 
+// Checks everything that can be wrong before the first frame is baked.
 bool ParamSet::finalize(std::string& err) {
   if (!parseFrameRange(text("frames"), start_, end_)) {
     err = "frames: expected a frame or a range like 1-120 (got '" + text("frames") + "')";
@@ -794,11 +845,19 @@ bool ParamSet::finalize(std::string& err) {
   {
     // The lightning doesn't move with keyframes, so one look is enough. Checked before any flash is made.
     struct Range { const char* name; double lo, hi; };
-    for (const Range& r : {Range{"min", 0, 1e4}, {"max", 0, 1e4}, {"rate", 0, 100}, {"linger", 0, 1e4}, {"point_size", 0.001, 1}, {"breaks", 1, 200}, {"branches", 0, 60}, {"straightness", 0, 1}, {"length", 0.01, 5},
-                           {"growth", 0.001, 100}, {"width", 0.0005, 0.2}, {"taper", 0, 1}, {"inset", 0, 0.5}, {"flicker", 0, 1}, {"area", 0, 3}, {"hollow", 0, 1}, {"detail", 32, 1024}}) {
-      const double v = boolean("lightning") ? number(std::string("lightning_") + r.name, ExprContext{}) : r.lo;
-      if (!(v >= r.lo && v <= r.hi)) {
-        err = sfmt("lightning_%s must be in [%g, %g]", r.name, r.lo, r.hi);
+    for (int n = 1; n <= kMostLightning; ++n) {
+      if (!states_.count(lightningName(n)) || !boolean(lightningName(n))) continue;
+      for (const Range& r : {Range{"min", 0, 1e4}, {"max", 0, 1e4}, {"rate", 0, 100}, {"linger", 0, 1e4}, {"point_size", 0.001, 1}, {"breaks", 1, 200}, {"branches", 0, 60}, {"straightness", 0, 1}, {"length", 0.01, 5},
+                             {"growth", 0.001, 100}, {"width", 0.0005, 0.2}, {"taper", 0, 1}, {"inset", 0, 0.5}, {"flicker", 0, 1}, {"area", 0, 3}, {"hollow", 0, 1}, {"detail", 32, 1024}}) {
+        const double v = number(lightningName(n, r.name), ExprContext{});
+        if (!(v >= r.lo && v <= r.hi)) {
+          err = lightningName(n, r.name) + sfmt(" must be in [%g, %g]", r.lo, r.hi);
+          return false;
+        }
+      }
+      int a = 0, b = 0;
+      if (const std::string t = text(lightningName(n, "frames")); !trim(t).empty() && !parseFrameRange(t, a, b)) {
+        err = lightningName(n, "frames") + ": expected a range like 20-60 (got '" + t + "')";
         return false;
       }
     }
@@ -881,6 +940,7 @@ std::string ParamSet::outputPattern() const {
   return out;
 }
 
+// Puts the frame number in place of the # signs.
 std::string framePath(const std::string& pat, int frame) {
   std::string out;
   for (size_t i = 0; i < pat.size();) {
@@ -944,6 +1004,7 @@ std::vector<std::string> ParamSet::animatedNames() const {
   return out;
 }
 
+// A value as it was written, for the list at the start.
 std::string ParamSet::describe(const std::string& name) const {
   const State& st = state(name);
   if (!st.keys.empty()) {
@@ -964,6 +1025,7 @@ std::string ParamSet::describe(const std::string& name) const {
   return st.raw;
 }
 
+// The help text, made from the table above.
 void ParamSet::printHelp(bool full) {
   std::printf(
       "Mandelbulb -> OpenVDB volume generator %s\n\n"

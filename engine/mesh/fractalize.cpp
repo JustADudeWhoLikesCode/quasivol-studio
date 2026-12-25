@@ -21,6 +21,7 @@ Vec3f outwards(const DenseField& f, const Vec3f& p) {
 
 }  // namespace
 
+// Prepares what stays the same in every frame: the pictures of the fractal and where they lie.
 Fractalizer::Fractalizer(const FractalizeSetup& s) : s_(s) {
   if (s_.layout != ReliefLayout::Separate) {
     if (!s_.map || !s_.picture || s_.limit < 1e-4) s_.picture.reset();
@@ -64,6 +65,7 @@ Fractalizer::Fractalizer(const FractalizeSetup& s) : s_(s) {
   for (const auto& l : in) list_.insert(list_.end(), l.begin(), l.end()), first_.push_back(uint32_t(list_.size()));
 }
 
+// The height at a point of the surface, from every fractal that covers it.
 float Fractalizer::relief(const Vec3f& on, const Vec3f& out, float& colour, float& slope) const {
   size_t c = 0;
   for (int a = 0; a < 3; ++a) c = c * size_t(n_[a]) + size_t(std::clamp(int(std::floor((on[a] - lo_[a]) / cell_)), 0, n_[a] - 1));
@@ -93,6 +95,7 @@ float Fractalizer::relief(const Vec3f& on, const Vec3f& out, float& colour, floa
   return up - down;
 }
 
+// The same for a relief that is laid by a UV map or around the whole mesh.
 float Fractalizer::mapped(const Vec3f& on, float& colour, float& slope) const {
   const SurfaceMap& M = *s_.map;
   MeshTree::Hit hit;
@@ -120,6 +123,7 @@ float Fractalizer::mapped(const Vec3f& on, float& colour, float& slope) const {
   return s_.side == ReliefSide::Press ? -h : s_.side == ReliefSide::Both ? 2 * h - 1 : h;
 }
 
+// One point of space: its distance to the mesh, moved by the relief, with the holes cut out.
 FractalizeResult Fractalizer::at(double X, double Y, double Z) const {
   const Vec3f p{float((X - s_.offset[0]) * s_.toMesh), float((Y - s_.offset[1]) * s_.toMesh), float((Z - s_.offset[2]) * s_.toMesh)};
   const float unit = float(1 / s_.toMesh), most = s_.picture ? float(s_.limit) : 0, D = float(s_.depth);
