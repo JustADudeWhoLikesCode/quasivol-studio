@@ -24,7 +24,20 @@ It works **offline**. Nothing is sent anywhere: the window is a page that the pr
 
 ## Start
 
-There are no ready-made downloads yet; [building it](#build) takes about a minute. Then:
+**[Download it](https://github.com/JustADudeWhoLikesCode/quasivol-studio/releases/latest)**, one file for each system:
+
+| | File | Then |
+| --- | --- | --- |
+| Mac | `…-mac.dmg` | Open it and drag the app onto **Applications**. |
+| Windows | `…-windows-x64.exe` | Open it. It needs no administrator, and can be removed in **Settings > Apps**. |
+| Linux | `…-linux-x86_64.AppImage` | Allow it to run (**Properties > Executable as Program**, or `chmod +x`) and open it. |
+| Debian, Ubuntu | `…_amd64.deb` | `sudo apt install ./quasivol-studio_*.deb` |
+
+The files aren't signed with a paid certificate, so the first start needs a yes from you. Mac: try to open it, then choose **Open Anyway** in
+**System Settings > Privacy & Security**. Windows: **More info > Run anyway**. You can also [build it yourself](#build), which takes about a minute.
+
+
+Then:
 
 1. Open an example from the **Examples** menu, or stay with the Mandelbulb you see.
 2. Go through the pages at the top from left to right. **Fractal**: move the sliders, the sketch follows at once.
@@ -75,6 +88,8 @@ dist/quasivol-studio/install.sh     # adds it to your applications menu
 ```
 
 **Update** later with `git checkout main && git pull`, then build and install again.
+
+`make installer` (on Windows `.\build.ps1 -Package`) makes the files to share.
 
 `make test` (or `python3 tests/run.py`) runs the checks. They take less than a minute, and one of them runs with the network switched off.
 

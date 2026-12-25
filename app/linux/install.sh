@@ -24,25 +24,7 @@ mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$base/applications" "$base/mime/
 rm -rf "$target"
 cp -R "$here" "$target"
 ln -sf "$target/quasivol" "$HOME/.local/bin/quasivol"
-cat > "$entry" <<D
-[Desktop Entry]
-Type=Application
-Name=QuasiVol Studio
-Comment=Make, bake and render volume fractals
-Exec="$target/quasivol" open %f
-Icon=$target/quasivol-studio.png
-Terminal=false
-Categories=Graphics;3DGraphics;
-MimeType=application/x-quasivol;
-D
-cat > "$mime" <<'M'
-<?xml version="1.0" encoding="UTF-8"?>
-<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
-  <mime-type type="application/x-quasivol">
-    <comment>QuasiVol Studio project</comment>
-    <glob pattern="*.quasi"/>
-  </mime-type>
-</mime-info>
-M
+sed -e "s|^Exec=quasivol |Exec=\"$target/quasivol\" |" -e "s|^Icon=.*|Icon=$target/quasivol-studio.png|" "$target/quasivol-studio.desktop" > "$entry"
+cp "$target/quasivol-studio.xml" "$mime"
 refresh
 echo "Installed. Open QuasiVol Studio from the applications menu, or run: quasivol"

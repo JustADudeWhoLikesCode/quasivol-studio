@@ -24,8 +24,16 @@ if [ "$(uname -s)" = Darwin ]; then
   resources "$APP/Contents/Resources"
   sed "s/@VERSION@/$VERSION/g" app/macos/Info.plist > "$APP/Contents/Info.plist"
   cp app/macos/icon.icns "$APP/Contents/Resources/"
-  cp build/quasivol "$APP/Contents/MacOS/quasivol"
-  swiftc -O -swift-version 5 -target "$(uname -m)-apple-macosx13.3" -o "$APP/Contents/MacOS/QuasiVol Studio" app/macos/main.swift
+  window() { swiftc -O -swift-version 5 -target "$1-apple-macosx13.3" -o "$2" app/macos/main.swift; }
+  if [ -n "${UNIVERSAL:-}" ]; then  # for Apple and Intel chips; from "make installer"
+    lipo -create build/quasivol "$UNIVERSAL" -output "$APP/Contents/MacOS/quasivol"
+    window arm64 build/window-arm64
+    window x86_64 build/window-x86_64
+    lipo -create build/window-arm64 build/window-x86_64 -output "$APP/Contents/MacOS/QuasiVol Studio"
+  else
+    cp build/quasivol "$APP/Contents/MacOS/quasivol"
+    window "$(uname -m)" "$APP/Contents/MacOS/QuasiVol Studio"
+  fi
   # Signed for this computer only. Set SIGN_IDENTITY to a Developer ID to give the app to others.
   codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" --entitlements app/macos/entitlements.plist "$APP/Contents/MacOS/quasivol" 2>/dev/null
   codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" --entitlements app/macos/entitlements.plist "$APP" 2>/dev/null
@@ -37,7 +45,7 @@ else
   mkdir -p "$D"
   resources "$D"
   cp build/quasivol "$D/"
-  cp app/linux/quasivol-studio.png app/linux/install.sh "$D/"
+  cp app/linux/quasivol-studio.png app/linux/quasivol-studio.desktop app/linux/quasivol-studio.xml app/linux/install.sh "$D/"
   chmod +x "$D/install.sh" "$D/quasivol"
   T="dist/quasivol-studio-$VERSION-linux-$(uname -m).tar.gz"
   tar -C dist -czf "$T" quasivol-studio

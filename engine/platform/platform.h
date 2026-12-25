@@ -113,6 +113,10 @@ std::string findProgram(const std::string& name);
 // Runs a command to the end and returns its output.
 int runCommand(const std::vector<std::string>& argv, std::string& output, const std::string& cwd = "");
 void openInBrowser(const std::string& url);
+// The page in a window of its own, without tabs and buttons of a browser: with Edge, Chrome or a relative
+// of them, and a profile of its own in `profile`. The process ends when the window is closed.
+// Null if there is none of them, and always on a Mac, where the app has its own window.
+std::unique_ptr<Process> openWindow(const std::string& url, const std::string& profile);
 void showInFileManager(const std::string& path);
 
 // ---- the system's own file window. Returns false if there is none to use.

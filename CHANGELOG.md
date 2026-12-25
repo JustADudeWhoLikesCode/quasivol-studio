@@ -1,5 +1,10 @@
 # Changes
 
+## Next
+
+* **Ready-made apps**: a disk image for Macs with Apple and Intel chips, a setup program for Windows, and an AppImage and a .deb for Linux.
+* On Windows and Linux the app has a window of its own instead of a page in your browser.
+
 ## 0.1.3
 
 * **Fractalize is new.** Flat fractals (Newton, Julia, Mandelbrot, Burning ship, Tricorn, Sierpinski carpet, or a program of yours in Python, C++ or Lean)

@@ -39,7 +39,7 @@ int main(int argc, char** argv) {
   const std::vector<std::string> args(argv + std::min(argc, 2), argv + argc);
   try {
     if (cmd == "serve") return qv::serveMain(args);
-    if (cmd == "open") return qv::serveMain(args.empty() || args[0].empty() ? std::vector<std::string>{} : std::vector<std::string>{"--file", args[0]});
+    if (cmd == "open") return qv::serveMain(args.empty() || args[0].empty() ? std::vector<std::string>{"--window"} : std::vector<std::string>{"--window", "--file", args[0]});
     if (cmd.size() > 6 && cmd.compare(cmd.size() - 6, 6, ".quasi") == 0) return qv::serveMain({"--file", cmd});
     if (cmd == "bake") return bakeMain(argc - 1, argv + 1);
     if (cmd == "render") return qv::renderMain(args);

@@ -16,7 +16,7 @@ The [README](../README.md#build) says how to build the app.
 * **Linux**: run `install.sh` in the folder. `install.sh --remove` removes it again.
 * **Windows**: start `QuasiVol Studio.exe`, or run `install.ps1` to have it in the Start menu.
 
-On Linux and Windows the window is a page in your browser. Closing the page ends the program.
+On Linux and Windows the window is drawn by Edge, Chrome or Chromium, apart from your own tabs and settings; without one of them it is a page in your browser. Closing it ends the program.
 
 ### Update
 

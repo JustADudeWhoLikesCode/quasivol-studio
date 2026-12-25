@@ -34,6 +34,10 @@ Sobotka's AgX; its curve was fitted to colors measured in Blender.
 | --- | --- |
 | [zlib](https://zlib.net), by Jean-loup Gailly and Mark Adler. Part of macOS and Linux; built into the Windows program | zlib |
 
+The downloads also contain the standard libraries of their compilers: GNU's libstdc++ on Linux (GPL 3 with the runtime library exception,
+which allows this) and Microsoft's C++ library on Windows. The AppImage starts with the
+[AppImage runtime](https://github.com/AppImage/type2-runtime) (MIT), which contains libfuse (LGPL 2.1), squashfuse (BSD), zstd (BSD) and zlib.
+
 ## Used if you have it, never included
 
 | What | For | License |

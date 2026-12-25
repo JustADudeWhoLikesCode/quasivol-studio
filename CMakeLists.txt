@@ -11,6 +11,10 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 option(NATIVE "Tune for this computer only" OFF)
 
+# Windows: Microsoft's libraries go into the program, as not every computer has them.
+set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
+
 find_package(Threads REQUIRED)
 find_package(ZLIB)
 if(NOT ZLIB_FOUND)
@@ -61,4 +65,10 @@ elseif(WIN32)
   set_target_properties(launcher PROPERTIES OUTPUT_NAME "QuasiVol Studio")
   target_compile_features(launcher PRIVATE cxx_std_20)
   target_compile_definitions(launcher PRIVATE UNICODE _UNICODE)
+  # The start of the setup program; build.ps1 adds the app to it.
+  file(STRINGS engine/version.h QV_VERSION REGEX "kVersion = ")
+  string(REGEX REPLACE ".*\"(.*)\".*" "\\1" QV_VERSION "${QV_VERSION}")
+  add_executable(setup WIN32 app/windows/setup.cpp app/windows/quasivol.rc app/windows/setup.manifest)
+  target_compile_features(setup PRIVATE cxx_std_20)
+  target_compile_definitions(setup PRIVATE UNICODE _UNICODE NOMINMAX "QV_VERSION=L\"${QV_VERSION}\"")
 endif()

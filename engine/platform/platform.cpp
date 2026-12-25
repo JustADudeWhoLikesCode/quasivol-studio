@@ -700,6 +700,24 @@ void showInFileManager(const std::string& p) { launch({"xdg-open", isDir(p) ? p 
 #endif
 #endif
 
+std::unique_ptr<Process> openWindow(const std::string& url, const std::string& profile) {
+  std::string program = env("QUASIVOL_WINDOW");  // another browser of this family
+#ifdef _WIN32
+  for (const char* place : {"ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"})
+    for (const char* name : {"Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe"})
+      if (const std::string p = env(place).empty() ? "" : joinPath(env(place), name); program.empty() && !p.empty() && exists(p)) program = p;
+#elif !defined(__APPLE__)
+  for (const char* name : {"google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "microsoft-edge-stable", "microsoft-edge", "brave-browser"})
+    if (program.empty()) program = findProgram(name);
+#endif
+  if (program.empty()) return nullptr;
+  std::string err;
+  // It shows only this page, so nothing of the browser's own needs the internet.
+  return Process::start({program, "--app=" + url, "--user-data-dir=" + profile, "--window-size=1440,900", "--class=quasivol-studio", "--no-first-run", "--no-default-browser-check", "--disable-sync",
+                         "--disable-extensions", "--disable-default-apps", "--disable-background-networking", "--disable-component-update", "--disable-features=Translate"},
+                        {}, err);
+}
+
 bool Process::readExact(void* p, size_t n) {
   char* c = static_cast<char*>(p);
   while (n) {

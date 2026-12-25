@@ -922,6 +922,7 @@ class Studio {
 const char* kUsage = R"(usage: quasivol [serve] [options]     open the app in a web browser
 
   --port N       use this port (default: any free one)
+  --window       open it in a window of its own, if Edge, Chrome or Chromium is there
   --no-open      print the address instead of opening a browser
   --stay         keep running after the page is closed
   --app          for wrapper apps: print the address, end when the input closes
@@ -959,12 +960,13 @@ std::string findBlender() {
 int serveMain(const std::vector<std::string>& args) {
   int port = 0;
   std::string file;
-  bool openPage = true, stay = false, app = false;
+  bool openPage = true, stay = false, app = false, ownWindow = false;
   for (size_t i = 0; i < args.size(); i++) {
     if (args[i] == "--port" && i + 1 < args.size()) port = std::atoi(args[++i].c_str());
     else if (args[i] == "--file" && i + 1 < args.size()) file = absolutePath(args[++i]);
     else if (args[i] == "--no-open") openPage = false;
     else if (args[i] == "--stay") stay = true;
+    else if (args[i] == "--window") ownWindow = true;
     else if (args[i] == "--app") app = true, openPage = false;
     else return std::fputs(kUsage, args[i] == "--help" || args[i] == "-h" ? stdout : stderr), args[i] == "--help" || args[i] == "-h" ? 0 : 2;
   }
@@ -989,7 +991,10 @@ int serveMain(const std::vector<std::string>& args) {
   std::thread([] { server.run([](const HttpRequest& q) { return studio.handle(q); }); }).detach();
   std::printf("%s%s\n", app ? "" : "QuasiVol Studio is running at ", url.c_str());
   std::fflush(stdout);
-  if (openPage) openInBrowser(url);
+  const double opened = now();
+  std::unique_ptr<Process> window;
+  if (openPage && ownWindow) window = openWindow(url, joinPath(dataDir(), "window"));
+  if (openPage && !window) openInBrowser(url);
   if (app)
     std::thread([] {
       char c;
@@ -1000,6 +1005,17 @@ int serveMain(const std::vector<std::string>& args) {
   while (!quit) {
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     if (!app && !stay && !studio.busy() && now() - studio.lastRequest > 180) break;
+    if (window && !window->running()) {
+      // Closed: a bake that is still running is finished first.
+      if (now() - opened > 4 && studio.lastRequest > opened) {
+        if (!studio.busy()) break;
+        continue;
+      }
+      // At once: either a window that was open already has taken the page over, or it didn't work.
+      if (now() - opened < 6 && studio.lastRequest <= opened) continue;
+      if (studio.lastRequest <= opened) openInBrowser(url);
+      window.reset();
+    }
   }
   studio.shutDown();
   std::error_code ec;

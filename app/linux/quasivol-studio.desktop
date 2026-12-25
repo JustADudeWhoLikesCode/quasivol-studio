@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=QuasiVol Studio
+Comment=Make, bake and render volume fractals
+Exec=quasivol open %f
+Icon=quasivol-studio
+Terminal=false
+Categories=Graphics;3DGraphics;
+MimeType=application/x-quasivol;
+StartupWMClass=quasivol-studio
