@@ -159,6 +159,17 @@ for (const x of [h, again]) {
   for (let i = states.length - 2; i >= 0; i--) { d = x.step(d, true); if (bare(d) !== states[i]) { check("undo", false, "step " + i); break; } }
   for (let i = 1; i < states.length; i++) { d = x.step(d, false); if (bare(d) !== states[i]) { check("redo", false, "step " + i); break; } }
 }
+// Autosave or a finished bake in the middle of a drag: the drag stays one step.
+{
+  const d = { x: 60, bake: "" }, one = new History(() => ({ bytes: 1e6, steps: 100 }));
+  one.adopt(d); one.begin(d); d.x = 66;
+  const kept = one.save(d); d.x = 80;
+  one.quietly(d, () => { d.bake = "new"; }); d.x = 90;
+  if (kept.past.length !== 1 || !new History(() => ({ bytes: 1e6, steps: 100 })).load({ x: 66, bake: "" }, kept)) throw new Error("an edit that is going on isn't kept");
+  const back = one.step(d, true);
+  if (back.x !== 60 || back.bake !== "new" || one.past.length) throw new Error("something in the background cuts an edit in two: " + JSON.stringify(back));
+  if (one.step(back, false).x !== 90) throw new Error("redo after that is wrong");
+}
 const small = new History(() => ({ bytes: 3000, steps: 500 }));
 doc = structuredClone(start); small.clear(doc);
 for (let i = 0; i < 300; i++) { small.begin(doc); edits[R(edits.length) | 0](doc); small.flush(doc); }

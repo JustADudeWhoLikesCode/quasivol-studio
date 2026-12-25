@@ -74,6 +74,13 @@ export class History {
   begin(doc, before) { this.flush(before || doc); this.pending = true; this.future = []; }
   // Takes over changes that aren't an edit, such as the name of a finished bake.
   adopt(doc) { this.mark = structuredClone(doc); }
+  // The same for changes that fn makes while an edit may be going on: that edit stays one step.
+  quietly(doc, fn) {
+    const before = structuredClone(doc);
+    fn();
+    if (!this.mark) return this.adopt(doc);
+    try { const next = structuredClone(this.mark); apply(next, diff(before, doc)); this.mark = next; } catch (e) { this.flush(before); this.adopt(doc); }
+  }
   step(doc, back) {
     this.flush(doc);
     const from = back ? this.past : this.future, to = back ? this.future : this.past, s = from.pop();
@@ -84,7 +91,11 @@ export class History {
     this.mark = structuredClone(next);
     return next;
   }
-  save(doc) { this.flush(doc); return { v: 1, past: this.past.map(s => s.changes), future: this.future.map(s => s.changes) }; }
+  // What is kept for the next time. An edit may be going on, such as a drag, so this leaves it open.
+  save(doc) {
+    const now = this.mark ? diff(this.mark, doc) : [];
+    return { v: 1, past: [...this.past.map(s => s.changes), ...(now.length ? [structuredClone(now)] : [])], future: this.future.map(s => s.changes) };
+  }
   // Uses a saved history if it really belongs to this document.
   load(doc, h) {
     this.clear(doc);

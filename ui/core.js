@@ -142,7 +142,7 @@ const go = back => {
 export const undo = () => go(true), redo = () => go(false);
 export function clearUndo() { history.clear(S.doc); lastEdit.key = null; }
 // For changes that aren't edits, such as a finished bake: undo leaves them alone.
-export function quietly(fn) { history.flush(S.doc); fn(); history.adopt(S.doc); }
+export function quietly(fn) { history.quietly(S.doc, fn); }
 
 // The settings panel uses the same controls for the defaults of new projects.
 // While one of those is read or changed, S.doc is that set of defaults.
