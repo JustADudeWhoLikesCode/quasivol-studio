@@ -8,7 +8,7 @@ Make fractals as real volumes, light them, and render them. For Mac, Linux and W
 
 * **Calculate** Mandelbulbs, Julia sets and formulas of your own, in **C++, Python or Lean 4**, and save them as OpenVDB.
 * **Fractalize** any mesh, still or animated: from `.blend`, FBX, OBJ, glTF and more, into a fractal that keeps its form and moves with it.
-* **Animate** every value with keyframes in a graph editor that works like Blender's, or with a formula such as `2 + 10*t`.
+* **Animate** every value on a timeline and in a graph editor that works like Blender's, or with a formula such as `2 + 10*t`.
 * **Render** with a built-in path tracer: material nodes, lights, skies and HDRI pictures, transparent backgrounds,
   PNG, TIFF, JPEG and OpenEXR.
 * **Move on** to **Blender** or **Maya**: volumes, material, lights, camera and motion go with you.
@@ -71,6 +71,8 @@ dist/quasivol-studio/install.sh     # adds it to your applications menu
 ```powershell
 .\build.ps1 -Package      # dist\quasivol-studio, and a .zip of it
 ```
+
+**Update** later with `git checkout main && git pull`, then build and install again.
 
 `make test` (or `python3 tests/run.py`) runs the checks. They take less than a minute, and one of them runs with the network switched off.
 

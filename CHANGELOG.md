@@ -1,5 +1,12 @@
 # Changes
 
+## Not released yet
+
+* **Timeline**: the keyframes of everything that moves, in rows. Drag, copy and delete them, and drag the first and last frame.
+* **Scene Config**: a panel of its own for the frame rate, the range of frames, playback, the display of time and the picture size.
+* Frame rates such as 23.976 and 29.97, also in videos, Blender and Maya.
+* Fixed: moving two keyframes of an object onto the same frame while fitting them to a new range kept both.
+
 ## 0.1.0
 
 The first version. It joins a fractal baker and a volume renderer in one program.

@@ -215,7 +215,7 @@ void FrameSource::openZip(const std::string& prefix) {
   Json m;
   std::string err;
   if (!Json::parse(outer_->read(manifest)->text(), m, err)) throw Error("The manifest in " + fileName(path_) + " can't be read: " + err);
-  fps = m["fps"].integer(0);
+  fps = m["fps"].number(0);
   for (const Json& f : m["frames"].items()) places_[f["frame"].integer()] = {"", f["zip"].string(), f["file"].string()};
   for (const Json& a : m["archives"].items()) {
     const std::string zip = a["zip"].string();

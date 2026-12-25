@@ -132,7 +132,8 @@ export function commitCurve(key) {
 export const eachSel = fn => { for (const key of editable()) for (const k of C()[key].keys) if (k.s || k.sl || k.sr) fn(k, C()[key], key); };
 export function changed(keys) { for (const k of keys || Object.keys(C())) commitCurve(k); touch(); }
 // Moves all keyframes so that a range of frames becomes another one.
-export function stretchKeys(a0, b0, a1, b1) {
+// more: another change that belongs to the same undo step.
+export function stretchKeys(a0, b0, a1, b1, more) {
   const at = f => a1 + (f - a0) * (b1 - a1) / Math.max(b0 - a0, 1e-6);
   edit(null, () => {
     for (const [key, c] of Object.entries(C())) {
@@ -140,7 +141,12 @@ export function stretchKeys(a0, b0, a1, b1) {
       commitCurve(key);
     }
     const s = S.doc.scene;
-    for (const o of [...s.volumes, ...s.lights, s.camera]) for (const k of o.keys || []) k.frame = Math.round(at(k.frame));
+    for (const o of [...s.volumes, ...s.lights, s.camera]) {
+      const held = new Map();  // two keyframes can end on the same frame
+      for (const k of o.keys || []) { k.frame = Math.round(at(k.frame)); held.set(k.frame, k); }
+      if (o.keys) o.keys = [...held.values()];
+    }
+    more?.();
   }, true);
 }
 export const lastKeys = () => { const s = S.doc.scene, f = [...Object.values(C()).flatMap(c => c.keys.map(k => k.f)), ...[...s.volumes, ...s.lights, s.camera].flatMap(o => (o.keys || []).map(k => k.frame))]; return f.length ? [Math.min(...f), Math.max(...f)] : null; };
@@ -187,7 +193,7 @@ export function toggleKey(key) {
   A.ch = key;
   changed();
 }
-function removeKeys(key, test) {
+export function removeKeys(key, test) {
   const c = C()[key], now = round4(valueAt(key));
   c.keys = c.keys.filter(k => !test(k));
   if (!c.keys.length) { delete C()[key]; put(key, String(now)); synced[key] = chanText(key); }

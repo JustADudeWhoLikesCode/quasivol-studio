@@ -9,6 +9,7 @@ import { lookFrom } from "./sketch.js";
 import { fitView } from "./graph.js";
 import { editorOf, showEditor } from "./layout.js";
 import { openGuide } from "./guide.js";
+import { cleanRate } from "./time.js";
 
 // A setting that can move: slider, number, a diamond for keyframes, and a
 // button to type a formula instead.
@@ -58,10 +59,6 @@ const custom_ = () => get("engine") !== "cpp" || !!get("kernel");
 // The same setting as a plain number, for the defaults of new projects.
 const still = (key, more = {}) => { const c = CHANNELS[key]; return number({ label: c.label, min: c.min, max: c.max, step: c.step, unit: c.unit, adv: c.adv, hint: c.hint, ...more, get: () => +get(key), set: v => edit(null, () => put(key, String(within(key, v)))) }); };
 export const channelRow = defaults => (defaults ? still : movingRow);
-export function startRows() {
-  const t = (k, o) => number({ slider: false, step: 1, whole: true, ...o, get: () => T()[k], set: v => edit(null, () => { T()[k] = v; if (T().end < T().start) T()[k === "start" ? "end" : "start"] = v; }) });
-  return [new Panel("Time", [check({ label: "Start with an animated fractal", get: isAnim, set: v => edit(null, () => { setAnimated(v); }) }), t("fps", { label: "Frames per second", min: 1, max: 240 }), t("start", { label: "First frame", min: -100000 }), t("end", { label: "Last frame", min: -100000 })])];
-}
 
 // ---------- formulas in files ----------
 // Values a formula looks good with, as long as nothing was changed by hand. Those of the one before go back.
@@ -139,7 +136,7 @@ export function applyCube(d) {
   if (!p || !kinds.every(k => vec(p[k]))) throw new Error("It has no position, rotation and scale.");
   const keys = (p.keys || []).filter(k => Number.isFinite(k.frame) && kinds.every(n => vec(k[n]))).sort((a, b) => a.frame - b.frame), moves = keys.length > 1;
   edit(null, () => {
-    if (moves && !isAnim()) { F().animated = true; T().start = Math.ceil(keys[0].frame); T().end = Math.floor(keys[keys.length - 1].frame); if (p.fps > 0) T().fps = Math.round(p.fps); }
+    if (moves && !isAnim()) { F().animated = true; T().start = Math.ceil(keys[0].frame); T().end = Math.floor(keys[keys.length - 1].frame); if (p.fps > 0) T().fps = cleanRate(p.fps); }
     ["rotation_x", "rotation_y", "rotation_z"].forEach((key, i) => {
       delete C()[key];
       if (moves && keys.some(k => Math.abs(k.rotation[i] - keys[0].rotation[i]) > 1e-6)) {
@@ -226,7 +223,7 @@ function applyMesh(d, file, object) {
   edit(null, () => {
     put("mesh", d.mesh);
     F().mesh = { file, object, frames: d.frames, triangles: d.triangles, follows: d.follows };
-    if (moves && follow) { F().animated = true; T().start = 1; T().end = d.frames; if (d.fps > 0) T().fps = Math.max(1, Math.round(d.fps)); S.frame = 1; }
+    if (moves && follow) { F().animated = true; T().start = 1; T().end = d.frames; if (d.fps > 0) T().fps = cleanRate(d.fps); S.frame = 1; }
     else if (!moves && follow && before?.frames > 1) setAnimated(false);
     syncCurves();
   }, true);

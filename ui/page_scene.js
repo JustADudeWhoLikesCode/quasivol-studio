@@ -4,6 +4,7 @@ import { S, h, api, edit, emit, on, refresh, toast, complain, pick, baseName, di
 import { Panel, number, vector, select, check, text, path, color, note, buttons, custom, field } from "./controls.js";
 import { selected, transformOf, valueOf, setTransform, toggleObjectKey, fractalVolume, frameSoon, isBaked, View, toggleCamera, cameraToView, lightPlace, besideOthers, everythingInView, focusDepth } from "./viewport.js";
 import { T } from "./channels.js";
+import { cleanRate } from "./time.js";
 
 const scene = () => S.doc.scene;
 const choose = id => { S.selection = id; emit("select"); refresh(true); };
@@ -21,7 +22,7 @@ export async function addVolume(file) {
     frameSoon();
     edit(null, () => {
       scene().volumes.push({ ...structuredClone(S.hello.defaults.volume), id, name: baseName(file).replace(/[_#.\- ]*\.\w+$/, "") || "Volume", path: file, graph });
-      if (info.sequence && T().end <= T().start) { T().start = info.frames.first; T().end = info.frames.last; if (info.fps) T().fps = info.fps; }
+      if (info.sequence && T().end <= T().start) { T().start = info.frames.first; T().end = info.frames.last; if (info.fps) T().fps = cleanRate(info.fps); }
       S.selection = id;
     }, true);
     added = id;
@@ -149,6 +150,5 @@ export function scenePanels() {
     ]));
   }
   if (s && s.kind !== "camera") out.push(new Panel("Edit", [buttons([{ label: "Duplicate", do: duplicateObject }, { label: "Delete", do: removeObject }])], { open: false }));
-  out.push(new Panel("Motion", [field(T, "interpolation", select, { names: "timeline.interpolation", label: "Between keyframes", options: [["smooth", "Smooth"], ["linear", "Straight"], ["constant", "Jump"]] })], { open: false }));
   return out;
 }

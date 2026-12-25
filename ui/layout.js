@@ -32,14 +32,15 @@ export function toggle(what) { sizes()[what] = !sizes()[what]; keep(); }
 export function resetLayout() { S.settings.layout = {}; keep(); }
 
 // Which editor is open below the picture, for each page. Without a choice of the
-// person's own: the graph editor while the fractal moves, the nodes on Shading.
-const usual = page => (page === "shading" ? "nodes" : page === "fractal" && S.doc && isAnim() ? "graph" : "");
+// person's own: the graph editor while the fractal moves, the timeline while objects do, the nodes on Shading.
+const objectsMove = () => { const s = S.doc?.scene; return !!s && [...s.volumes, ...s.lights, s.camera].some(o => o.keys?.length); };
+const usual = page => (page === "shading" ? "nodes" : page === "fractal" && S.doc && isAnim() ? "graph" : page === "scene" && objectsMove() ? "timeline" : "");
 export const editorOf = (page = S.page) => sizes().editor?.[page] ?? usual(page);
 export function showEditor(which, page = S.page) { sizes().editor = { ...sizes().editor, [page]: which }; keep(); }
 export const switchEditor = which => showEditor(editorOf() === which ? "" : which);
 // Closes what is open, or opens what was open last.
 let last = {};
-export function toggleEditor() { const now = editorOf(); if (now) last[S.page] = now; showEditor(now ? "" : last[S.page] || (S.page === "shading" ? "nodes" : "graph")); }
+export function toggleEditor() { const now = editorOf(); if (now) last[S.page] = now; showEditor(now ? "" : last[S.page] || (S.page === "shading" ? "nodes" : S.page === "fractal" ? "graph" : "timeline")); }
 // Somebody who starts to animate wants to see the curve.
 on("animate", () => { const e = sizes().editor; if (e?.fractal === "") delete e.fractal; });
 

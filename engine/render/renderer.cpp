@@ -414,7 +414,7 @@ void Renderer::buildBounds(Volume& s, int index, const Scene& scene, const Cance
   BuildArgs a;
   a.volume = uint32_t(index);
   a.frame = frame;
-  a.time = frame / float(std::max(1, scene.timeline.fps));
+  a.time = frame / std::max(1.0f, scene.timeline.fps);
   pieces("buildMajorant", s.cells(), 1 << 21, cancel, [&](uint32_t first) {
     a.first = first;
     return Args().set(0, volumeBuffer_).value(1, a);
@@ -484,7 +484,7 @@ void Renderer::buildEmission(const Scene& scene, const CancelFlag* cancel, const
       ProxyArgs a;
       a.volume = uint32_t(vi), a.capacity = uint32_t(room);
       a.dim = {d[0], d[1], d[2]};
-      a.size = size, a.frame = frame, a.time = frame / float(std::max(1, scene.timeline.fps));
+      a.size = size, a.frame = frame, a.time = frame / std::max(1.0f, scene.timeline.fps);
       pieces("buildProxy", total, 1 << 22, cancel, [&](uint32_t first) {
         a.first = first;
         return Args().set(0, volumeBuffer_).value(1, a).set(2, counter).set(3, out);
@@ -609,7 +609,7 @@ void Renderer::fillFrame(const Scene& s, int width, int height) {
   f.shadowStepRate = std::max(0.05f, r.shadowStepRate);
   f.maxSteps = uint32_t(std::max(1, r.maxSteps));
   f.frame = float(s.timeline.current);
-  f.time = f.frame / float(std::max(1, s.timeline.fps));
+  f.time = f.frame / std::max(1.0f, s.timeline.fps);
   frame_ = f;
 }
 

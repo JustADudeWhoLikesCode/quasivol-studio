@@ -64,7 +64,7 @@ class FrameSource {
   explicit FrameSource(const std::string& path);
   std::string summary;
   std::vector<int> frames;
-  int fps = 0;
+  double fps = 0;
   bool isSequence() const { return frames.size() > 1; }
   // The stored frame to show at a time. False: the volume is empty then.
   bool stored(int frame, SequenceEnd end, int& out) const;

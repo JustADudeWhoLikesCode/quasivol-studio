@@ -1,7 +1,7 @@
 # Keyboard shortcuts
 
-All of them can be changed under Edit > Settings > Keyboard. The lists for the graph editor, the scene view and
-the material nodes work while the pointer is over that part of the window. `Ctrl/⌘` is Command on a Mac and Ctrl
+All of them can be changed under Edit > Settings > Keyboard. The lists for the timeline, the graph editor, the scene
+view and the material nodes work while the pointer is over that part of the window. `Ctrl/⌘` is Command on a Mac and Ctrl
 elsewhere; `Alt/⌥` is Option on a Mac.
 
 ## Everywhere
@@ -28,6 +28,8 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `Alt/⌥ + 5` or `Ctrl/⌘ + 5` | Render page |
 | `P` | Switch between sketch and volume |
 | `Ctrl/⌘ + \` | Show or hide the side panel |
+| `Alt/⌥ + S` | Scene Config |
+| `Alt/⌥ + T` or `Shift + F12` | Timeline |
 | `Alt/⌥ + G` or `Shift + F6` | Graph editor |
 | `Alt/⌥ + W` or `Shift + F3` | Material nodes |
 | `Shift + Ctrl/⌘ + \` | Show or hide the bottom editor |
@@ -51,6 +53,28 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `?` or `Shift + F1` | Keyboard shortcuts |
 |  | Get the Blender add-on |
 |  | Get the Maya tools |
+
+## Timeline
+
+| Keys | What it does |
+| --- | --- |
+| `Home` | Show everything |
+| `.` | Show the selected keyframes |
+| `=` | Zoom in |
+| `-` | Zoom out |
+| `A` | Select all |
+| `Alt/⌥ + A` | Select nothing |
+| `K` | Select everything on the same frames |
+| `[` | Select before the current frame |
+| `]` | Select after the current frame |
+| `I` | Add a keyframe |
+| `Shift + D` | Copy to the current frame |
+| `X` or `Delete` or `Backspace` | Delete |
+| `Alt/⌥ + Left` | One frame earlier |
+| `Alt/⌥ + Right` | One frame later |
+| `Ctrl/⌘ + Home` | Start the range here |
+| `Ctrl/⌘ + End` | End the range here |
+| `Alt/⌥ + F` | Fit the range to the keyframes |
 
 ## Graph editor
 

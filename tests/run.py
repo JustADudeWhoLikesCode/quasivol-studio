@@ -252,6 +252,56 @@ def check_first_start():
         s.close()
 
 
+def check_timeline():
+    """Uses the timeline and Scene Config with the mouse and the keyboard."""
+    if not browser.find():
+        raise Skip("needs Chrome, Chromium or Edge")
+    s, page = Server(), None
+    try:
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        page.wait(lambda: page.js("return document.body.classList.contains('ready')"), 30, "the page didn't get ready")
+        page.js("""const c = await import('/channels.js'), core = await import('/core.js'), v = await import('/viewport.js'), rest = () => new Promise(f => setTimeout(f, 150));
+            Object.assign(window, { c, core, rest }); c.startCurve('power', 8, 5); await rest();
+            c.setFrame(60); core.S.selection = 'camera'; v.toggleObjectKey(v.selected('camera')); await rest();
+            const b = document.querySelector('#editors [data-v=timeline]'); if (b.getAttribute('aria-expanded') !== 'true') b.click(); await rest();""")
+        keys = lambda: page.js("await rest(); return [c.C().power.keys.map(k => k.f), core.S.doc.scene.camera.keys.map(k => k.frame), [c.T().start, c.T().end]]")
+        left, top, width = page.js("const r = document.querySelector('#tc').getBoundingClientRect(); return [r.left, r.top, r.width]")
+
+        def drag(a, b, y, x=lambda f: left + 10 + (f - 1 + 2.38) / 123.76 * (width - 20)):
+            for kind, f in (("mouseMoved", a), ("mousePressed", a), *(("mouseMoved", a + (b - a) * i / 5) for i in range(1, 6)), ("mouseReleased", b)):
+                page.call("Input.dispatchMouseEvent", type=kind, x=x(f), y=top + y, button="left", buttons=int(kind != "mouseReleased"), clickCount=1)
+
+        def key(name, code, number, held=0):
+            for kind in ("keyDown", "keyUp"):
+                page.call("Input.dispatchKeyEvent", type=kind, key=name, code=code, windowsVirtualKeyCode=number, modifiers=held)
+
+        def now(what, *want):
+            got = keys()
+            need(got == list(want), f"{what}: {got} instead of {list(want)}")
+
+        now("the start", [1, 120], [60], [1, 120])
+        drag(120, 80, 40 + 24 * 1.5)
+        now("dragging a keyframe", [1, 80], [60], [1, 120])
+        drag(60, 90, 40 + 12)  # in the row for all, past another keyframe
+        now("dragging in the row for all", [1, 80], [90], [1, 120])
+        key("z", "KeyZ", 90, 4 if sys.platform == "darwin" else 2)
+        now("undo", [1, 80], [60], [1, 120])
+        drag(120.4, 100, 30)
+        now("dragging the end of the range", [1, 80], [60], [1, 100])
+        page.js("const t = await import('/time.js'); t.setRate(23.976); document.querySelector('#st_config').click(); await rest();")
+        need(page.js("return [...document.querySelectorAll('#panels select')].some(e => e.value === '23.976')"), "Scene Config doesn't show the frame rate")
+        bare = page.js("return [...document.querySelectorAll('button, input, select, .row, [role=option]')].filter(e => e.offsetParent && !e.closest('[data-tip], [title], #sketchbox, #view')).map(e => e.id || e.textContent)")
+        need(not bare, f"no description: {bare[:8]}")
+        file = os.path.join(folder("timeline"), "t.quasi")
+        saved = page.js(f"const path = {json.dumps(file)}; await core.api('save', {{ path, doc: core.S.doc }}); return (await core.api('open', {{ path }})).doc.scene.timeline.fps")
+        need(saved == 23.976, f"the frame rate isn't saved: {saved}")
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
+        s.close()
+
+
 def check_choices():
     # A name the engine doesn't know would silently leave the setting as it was.
     read = lambda *p: open(os.path.join(ROOT, *p), encoding="utf8").read()
@@ -260,7 +310,7 @@ def check_choices():
     for m in re.finditer(r"\b(" + "|".join(names) + r") (\w+) = ", read("engine", "studio", "scene.h")):
         kinds.setdefault(m[2], []).append(names[m[1]])
     seen = 0
-    for f in ("page_render.js", "page_scene.js"):
+    for f in ("page_render.js", "page_scene.js", "page_config.js"):
         for m in re.finditer(r'"(\w+)", select, \{(?:(?!options:).){0,200}options: (\[\[.*?\]\])', read("ui", f), re.S):
             offered = set(re.findall(r'\["([^"]*)"', m[2]))
             need(m[1] in kinds, f"{f}: the engine has no list for {m[1]}")

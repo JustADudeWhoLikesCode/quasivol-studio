@@ -1,12 +1,15 @@
 // Starts the page and ties its parts together.
 import { S, $, h, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast } from "./core.js";
-import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves, lastKeys, stretchKeys, put } from "./channels.js";
+import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves, put } from "./channels.js";
 import { initGraph, refreshGraph, fitView, graphModal, graphReady } from "./graph.js";
 import { initSketch, drawSketch, lookFrom } from "./sketch.js";
 import { View, initViewport, update, frames, frameSelected, toggleCamera, overlay, viewModal, selected, isBaked } from "./viewport.js";
 import { initCatalog, initNodes, refreshNodes, fitNodes } from "./nodes.js";
 import { fractalPanels } from "./page_fractal.js";
 import { bakePanels, bake } from "./page_bake.js";
+import { configPanels, forget } from "./page_config.js";
+import { initTimeline, drawTimeline, timelineModal } from "./timeline.js";
+import { setRange, setRate, rate, timecode, seconds } from "./time.js";
 import { scenePanels, removeObject, duplicateObject } from "./page_scene.js";
 import { renderPanels, shadingPanels, render } from "./page_render.js";
 import { drawJobs } from "./jobs.js";
@@ -29,7 +32,7 @@ let borrowed = false;  // the camera's view was only switched on for the Render 
 function setPage(p) {
   if (p === "render" && S.page !== "render" && !View.camera && S.doc) View.camera = borrowed = true;
   else if (p !== "render" && borrowed) { if (View.camera) View.camera = false; borrowed = false; }
-  S.page = p;
+  S.page = p; S.config = false;
   for (const b of $("tabs").children) { b.setAttribute("aria-selected", b.dataset.page === p); b.tabIndex = b.dataset.page === p ? 0 : -1; }
   shape = "";
   refresh(true);
@@ -37,14 +40,22 @@ function setPage(p) {
 }
 on("loaded", () => { borrowed = S.page === "render"; if (borrowed) View.camera = true; });
 function buildPanels() {
-  const s = selected(), key = [S.page, S.selection, s && s.kind, s && s.o.kind, S.project].join();
+  const s = selected(), place = S.config ? "config" : S.page, key = [place, S.selection, s && s.kind, s && s.o.kind, S.project].join();
   if (key === shape) return;
   shape = key;
   for (const p of panels) opened[S.lastPage + p.title] = p.el.open;
-  S.lastPage = S.page;
-  panels = { fractal: fractalPanels, bake: bakePanels, scene: scenePanels, shading: shadingPanels, render: renderPanels }[S.page]();
-  for (const p of panels) if (opened[S.page + p.title] !== undefined) p.el.open = opened[S.page + p.title];
+  S.lastPage = place;
+  panels = { fractal: fractalPanels, bake: bakePanels, scene: scenePanels, shading: shadingPanels, render: renderPanels, config: configPanels }[place]();
+  for (const p of panels) if (opened[place + p.title] !== undefined) p.el.open = opened[place + p.title];
   $("panels").replaceChildren(...panels.map(p => p.el));
+  $("st_page").textContent = `${S.page[0].toUpperCase()}${S.page.slice(1)} settings`;
+  for (const [id, on] of [["st_page", !S.config], ["st_config", S.config]]) { $(id).setAttribute("aria-selected", !!on); $(id).tabIndex = on ? 0 : -1; }
+}
+// The side panel shows the settings of the page, or those of the whole scene.
+function showConfig(yes) {
+  S.config = yes;
+  if (yes && hidden("hideSide")) toggle("hideSide");
+  refresh(true); $("side").scrollTop = 0;
 }
 on("structure", () => S.doc && buildPanels());
 on("select", () => buildPanels());
@@ -53,11 +64,11 @@ on("open-panel", t => { opened["fractal" + t] = true; for (const p of panels) if
 on("change", () => {
   if (!S.doc) return;
   syncCurves();
-  const sketch = showsSketch(), open = editorOf(), graph = open === "graph", nodes = open === "nodes";
+  const sketch = showsSketch(), open = editorOf(), graph = open === "graph", nodes = open === "nodes", line = open === "timeline";
   const hadNodes = !$("nodes").classList.contains("hidden"), was = $("view").classList.contains("hidden");
   $("sketchbox").classList.toggle("hidden", !sketch); $("view").classList.toggle("hidden", sketch);
-  $("graphdock").classList.toggle("hidden", !graph); $("nodes").classList.toggle("hidden", !nodes);
-  $("dock").classList.toggle("off", !graph && !nodes); $("splitter").classList.toggle("off", !graph && !nodes);
+  $("graphdock").classList.toggle("hidden", !graph); $("nodes").classList.toggle("hidden", !nodes); $("tldock").classList.toggle("hidden", !line);
+  for (const id of ["dock", "splitter"]) $(id).classList.toggle("off", !graph && !nodes && !line);
   const moves = isAnim() || !onShape(), count = isAnim() ? CHANS.filter(isMoving).length : 0;
   for (const b of $("editors").querySelectorAll("button")) b.setAttribute("aria-expanded", b.dataset.v === open);
   $("ed_count").textContent = count || ""; tip($("ed_count"), count === 1 ? "One setting moves" : `${count} settings move`);
@@ -73,6 +84,7 @@ on("change", () => {
   drawTime();
   if (sketch) drawSketch(playing);
   if (graph) refreshGraph();
+  if (line) drawTimeline(playing);
   if (nodes) { refreshNodes(); if (!hadNodes) requestAnimationFrame(() => requestAnimationFrame(fitNodes)); }
   if (!sketch && was) { update(); frames(); }
   liveText();
@@ -111,7 +123,8 @@ on("live", liveText);
 function drawTime() {
   const [a, b] = frameRange(), same = (id, v) => { if ($(id) !== document.activeElement) $(id).value = v; };
   same("t_frame", S.frame); same("t_a", T().start); same("t_b", T().end); same("t_fps", T().fps);
-  $("t_play").textContent = playing ? "⏸" : "▶"; $("t_play").setAttribute("aria-label", playing ? "Pause" : "Play"); $("t_play").disabled = b <= a;
+  const other = T().display === "frames" ? "seconds" : T().display; $("t_time").textContent = b > a ? (other === "seconds" ? seconds : timecode)(S.frame) : "";
+  $("t_play").textContent = playing ? "⏸" : "▶"; $("t_play").setAttribute("aria-label", playing ? "Pause" : "Play"); $("t_config").setAttribute("aria-pressed", !!S.config); $("t_play").disabled = b <= a;
   const cv = $("track"), W = cv.clientWidth, H = cv.clientHeight, d = devicePixelRatio || 1;
   if (!W) return;
   if (cv.width !== Math.round(W * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
@@ -130,18 +143,22 @@ function keyFrames() {
 let t0 = 0, f0 = 1;
 function play(yes) {
   const [a, b] = frameRange();
-  playing = yes && b > a; t0 = performance.now(); f0 = S.frame;
+  playing = yes && b > a; t0 = performance.now(); f0 = Math.min(Math.max(S.frame, a), b);
+  if (playing && T().playback === "once" && f0 === b) f0 = a;
   if (playing) requestAnimationFrame(tick);
   refresh();
 }
 function tick(now) {
   if (!playing) return;
-  const [a, b] = frameRange(), n = b - a + 1, f = a + (((f0 - a + Math.floor((now - t0) / 1000 * (T().fps || 24))) % n) + n) % n;
+  const [a, b] = frameRange(), n = b - a + 1, how = T().playback, gone = Math.max(0, f0 - a + Math.floor((now - t0) / 1000 * rate() * (T().speed || 1)));
+  if (n < 2) return play(false);
+  const turn = 2 * n - 2, f = a + (how === "once" ? Math.min(gone, n - 1) : how === "bounce" ? (gone % turn < n ? gone % turn : turn - gone % turn) : gone % n);
   if (f !== S.frame) { S.frame = f; refresh(); }
+  if (how === "once" && f === b) return play(false);
   requestAnimationFrame(tick);
 }
 on("pause", () => play(false));
-on("loaded", () => { playing = false; requestAnimationFrame(() => requestAnimationFrame(() => S.doc && isAnim() && fitView())); });
+on("loaded", () => { playing = false; forget(); requestAnimationFrame(() => requestAnimationFrame(() => S.doc && isAnim() && fitView())); });
 on("prefs", () => refresh());
 
 // ---------- keyboard ----------
@@ -150,7 +167,7 @@ const PAGES = ["fractal", "bake", "scene", "shading", "render"];  // in the orde
 provide("app", {
   ...Object.fromEntries(PAGES.map(p => ["page." + p, () => setPage(p)])),
   "view.preview": () => { if (S.page !== "fractal") setPage("fractal"); preview = preview === "sketch" ? "volume" : "sketch"; refresh(); },
-  "view.side": () => toggle("hideSide"), "view.dock": toggleEditor, "view.graph": () => switchEditor("graph"), "view.nodes": () => switchEditor("nodes"), "view.full": fullScreen, "view.reset": resetLayout, "view.advanced": () => setPref("allAdvanced", !pref("allAdvanced")), "view.edits": () => setPref("editOverlay", !pref("editOverlay")),
+  "view.side": () => toggle("hideSide"), "view.dock": toggleEditor, "view.config": () => showConfig(!S.config || hidden("hideSide")), "view.timeline": () => switchEditor("timeline"), "view.graph": () => switchEditor("graph"), "view.nodes": () => switchEditor("nodes"), "view.full": fullScreen, "view.reset": resetLayout, "view.advanced": () => setPref("allAdvanced", !pref("allAdvanced")), "view.edits": () => setPref("editOverlay", !pref("editOverlay")),
   "time.play": () => play(!playing), "time.previous": () => setFrame(S.frame - 1), "time.next": () => setFrame(S.frame + 1), "time.first": () => setFrame(frameRange()[0]), "time.last": () => setFrame(frameRange()[1]),
   "time.keyNext": () => jumpKey(1, keyFrames()), "time.keyPrevious": () => jumpKey(-1, keyFrames()),
   "run.bake": () => { setPage("bake"); return bake(); }, "run.estimateBake": () => { setPage("bake"); return bake({ estimate: true }); }, "run.render": () => render(), "run.estimateRender": () => render({ estimate: true }),
@@ -166,12 +183,12 @@ function onKey(e) {
   if (el?.closest?.(".menu, .popup, #menu")) return;
   const combo = comboOf(e);
   if (!combo) return;
-  if (!typing && (graphModal(e) || viewModal(e))) return e.preventDefault();
+  if (!typing && (graphModal(e) || viewModal(e) || timelineModal(e))) return e.preventDefault();
   if (typing) { if (!(/Mod\+/.test(combo) && !TEXT_KEYS.test(combo)) && !/^F\d+$/.test(combo)) return; }
   // Keys that the focused control needs itself.
   else if ((combo === "Space" || combo === "Enter") && (["BUTTON", "SUMMARY"].includes(el?.tagName) || el?.type === "checkbox" || el?.getAttribute?.("role") === "option")) return;
   else if (/^(Shift\+)?(Left|Right|Up|Down)$/.test(combo) && (el?.type === "range" || el?.getAttribute?.("role") === "separator")) return;
-  const shown = { graph: "graphdock", nodes: "nodes", view: "view" }[over], here = shown && !$(shown).classList.contains("hidden") ? over : "";
+  const shown = { timeline: "tldock", graph: "graphdock", nodes: "nodes", view: "view" }[over], here = shown && !$(shown).classList.contains("hidden") ? over : "";
   if ((here && !typing && press(here, combo, inReach)) || press("app", combo)) e.preventDefault();
 }
 
@@ -180,7 +197,7 @@ async function start() {
   S.settings = S.hello.settings; S.saved = S.hello.saved;
   applyPrefs(); preview = pref("startPreview");
   initSpecs(S.hello.params); initCatalog(S.hello.nodes);
-  initFiles(); initSketch(); initGraph(); initViewport(); initNodes();
+  initFiles(); initSketch(); initGraph(); initViewport(); initNodes(); initTimeline();
   for (const b of $("tabs").children) b.onclick = () => setPage(b.dataset.page);
   $("tabs").onkeydown = e => { const l = [...$("tabs").children], i = l.indexOf(document.activeElement), n = e.key === "ArrowRight" ? l[(i + 1) % l.length] : e.key === "ArrowLeft" ? l[(i + l.length - 1) % l.length] : null; if (n) { n.focus(); n.click(); e.stopPropagation(); e.preventDefault(); } };
   for (const b of $("seg_preview").children) b.onclick = () => { preview = b.dataset.v; refresh(); };
@@ -191,16 +208,16 @@ async function start() {
   $("t_play").onclick = () => play(!playing); $("t_start").onclick = () => setFrame(frameRange()[0]); $("t_end").onclick = () => setFrame(frameRange()[1]);
   $("t_prev").onclick = () => jumpKey(-1, keyFrames()); $("t_next").onclick = () => jumpKey(1, keyFrames());
   $("t_frame").oninput = e => e.target.value !== "" && setFrame(+e.target.value, true);
-  for (const [id, key, lo] of [["t_a", "start", -1e6], ["t_b", "end", -1e6], ["t_fps", "fps", 1]]) $(id).onchange = e => { const v = Math.round(+e.target.value), was = [T().start, T().end], keys = lastKeys(); if (Number.isFinite(v) && v >= lo) edit(null, () => { T()[key] = v; if (key === "start" && T().end < v) T().end = v; if (key === "end" && T().start > v) T().start = v; }); if (key === "fps") return; setFrame(Math.min(Math.max(S.frame, T().start), T().end));
-    // Keyframes that filled the old range and are cut off now, or end early.
-    if (keys && keys[0] === was[0] && keys[1] === was[1] && (T().start !== was[0] || T().end !== was[1]) && T().end > T().start) toast(`The keyframes still go from frame ${was[0]} to ${was[1]}.`, "", [`Fit them to ${T().start}–${T().end}`, () => stretchKeys(...was, T().start, T().end)]); };
+  $("t_a").onchange = e => setRange("start", +e.target.value); $("t_b").onchange = e => setRange("end", +e.target.value); $("t_fps").onchange = e => { if (+e.target.value >= 1) setRate(+e.target.value); refresh(); };
+  $("t_config").onclick = () => showConfig(!S.config || hidden("hideSide")); $("st_page").onclick = () => showConfig(false); $("st_config").onclick = () => showConfig(true);
+  $("sidetabs").onkeydown = e => { if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; showConfig(!S.config); requestAnimationFrame(() => requestAnimationFrame(() => $(S.config ? "st_config" : "st_page").focus())); e.preventDefault(); e.stopPropagation(); };
   const track = $("track"), scrub = e => { const [a, b] = frameRange(), r = track.getBoundingClientRect(); play(false); setFrame(a + (e.clientX - r.left - 8) / (r.width - 16) * (b - a)); };
   track.onpointerdown = e => { track.setPointerCapture(e.pointerId); scrub(e); track.onpointermove = scrub; }; track.onpointerup = () => { track.onpointermove = null; };
   for (const b of $("editors").querySelectorAll("button")) b.onclick = () => switchEditor(b.dataset.v);
   $("job_chip").onclick = e => { if (e.currentTarget.dataset.page) setPage(e.currentTarget.dataset.page); if (hidden("hideSide")) toggle("hideSide"); $("side").scrollTop = 0; };
   $("savemark").onclick = () => run("app", "file.save");
   initLayout(); initTips(); initOverlay();
-  for (const [id, name] of [["view", "view"], ["graphdock", "graph"], ["nodes", "nodes"]]) { $(id).addEventListener("pointerenter", () => { over = name; }); $(id).addEventListener("pointerleave", () => { if (over === name) over = ""; }); $(id).addEventListener("focusin", () => { over = name; }); }
+  for (const [id, name] of [["view", "view"], ["graphdock", "graph"], ["nodes", "nodes"], ["tldock", "timeline"]]) { $(id).addEventListener("pointerenter", () => { over = name; }); $(id).addEventListener("pointerleave", () => { if (over === name) over = ""; }); $(id).addEventListener("focusin", () => { over = name; }); }
   document.addEventListener("keydown", onKey);
   document.addEventListener("pointerdown", e => { const m = $("menu"); if (m && !m.contains(e.target) && e.target !== $("gc")) m.remove(); });
   window.addEventListener("resize", () => { refresh(); overlay(); });

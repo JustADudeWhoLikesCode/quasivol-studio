@@ -10,6 +10,7 @@ import { View, thumbnail, liveScene, ensureDraft, isBaked } from "./viewport.js"
 import { addFractal, addVolume } from "./page_scene.js";
 import { importCube, applyCube, importMesh } from "./page_fractal.js";
 import { SPEC, A } from "./channels.js";
+import { cleanRate } from "./time.js";
 
 let session = 0;
 // Fills in what an older or hand-written project leaves out.
@@ -71,7 +72,7 @@ async function importConfig(path) {
   for (const [k, v] of Object.entries(st)) if (SPEC[k] && v !== "" && !["output", "config", "frames", "fps"].includes(k)) f.settings[k] = v;
   if (st._mode === "anim") {
     const m = /(-?\d+)\D+(-?\d+)/.exec(st.frames || "") || [0, 1, 120], t = S.doc.scene.timeline;
-    f.animated = true; t.start = +m[1]; t.end = +m[2]; t.fps = Math.round(+st.fps || 24);
+    f.animated = true; t.start = +m[1]; t.end = +m[2]; t.fps = cleanRate(+st.fps);
   }
   for (const [k, c] of Object.entries(d.editor?.curves || {})) if (SPEC[k]) f.curves[k] = c;
   emit("loaded");
@@ -232,7 +233,7 @@ export function initFiles() {
     e("file.mesh"), e("file.volume"), e("file.cube"), "-", e("file.blender"), e("file.maya"),
     ...(S.settings.recent?.length ? ["-", { title: "Recent" }, ...S.settings.recent.slice(0, 6).map(p => ({ label: baseName(p), hint: p, do: () => open(p) }))] : [])]);
   menu("m_edit", () => [e("edit.undo", { off: !canUndo() }), e("edit.redo", { off: !canRedo() }), "-", e("edit.settings")]);
-  menu("m_view", () => [e("view.graph", { on: editorOf() === "graph" }), e("view.nodes", { on: editorOf() === "nodes" }), e("view.edits", { on: pref("editOverlay") }), "-", e("view.side", { label: hidden("hideSide") ? "Show the side panel" : "Hide the side panel" }), e("view.dock", { label: editorOf() ? "Hide the bottom editor" : "Show the bottom editor" }), e("view.advanced", { label: pref("allAdvanced") ? "Show advanced settings only where ticked" : "Show every advanced setting" }), "-",
+  menu("m_view", () => [e("view.config", { on: !!S.config }), "-", e("view.timeline", { on: editorOf() === "timeline" }), e("view.graph", { on: editorOf() === "graph" }), e("view.nodes", { on: editorOf() === "nodes" }), e("view.edits", { on: pref("editOverlay") }), "-", e("view.side", { label: hidden("hideSide") ? "Show the side panel" : "Hide the side panel" }), e("view.dock", { label: editorOf() ? "Hide the bottom editor" : "Show the bottom editor" }), e("view.advanced", { label: pref("allAdvanced") ? "Show advanced settings only where ticked" : "Show every advanced setting" }), "-",
     e("view.preview"), document.fullscreenEnabled ? e("view.full", { label: document.fullscreenElement ? "Leave full screen" : "Full screen" }) : null, e("view.reset"), "-", ...["fractal", "bake", "scene", "shading", "render"].map(p => e("page." + p))]);
   menu("m_examples", () => [...S.hello.examples.map(x => ({ label: x.title, hint: x.about, do: () => open(x.path) }))]);
   menu("m_help", () => [e("help.guide"), e("help.keys"), "-", e("help.blender"), e("help.maya"), "-", { label: `About QuasiVol Studio ${S.hello.version}`, hint: "Version, license and what the app found on this computer.", do: about }]);

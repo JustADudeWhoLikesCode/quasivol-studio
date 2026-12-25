@@ -86,7 +86,8 @@ main { flex: 1; display: flex; min-height: 0; }
 #time button { padding: 3px 7px; white-space: nowrap; }
 #time label { color: var(--muted); font-size: 12px; white-space: nowrap; }
 #time input { width: 58px; }
-#t_fps { width: 44px !important; }
+#t_fps { width: 56px !important; }
+#t_time { font-size: 12px; font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; } #t_time:empty { display: none; }
 #track { flex: 1 1 120px; height: 26px; min-width: 60px; cursor: pointer; touch-action: none; }
 /* the tabs that open an editor below the picture; always there */
 #editors { display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: var(--panel); border-top: 1px solid var(--line); overflow: hidden; }
@@ -96,9 +97,9 @@ main { flex: 1; display: flex; min-height: 0; }
 #editors .count:empty { display: none; } #editors .count { background: var(--accent); color: var(--on-accent); border-radius: 9px; padding: 0 6px; font-size: 11px; line-height: 16px; }
 #ed_hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; margin: 0 0 0 6px; }
 /* what an empty graph editor offers */
-#g_start { position: absolute; inset: 0; overflow: auto; background: var(--panel); display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 9px; padding: 12px; text-align: center; }
-#g_start b { font-size: 15px; } #g_start p { margin: 0; max-width: 460px; }
-#g_start .line { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; justify-content: center; } #g_start input { width: 76px; } #g_start select { width: auto; }
+.startbox { position: absolute; inset: 0; overflow: auto; background: var(--panel); display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 9px; padding: 12px; text-align: center; }
+.startbox b { font-size: 15px; } .startbox p { margin: 0; max-width: 460px; }
+#g_start .line, #tl_start .line { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; justify-content: center; } #g_start input { width: 76px; } #g_start select { width: auto; }
 #dock { height: min(var(--dock), 100vh - 330px); min-height: 90px; display: flex; flex-direction: column; }
 #graphdock { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
 .dockbar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; flex-wrap: wrap; }
@@ -114,7 +115,18 @@ main { flex: 1; display: flex; min-height: 0; }
 /* Nothing moves yet: all the room for the first step. */
 #graphdock:has(#g_start:not(.hidden)) > .dockbar, .graphrow:has(#g_start:not(.hidden)) > :not(.graph) { display: none; }
 .graph { flex: 1; position: relative; min-width: 0; overflow: hidden; }
-#gc { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#gc, #tc { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+/* the timeline: names on the left, in step with the rows of the picture */
+#tldock { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--panel); position: relative; }
+#tl_names { flex: none; width: clamp(96px, 24%, 190px); overflow: hidden; position: relative; border-right: 1px solid var(--line); background: var(--panel); }
+#tl_names::before { content: ""; position: absolute; inset: 0 0 auto; height: 40px; background: var(--panel); z-index: 1; }
+#tl_list { padding-top: 40px; } #tl_list .chanrow { height: 24px; border-radius: 0; padding: 0 8px; }
+#tl_info { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } #tl_out, #tl_in { min-width: 28px; }
+/* the page's settings, or those of the whole scene */
+#sidetabs { position: sticky; top: -8px; z-index: 5; display: flex; gap: 4px; margin: -8px -8px 8px; padding: 6px 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+#sidetabs button { flex: 1; padding: 4px 8px; background: none; border-color: transparent; color: var(--muted); white-space: nowrap; } #sidetabs button:hover { color: var(--ink); background: var(--raised); }
+#time button[aria-pressed=true] { background: var(--raised); border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+#sidetabs button[aria-selected=true] { background: var(--raised); border-color: var(--accent); color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
 .tip { position: absolute; left: 60px; bottom: 8px; color: #d9c6cb; pointer-events: none; font-size: 12px; }
 .key { width: clamp(150px, var(--key), 60%); flex: none; padding: 8px; overflow: auto; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 8px; align-content: start; align-items: center; font-size: 12px; }
 .key b, .key .note { grid-column: 1 / -1; }
@@ -238,6 +250,7 @@ dialog h2 { margin: 0 0 10px; font-size: 16px; } dialog h3 { margin: 14px 0 4px;
   #work { display: contents; }
   #stage { position: sticky; top: 0; z-index: 10; height: min(46vh, 90vw + 70px); min-height: 170px; border-bottom: 1px solid var(--line); }
   #dock { height: 300px; } .graphrow { flex-direction: column; } .graph { flex: 1 1 150px; } .key { width: auto; max-height: 110px; } #chanlist { width: auto; max-height: 90px; }
+  #tldock .graphrow { flex-direction: row; } #sidetabs { position: static; }
   #side { width: auto; overflow: visible; }
   .split { display: none; }
   body > header { grid-template-columns: 1fr auto; gap: 6px; } #tabs { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; } #tabs button { flex: 1; padding: 5px 4px; }

@@ -23,6 +23,7 @@ try:
 except ImportError:
     cmds = None  # read outside of Maya, by read_cube_ma.py
 
+RATES = {"game": 15, "film": 24, "pal": 25, "ntsc": 30, "show": 48, "palf": 50, "ntscf": 60}
 NUMBER = re.compile(r"^(.*?)(\d+)\.vdb$", re.IGNORECASE)
 
 
@@ -220,11 +221,25 @@ def move(node, data, mode, value_attr=None, value=lambda x: x):
             cmds.setKeyframe(shape, attribute=attr, time=k["frame"], value=value(k["value"]), inTangentType="linear" if kind == "step" else kind, outTangentType=kind)
 
 
+def set_frame_rate(fps):
+    """Gives the open scene this frame rate. Its keyframes stay on their frames."""
+    names = [n for n, r in RATES.items() if abs(r - fps) < 1e-3] + ["%gfps" % round(fps, 3)]
+    if cmds.currentUnit(query=True, time=True) in names:
+        return
+    for n in names:
+        try:
+            cmds.currentUnit(time=n, updateAnimation=False)
+            return "the frame rate of this scene is now %g" % round(fps, 3)
+        except RuntimeError:
+            pass
+    return "Maya has no frame rate of %g; the scene keeps its own" % round(fps, 3)
+
+
 def import_scene(scene, name="QuasiVol"):
     """Adds the volumes, lights and camera of a scene to the open Maya scene."""
     if not cmds.pluginInfo("mtoa", query=True, loaded=True):
         cmds.loadPlugin("mtoa")
-    notes, mode = [], scene["timeline"]["interpolation"]
+    notes, mode = [n for n in [set_frame_rate(scene["timeline"]["fps"])] if n], scene["timeline"]["interpolation"]
     top = cmds.group(empty=True, name=name)
     for v in scene["volumes"]:
         if not v.get("path"):
@@ -310,9 +325,8 @@ def export_cube(path):
         return cube_placement([[m[j * 4 + i] for j in range(4)] for i in range(4)], center, size, y_up, near)
 
     first, last = int(cmds.playbackOptions(query=True, minTime=True)), int(cmds.playbackOptions(query=True, maxTime=True))
-    rate = {"film": 24, "pal": 25, "ntsc": 30, "game": 15, "show": 48, "palf": 50, "ntscf": 60}
     unit = cmds.currentUnit(query=True, time=True)
-    fps = rate.get(unit) or float(re.sub(r"[^\d.]", "", unit) or 24)
+    fps = RATES.get(unit) or float(re.sub(r"[^\d.]", "", unit) or 24)
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"app": "QuasiVol Studio", "version": 1, "placement": placement(o.split("|")[-1], first, max(first, last), fps, at)}, f, indent=2)
 

@@ -48,20 +48,20 @@ for (const f of files) {
 }
 
 // ---- shortcuts: none twice in the same place, and each has its command
-const table = [...fs.readFileSync(path.join(ui, "shortcuts.js"), "utf8").matchAll(/^ {2}\["(app|graph|view|nodes)", "([\w.]+)", "([^"]*)"((?:, "(?:[^"\\]|\\.)*")*)\],$/gm)].map(m => ({ area: m[1], id: m[2], label: m[3], keys: [...m[4].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(k => k[1]) }));
+const table = [...fs.readFileSync(path.join(ui, "shortcuts.js"), "utf8").matchAll(/^ {2}\["(app|timeline|graph|view|nodes)", "([\w.]+)", "([^"]*)"((?:, "(?:[^"\\]|\\.)*")*)\],$/gm)].map(m => ({ area: m[1], id: m[2], label: m[3], keys: [...m[4].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(k => k[1]) }));
 check("shortcut table", table.length > 90, String(table.length));
 // ---- the list of shortcuts in the documents is made from the table: node tests/ui.mjs shortcuts > docs/SHORTCUTS.md
 {
-  const AREAS = [["app", "Everywhere"], ["graph", "Graph editor"], ["view", "Scene view"], ["nodes", "Material nodes"]];
+  const AREAS = [["app", "Everywhere"], ["timeline", "Timeline"], ["graph", "Graph editor"], ["view", "Scene view"], ["nodes", "Material nodes"]];
   const show = k => "`" + k.replace("Mod", "Ctrl/⌘").replace("Alt", "Alt/⌥").replace("\\\\", "\\").replace(/\+(?=.)/g, " + ") + "`";
-  const text = "# Keyboard shortcuts\n\nAll of them can be changed under Edit > Settings > Keyboard. The lists for the graph editor, the scene view and\nthe material nodes work while the pointer is over that part of the window. `Ctrl/⌘` is Command on a Mac and Ctrl\nelsewhere; `Alt/⌥` is Option on a Mac.\n"
+  const text = "# Keyboard shortcuts\n\nAll of them can be changed under Edit > Settings > Keyboard. The lists for the timeline, the graph editor, the scene\nview and the material nodes work while the pointer is over that part of the window. `Ctrl/⌘` is Command on a Mac and Ctrl\nelsewhere; `Alt/⌥` is Option on a Mac.\n"
     + AREAS.map(([id, name]) => `\n## ${name}\n\n| Keys | What it does |\n| --- | --- |\n` + table.filter(c => c.area === id).map(c => `| ${c.keys.map(show).join(" or ").replaceAll("|", "\\|")} | ${c.label.replace("…", "")} |\n`).join("")).join("");
   if (process.argv[2] === "shortcuts") { process.stdout.write(text); process.exit(0); }
   const file = path.join(ui, "../docs/SHORTCUTS.md");
   check("docs/SHORTCUTS.md is current", fs.existsSync(file) && fs.readFileSync(file, "utf8").replaceAll("\r", "") === text, "make it with: node tests/ui.mjs shortcuts > docs/SHORTCUTS.md");
 }
 const all = files.map(f => fs.readFileSync(path.join(ui, f), "utf8")).join("\n");
-for (const a of ["app", "graph", "view", "nodes"]) {
+for (const a of ["app", "timeline", "graph", "view", "nodes"]) {
   const seen = new Map();
   for (const c of table.filter(c => c.area === a)) for (const k of c.keys) { check("shortcut used twice", !seen.has(k), `${a} ${k}: ${seen.get(k)}, ${c.id}`); seen.set(k, c.id); }
 }
@@ -75,7 +75,7 @@ for (const a of ["app", "graph", "view", "nodes"]) {
   for (const k of Object.keys(COMMAND_HINTS)) check("description without its command", table.some(c => `${c.area}:${c.id}` === k), k);
   for (const k of Object.keys(PARTS)) check("description of a part that is gone", html.includes(`id="${k}"`), k);
   for (const k of Object.keys(CHOICES)) { const [id, v] = k.split("/"); check("description of a choice that is gone", html.includes(`id="${id}"`) && (html.includes(`data-v="${v}"`) || html.includes(`data-page="${v}"`)), k); }
-  for (const t of [...Object.values(PARTS), ...Object.values(CHOICES)]) if (/^(app|graph|view|nodes):/.test(t)) check("description refers to a command", COMMAND_HINTS[t], t);
+  for (const t of [...Object.values(PARTS), ...Object.values(CHOICES)]) if (/^(app|timeline|graph|view|nodes):/.test(t)) check("description refers to a command", COMMAND_HINTS[t], t);
   check("tabs in the order of the work", [...html.matchAll(/data-page="(\w+)"/g)].map(m => m[1]).join() === "fractal,bake,scene,shading,render");
   check("node descriptions", Object.keys(NODE_HINTS).length > 8);
 }
@@ -94,7 +94,7 @@ for (const a of ["app", "graph", "view", "nodes"]) {
     [f => { f.settings.power = "6.5"; }, "Fractal | Power | 8 > 6.5"], [f => { f.settings.julia = true; }, "Fractal | Fractal | Mandelbulb > Julia set"], [f => { f.settings.resolution = 1024; }, "Bake | Resolution | 512 > 1024"], [f => { f.settings.grids = "density,trap"; }, "Bake | What to store | density > density, color pattern (trap)"], [f => { f.settings.padding = 4; }, "Bake | Empty border | 3 > 4"],
     [f => { f.curves.phi_phase.keys[0].v = 45; f.settings.phi_phase = "45"; }, "Graph editor | Twist, keyframe at 1 | value 0 → 45"], [f => { f.curves.phi_phase.keys.push({ id: 2, f: 7, v: 1 }); }, "Graph editor | Twist | 1 keyframe added at frame 7"], [f => { f.curves.phi_phase.keys[0].s = false; }, ""],
     [(f, s) => { V(s).transform.position = [1, 0, 0.5]; }, "Fractal | Position | 0, 0, 0 > 1, 0, 0.5"], [(f, s) => { V(s).visible = false; }, "Fractal | Shown | on > off"], [(f, s) => { s.lights[0].color = [1, 0, 0]; }, "Lamp | Color | #fff > #f00"], [(f, s) => { s.lights.pop(); }, "Scene | Lamp | light removed"],
-    [(f, s) => { s.output.view = "raw"; }, "Look | Color look | AgX > Raw"], [(f, s) => { s.timeline.end = 48; }, "Timeline | Last frame | 9 > 48"],
+    [(f, s) => { s.output.view = "raw"; }, "Look | Color look | AgX > Raw"], [(f, s) => { s.timeline.end = 48; }, "Scene Config | Last frame | 9 > 48"],
     [(f, s) => { V(s).graph.nodes[0].values.strength = [3]; }, "Fractal | Own light | 0 > 3"], [(f, s) => { V(s).graph.nodes[1].values.b = [70]; }, "Fractal | Density | 40 > 70"], [(f, s) => { V(s).graph.nodes[0].x = 9; V(s).graph.nodes[0].y = 3; }, "Fractal | Principled Volume | moved"], [(f, s) => { V(s).graph.links = []; }, "Fractal | Material | connection removed"],
     [(f, s) => { V(s).graph.nodes[0].values = {}; V(s).graph.nodes[1].muted = true; }, null], [(f, s) => { s.volumes = []; f.curves = {}; delete f.settings.power; }, null],
   ];
@@ -105,6 +105,7 @@ for (const a of ["app", "graph", "view", "nodes"]) {
   const same = (section, key, label) => check("name in the overlay", (KNOWN[`${section}.${key}`]?.label || KNOWN[key]?.label || plainly(key)) === label, `${section}.${key}: ${label}`);
   for (const part of fs.readFileSync(path.join(ui, "page_scene.js"), "utf8").split("field(").slice(1)) { const section = /names: "(\w+)\." \+ key/.exec(part)?.[1]; if (section) for (const m of part.matchAll(/\bf\("(\w+)", \w+, \{ label: "([^"]+)"/g)) same(section, m[1], m[2]); }
   for (const m of panel.matchAll(/\b([rob])\("(\w+)", \w+, \{ label: "([^"]+)"/g)) same({ r: "render", o: "output", b: "bloom" }[m[1]], m[2], m[3]);
+  for (const m of fs.readFileSync(path.join(ui, "page_config.js"), "utf8").matchAll(/\b(?:t|row)\("(\w+)",(?: \w+,)? \{ label: "([^"]+)"/g)) same("timeline", m[1], m[2]);
   for (const f of ["page_fractal.js", "page_bake.js"]) for (const m of fs.readFileSync(path.join(ui, f), "utf8").matchAll(/\{ label: "([^"]+)"(?:(?!label:).)*?\.\.\.P\("(\w+)"\)/g)) same("settings", m[2], m[1]);
   for (const n of Object.values(QUICK)) check("name of a quick setting", panel.includes(`label: "${n}"`), n);
 }

@@ -18,6 +18,17 @@ The [README](../README.md#build) says how to build the app.
 
 On Linux and Windows the window is a page in your browser. Closing the page ends the program.
 
+### Update
+
+In the `quasivol-studio` folder that you downloaded with git, get the newest version and build it again:
+
+```sh
+git checkout main && git pull && make app
+```
+
+Then install it as before: on Linux `dist/quasivol-studio/install.sh`, on a Mac drag the new app into Applications. On Windows
+use `.\build.ps1 -Package` in place of `make app`. Your projects and settings stay.
+
 ## First steps
 
 The five pages at the top are the steps, from left to right.
@@ -38,7 +49,8 @@ The **Examples** menu has eight projects to play with. They are opened as copies
 Five pages: **Fractal** (the shape), **Bake** (the volume file), **Scene** (objects, lights, camera), **Shading** (the material)
 and **Render** (images). A check mark on **Bake** means that the file is up to date. The menus are on the left.
 
-* Below the picture are two editors: **Graph editor** (`Alt + G`) and **Material nodes** (`Alt + W`). Click a name to open or close it.
+* The side panel has two tabs: the settings of the page you are on, and **Scene Config** (`Alt + S`) with what belongs to the whole project.
+* Below the picture are three editors: **Timeline** (`Alt + T`), **Graph editor** (`Alt + G`) and **Material nodes** (`Alt + W`). Click a name to open or close it.
 * Tick **Advanced** in a panel to see all of its settings. `Alt + A` does it for all panels.
 * Drag the lines between the parts to resize them; the sizes are remembered. **View > Reset the panel sizes** undoes that.
 * At the top right is the project's name and whether it is **Saved** or **Not saved**. Click that to save. Undoing back to what is in the file counts as saved again.
@@ -108,10 +120,45 @@ press **Make it move**. Or
 * press **ƒ** and type a formula, such as `2 + 10*t` or `30*sin(tau*t)`. `t` runs from 0 to 1, `time` is in seconds, `frame` is the
   frame number. Usual functions such as `sin`, `abs`, `min`, `max` and `clamp` work.
 
-The first and last frame are beside the timeline. When you change them, the app offers to fit the keyframes to the new length.
 The small curve beside a moving setting opens it in the graph editor.
 
 Objects, lights and the camera are animated the same way on the Scene page.
+
+### Scene Config
+
+![The timeline and Scene Config](images/timeline.jpg)
+
+The second tab of the side panel, on every page. The most used values are also in the bar below the picture.
+
+| Setting | |
+| --- | --- |
+| **Frame rate** | 23.976, 24, 25, 29.97, 30, 48, 50, 59.94 or 60 frames per second, or your own. Videos, Blender and Maya get the same one. |
+| **First** and **last frame**, **Length** | What is played, baked and rendered. The length is in seconds. |
+| **Play**, **Speed** | How it plays here: again and again, once, or forward and back. Bakes and renders don't change. |
+| **Show time as** | Frames, seconds or timecode. Timecode counts whole frames: at 29.97 it counts 30 for each second and drops none. |
+| **Between keyframes** | How objects, lights and the camera move from one keyframe to the next. |
+| **Picture size** | The same as on the Render page. |
+
+Another frame rate keeps every frame, so the animation gets shorter or longer. The app then offers to keep its length and moves
+the keyframes. It also offers to fit them when you change the first or last frame.
+
+### The timeline
+
+One row for everything that moves: settings of the fractal, objects, lights and the camera. Each diamond is a keyframe.
+
+| | |
+| --- | --- |
+| drag a diamond | changes when it happens. All selected ones move along; `Esc` cancels |
+| the row **All keyframes** | moves everything on that frame together |
+| drag in a row, `Shift` + click | select several |
+| drag in the ruler | moves through time |
+| the ends of the red bar | the first and last frame |
+| `I`, `Shift + D`, `X` | add a keyframe, copy the selected ones to the current frame, delete |
+| `Alt + ←`, `Alt + →` | one frame earlier or later |
+| wheel, `Ctrl/⌘` + wheel, `Home` | scroll, zoom, show everything |
+
+The timeline is for **when** something happens, the graph editor for **how** the value changes on the way. Double-click a row
+to see its curve.
 
 ### The graph editor
 

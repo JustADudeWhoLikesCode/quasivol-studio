@@ -164,9 +164,16 @@ struct OutputSettings {
 const char* formatExtension(ImageFormat f);
 
 enum class KeyCurve { smooth, linear, constant };
+enum class Playback { loop, once, bounce };
+enum class TimeDisplay { frames, seconds, timecode };
 struct TimelineSettings {
-  int start = 1, end = 1, step = 1, fps = 24, current = 1;
+  int start = 1, end = 1, step = 1, current = 1;
+  float fps = 24;  // also 23.976 and the like
   KeyCurve interpolation = KeyCurve::smooth;
+  // How the window plays and counts; renders don't use these.
+  Playback playback = Playback::loop;
+  float speed = 1;
+  TimeDisplay display = TimeDisplay::frames;
   std::vector<int> frames() const;
 };
 

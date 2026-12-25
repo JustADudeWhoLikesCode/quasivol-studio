@@ -171,6 +171,8 @@ QV_NAMES(ViewTransform, "standard|Standard", "agx|AgX", "filmic|Filmic", "raw|Ra
 QV_NAMES(ImageFormat, "png8|PNG 8-bit", "png16|PNG 16-bit", "exr16|OpenEXR 16-bit|exrHalf", "exr32|OpenEXR 32-bit|exrFull", "tiff16|TIFF 16-bit", "jpeg|JPEG")
 QV_NAMES(AlphaMode, "straight|Straight", "premultiplied|Premultiplied")
 QV_NAMES(KeyCurve, "smooth|Smooth", "linear|Linear", "constant|Hold")
+QV_NAMES(Playback, "loop|Again and again", "once|Once", "bounce|Forward and back")
+QV_NAMES(TimeDisplay, "frames|Frames", "seconds|Seconds", "timecode|Timecode")
 
 // Projects can come from anyone: no number may become infinite or absurd.
 float sane(double v) { return std::isfinite(v) ? float(std::clamp(v, -1e12, 1e12)) : 0.f; }
@@ -292,7 +294,7 @@ template <class V> void visit(V& v, OutputSettings& o) {
   F(width); F(height); F(percent); F(folder); F(baseName); F(format); F(view); F(exposure); F(contrast); F(saturation); F(gamma);
   F(transparent); F(alphaMode); F(transparentGlow); F(checkerboard); F(saveRawEXR); F(overwrite); F(reuseIdentical); F(checkpointSeconds);
 }
-template <class V> void visit(V& v, TimelineSettings& o) { F(start); F(end); F(step); F(fps); F(current); F(interpolation); }
+template <class V> void visit(V& v, TimelineSettings& o) { F(start); F(end); F(step); F(fps); F(current); F(interpolation); F(playback); F(speed); F(display); }
 template <class V> void visit(V& v, Scene& o) {
   F(volumes); F(lights); F(camera); F(environment); F(render); F(bloom); F(output); F(timeline);
 }
@@ -396,7 +398,8 @@ Scene Scene::from(const Json& j) {
   within(s.output.checkpointSeconds, 0, 1000000);
   auto& t = s.timeline;
   within(t.start, -1000000, 1000000), within(t.end, -1000000, 1000000), within(t.current, -1000000, 1000000);
-  within(t.step, 1, 1000000), within(t.fps, 1, 1000);
+  within(t.step, 1, 1000000);
+  t.fps = std::clamp(t.fps, 1.0f, 1000.0f), t.speed = std::clamp(t.speed, 0.01f, 100.0f);
   within(s.render.samples, 1, 1000000), within(s.render.viewportSamples, 1, 1000000), within(s.render.minSamples, 0, 1000000);
   within(s.render.maxBounces, 0, 1024), within(s.render.rouletteStart, 0, 1024), within(s.render.maxSteps, 1, 1000000);
   within(s.render.simplifyAfter, 0, 1000000);

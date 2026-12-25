@@ -404,10 +404,22 @@ def add_world(scene, e, notes):
     scene.world = world
 
 
+def frame_rate(fps):
+    """Blender keeps 23.976 as 24 / 1.001."""
+    whole = max(1, round(fps))
+    if abs(fps - whole) < 1e-3:
+        return whole, 1.0
+    if abs(whole / 1.001 - fps) < 6e-3:
+        return whole, 1.001
+    whole = max(1, math.ceil(fps))
+    return whole, whole / fps
+
+
 def set_output(scene, s, frame):
     r, o, t, q = scene.render, s["output"], s["timeline"], s["render"]
     r.resolution_x, r.resolution_y, r.resolution_percentage = o["width"], o["height"], o["percent"]
-    r.fps, r.film_transparent = max(1, round(t["fps"])), o["transparent"]
+    r.fps, r.fps_base = frame_rate(t["fps"])
+    r.film_transparent = o["transparent"]
     r.use_simplify, r.simplify_volumes = True, 0.25  # only the live view gets coarser
     scene.frame_start, scene.frame_end, scene.frame_step = max(0, t["start"]), max(0, t["end"], t["start"]), max(1, t["step"])
     scene.frame_current = int(frame if frame is not None else t["start"])
@@ -430,7 +442,7 @@ def set_output(scene, s, frame):
 def build(scene, data, frame=None, beside=None, everything=True, collection=None):
     """Adds the scene; returns notes. With everything=False: only the volumes."""
     notes = []
-    mode, fps = data["timeline"]["interpolation"], max(1, round(data["timeline"]["fps"]))
+    mode, fps = data["timeline"]["interpolation"], max(1, data["timeline"]["fps"])
     if collection is None:
         collection = scene.collection
     for v in data["volumes"]:

@@ -34,6 +34,14 @@ class FakeMaya(types.ModuleType):
     def pluginInfo(self, *a, **k): return False
     def loadPlugin(self, *a): pass
     def upAxis(self, **k): return "y"
+
+    def currentUnit(self, query=False, time=None, updateAnimation=True):
+        if query:
+            return self.values.get("unit", "film")
+        if time not in ("film", "ntsc", "pal", "23.976fps", "29.97fps", "59.94fps"):
+            raise RuntimeError(time)
+        self.values["unit"] = time
+
     def group(self, empty, name): return self._new("transform", name)
     def createNode(self, kind, name, parent=None): return self._new(kind, name, parent)
     def shadingNode(self, kind, asShader, name): return self._new(kind, name)
@@ -135,6 +143,13 @@ class Maya(unittest.TestCase):
             self.assertEqual([k[2:] for k in fake.keys if k[1] == "translateX"], [(1, 1), (3, 3)])
             shader = next(n for n, (k, _) in fake.nodes.items() if k == "aiStandardVolume")
             self.assertEqual((fake.values[shader + ".density"], fake.values[shader + ".densityChannel"]), (20, "density"))
+
+    def test_frame_rate(self):
+        for fps, unit, said in ((24, None, None), (30, "ntsc", "now 30"), (23.976, "23.976fps", "now 23.976"), (17.5, None, "keeps")):
+            q.cmds = fake = FakeMaya()
+            note = q.set_frame_rate(fps)
+            self.assertEqual(fake.values.get("unit"), unit)
+            self.assertTrue(note is None if said is None else said in note, note)
 
 
 def load_reader():

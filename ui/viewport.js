@@ -32,13 +32,17 @@ export function setTransform(s, change, value) {
     if (s.value) o[s.value] = value;
   }
 }
+// Without its last keyframe, an object stays where it is now.
+export function dropKeys(s, test) {
+  const now = structuredClone(evaluate(s.o, S.frame, s.value)), gone = s.o.keys.filter(test);
+  s.o.keys = s.o.keys.filter(k => !gone.includes(k));
+  if (gone.length && !s.o.keys.length) { s.o.transform = now.transform; if (s.value) s.o[s.value] = now.value; }
+}
 export function toggleObjectKey(s) {
   edit(null, () => {
     const i = s.o.keys.findIndex(k => k.frame === S.frame), now = structuredClone(evaluate(s.o, S.frame, s.value));
-    if (i >= 0) {
-      s.o.keys.splice(i, 1);
-      if (!s.o.keys.length) { s.o.transform = now.transform; if (s.value) s.o[s.value] = now.value; }
-    } else {
+    if (i >= 0) dropKeys(s, k => k === s.o.keys[i]);
+    else {
       s.o.keys.push({ frame: S.frame, transform: now.transform, value: now.value || 0 });
       s.o.keys.sort((a, b) => a.frame - b.frame);
       if (T().end <= T().start) T().end = T().start + 119;

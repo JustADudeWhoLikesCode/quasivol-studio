@@ -5,8 +5,9 @@ import { Panel, number, select, check, path, note, buttons, custom } from "./con
 import { FACTORY, pref, setPref, unsaved, saveDefaults, revertPrefs, factoryPrefs } from "./prefs.js";
 import { SHORTCUTS, AREAS, keysOf, setKeys, clashes, comboOf, pretty } from "./shortcuts.js";
 import { renderPanels } from "./page_render.js";
-import { fractalPanels, startRows } from "./page_fractal.js";
+import { fractalPanels } from "./page_fractal.js";
 import { bakePanels } from "./page_bake.js";
+import { configPanels } from "./page_config.js";
 import { fractalVolume } from "./viewport.js";
 import { CHANNELS, SPEC, isMoving } from "./channels.js";
 import { MODES } from "./curves.js";
@@ -38,7 +39,7 @@ function takeValues() {
   now.fractal.settings = Object.fromEntries(Object.entries(d.fractal.settings).filter(([k]) => !["output", "frames", "config"].includes(k) && !(CHANNELS[k] && isMoving(k))));
   for (const k of ["render", "output", "bloom"]) now.scene[k] = d.scene[k];
   now.scene.output.folder = "";
-  now.scene.timeline = { ...now.scene.timeline, fps: d.scene.timeline.fps, interpolation: d.scene.timeline.interpolation };
+  now.scene.timeline = { ...now.scene.timeline, ...Object.fromEntries(["fps", "interpolation", "playback", "speed", "display"].map(k => [k, d.scene.timeline[k]])) };
   keepStart(now);
   toast("New projects will start with the values of this one.", "good");
 }
@@ -124,7 +125,7 @@ function sections() {
     ]],
     ["New projects", "The fractal's settings and bake options every new project starts with. The open project stays as it is.", [
       named("Take over from the open project", [note("Set up a project the way you like it, then make it the starting point."), buttons([{ label: "Use its settings", do: () => { takeValues(); resync(); redraw(); } }, { label: "Use its scene", do: () => { takeScene(); resync(); redraw(); } }, { label: "Factory start", do: () => { setPref("start", {}); resync(); redraw(); } }])]),
-      ...make(() => startRows()).map(p => key(p, "defaults " + p.title)), ...make(() => [...fractalPanels(true), ...bakePanels(true)]).map(p => key(p, "defaults " + p.title)),
+      ...make(() => configPanels(true)).map(p => key(p, "defaults " + p.title)), ...make(() => [...fractalPanels(true), ...bakePanels(true)]).map(p => key(p, "defaults " + p.title)),
     ]],
     ["Rendering", "The image, quality and look every new project starts with.", [
       ...make(() => renderPanels(true)).map(p => key(p, "defaults " + p.title)),

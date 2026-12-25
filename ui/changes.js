@@ -18,7 +18,7 @@ const NAMES = {
   output: { folder: "Save images in", percent: "Scale", transparent: "Transparent background", transparentGlow: "Keep light on a transparent background", alphaMode: "Transparency stored as", baseName: "File name", saveRawEXR: "Also save the image before denoising (EXR)", overwrite: "Replace existing images", reuseIdentical: "Copy frames that would look the same",
     checkpointSeconds: "Save progress every", view: "Color look", gamma: "Middle tones (gamma)" },
   bloom: { enabled: "Shine around bright parts (bloom)", intensity: "Shine strength", size: "Shine size", threshold: "Shine starts at", knee: "Shine starts softly", tint: "Shine tint" },
-  timeline: { start: "First frame", end: "Last frame", fps: "Frames per second", step: "Every Nth frame", interpolation: "Between keyframes" },
+  timeline: { start: "First frame", end: "Last frame", fps: "Frames per second", step: "Every Nth frame", interpolation: "Between keyframes", playback: "Play", speed: "Speed", display: "Show time as" },
 };
 export const KNOWN = { position: { label: "Position" }, rotation: { label: "Rotation", unit: "°" }, scale: { label: "Scale" }, "settings.julia": { label: "Fractal", options: [["true", "Julia set"], ["false", "Mandelbulb"]] } };
 for (const [section, l] of Object.entries(NAMES)) for (const [k, label] of Object.entries(l)) KNOWN[`${section}.${k}`] = { label };
@@ -38,7 +38,7 @@ export const QUICK = { "principled.color": "Color", "principled.anisotropy": "Di
 const SHAPE = /^(engine|kernel|kernel_tool|power|iterations|bailout|formula|theta_phase|phi_phase|julia.*|rotation_.|mesh.*|freedom|detail_size|growth|roughness|spiral|protect_thin)$/;
 const LOOK = /^(view|exposure|contrast|saturation|gamma)$/;
 const LIVE = /^viewport/;
-const PLACES = { camera: "Camera", environment: "Surroundings", render: "Quality", bloom: "Look", output: "Render", timeline: "Timeline" };
+const PLACES = { camera: "Camera", environment: "Surroundings", render: "Quality", bloom: "Look", output: "Render", timeline: "Scene Config" };
 const KEY_PARTS = { f: "frame", v: "value", mode: "interpolation", ease: "easing" };
 export function words(k) { const t = String(k).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(); return t[0].toUpperCase() + t.slice(1); }
 const short = (t, n = 44) => t.length > n ? t.slice(0, n - 1) + "…" : t;

@@ -5,7 +5,7 @@ import { pref } from "./prefs.js";
 import { COMMAND_HINTS } from "./hints.js";
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
-export const AREAS = [["app", "Everywhere"], ["graph", "Graph editor"], ["view", "Scene view"], ["nodes", "Material nodes"]];
+export const AREAS = [["app", "Everywhere"], ["timeline", "Timeline"], ["graph", "Graph editor"], ["view", "Scene view"], ["nodes", "Material nodes"]];
 // area, id, label, keys. "Mod" is Command on a Mac and Ctrl elsewhere.
 const TABLE = [
   ["app", "file.new", "New project", "Alt+N", "Mod+N"],
@@ -28,6 +28,8 @@ const TABLE = [
   ["app", "page.render", "Render page", "Alt+5", "Mod+5"],
   ["app", "view.preview", "Switch between sketch and volume", "P"],
   ["app", "view.side", "Show or hide the side panel", "Mod+\\"],
+  ["app", "view.config", "Scene Config", "Alt+S"],
+  ["app", "view.timeline", "Timeline", "Alt+T", "Shift+F12"],
   ["app", "view.graph", "Graph editor", "Alt+G", "Shift+F6"],
   ["app", "view.nodes", "Material nodes", "Alt+W", "Shift+F3"],
   ["app", "view.dock", "Show or hide the bottom editor", "Shift+Mod+\\"],
@@ -51,6 +53,24 @@ const TABLE = [
   ["app", "help.keys", "Keyboard shortcuts", "?", "Shift+F1"],
   ["app", "help.blender", "Get the Blender add-on…"],
   ["app", "help.maya", "Get the Maya tools…"],
+
+  ["timeline", "view.all", "Show everything", "Home"],
+  ["timeline", "view.selected", "Show the selected keyframes", "."],
+  ["timeline", "view.in", "Zoom in", "="],
+  ["timeline", "view.out", "Zoom out", "-"],
+  ["timeline", "select.all", "Select all", "A"],
+  ["timeline", "select.none", "Select nothing", "Alt+A"],
+  ["timeline", "select.column", "Select everything on the same frames", "K"],
+  ["timeline", "select.before", "Select before the current frame", "["],
+  ["timeline", "select.after", "Select after the current frame", "]"],
+  ["timeline", "key.insert", "Add a keyframe", "I"],
+  ["timeline", "key.copy", "Copy to the current frame", "Shift+D"],
+  ["timeline", "key.delete", "Delete", "X", "Delete", "Backspace"],
+  ["timeline", "key.earlier", "One frame earlier", "Alt+Left"],
+  ["timeline", "key.later", "One frame later", "Alt+Right"],
+  ["timeline", "range.start", "Start the range here", "Mod+Home"],
+  ["timeline", "range.end", "End the range here", "Mod+End"],
+  ["timeline", "range.fit", "Fit the range to the keyframes", "Alt+F"],
 
   ["graph", "view.all", "Show everything", "Home"],
   ["graph", "view.selected", "Show the selected keyframes", "."],
@@ -175,6 +195,7 @@ export function press(area, combo, allowed = () => true) {
 export function missing() { return TABLE.filter(c => !actions[c.area]?.[c.id]).map(c => c.name); }
 
 const MOUSE = {
+  timeline: [["Drag a diamond", "Move it in time, with all selected ones"], ["Drag in a row", "Select with a box; Shift adds"], ["Drag in the ruler", "Move through time; the ends of its bar set the first and last frame"], ["Double-click", "Go to that frame"], ["Scroll", "Up and down, left and right; with Ctrl or a pinch, zoom"], ["Middle button, Alt + drag", "Move the view"]],
   graph: [["Click, drag", "Select, move; empty space selects with a box"], ["Double-click", "Add a keyframe"], ["Right-click", "All actions"], ["Shift + right-click", "Place the cursor (see Pivot)"], ["Middle button, Alt + drag", "Move the view; with Ctrl, zoom"], ["Scroll", "Zoom; Shift: values only, Alt: frames only"], ["While moving", "X or Y, a number, Shift for precision, Ctrl to switch snapping"]],
   view: [["Drag", "Turn the view; with Shift or the right button, move it"], ["Scroll", "Zoom"], ["While moving", "X, Y or Z, and a number"]],
   nodes: [["Right-click", "Add a node"], ["Drag from a dot", "Connect"], ["Drag", "Move the view; Shift selects with a box"], ["Scroll", "Zoom"]],
