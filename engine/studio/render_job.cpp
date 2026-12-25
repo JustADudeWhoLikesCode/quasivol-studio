@@ -478,7 +478,13 @@ int renderMain(const std::vector<std::string>& args) {
       output = s["output"].string(parentPath(input));
       j.device = s["device"].string("auto"), j.threads = s["threads"].integer();
     } else {
-      const OpenedProject p = openProject(input);
+      OpenedProject p = openProject(input);
+      if (const Json& f = p.doc["fractal"]; f["settings"].isObject()) {
+        const Json& t = p.doc["scene"]["timeline"];
+        const int a = t["start"].integer(1), b = std::max(a, t["end"].integer(1));
+        Json l = Json::object().set("settings", f["settings"]).set("color", f["lightningColor"]).set("frames", std::to_string(a) + "-" + std::to_string(b));
+        p.doc.at("scene").set("lightning", l);
+      }
       j.scene = Scene::from(p.doc["scene"]);
       output = j.scene.output.folder;
       if (!output.empty() && !isAbsolute(output)) output = joinPath(parentPath(input), output);

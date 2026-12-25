@@ -101,19 +101,19 @@ main { flex: 1; display: flex; min-height: 0; }
 #bar { display: flex; flex-wrap: wrap; align-items: stretch; background: var(--panel); min-width: 0; }
 #editors { display: flex; align-items: stretch; min-width: 0; flex: 0 1 auto; overflow: hidden; }
 #editors:last-child, #editors:has(+ #time.hidden) { flex: 1; }
-#editors button { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; white-space: nowrap; flex: none; background: none; border: none; border-right: 1px solid var(--line); color: var(--muted); }
+#editors button { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; white-space: nowrap; flex: none; background: none; border: none; border-right: 1px solid var(--line); color: var(--muted); }
 #editors button:hover { color: var(--ink); background: var(--raised); }
 #editors button[aria-expanded=true] { color: var(--ink); background: var(--raised); box-shadow: inset 0 2px 0 var(--accent); }
 #bar svg, .fx svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; } #editors svg .f, #editors svg rect { fill: currentColor; stroke: none; }
 #editors .count:empty { display: none; } #editors .count { background: var(--accent); color: var(--on-accent); padding: 0 5px; font-size: 11px; line-height: 15px; }
 #ed_hint { align-self: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; margin: 0 0 0 10px; }
-#time { flex: 1 1 520px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 3px 8px; min-width: 0; min-height: 34px; }
+#time { flex: 1 1 520px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 8px; min-width: 0; min-height: 34px; }
 #time label { color: var(--muted); font-size: 12px; white-space: nowrap; }
-#time input { width: 52px; padding-block: 2px; }
+#time input { width: 46px; padding-block: 2px; }
 .keys3 { display: flex; } .keys3 button { display: grid; place-items: center; width: 28px; height: 26px; padding: 0; border: none; background: none; color: var(--muted); } .keys3 button:hover:not(:disabled) { color: var(--ink); background: var(--raised); }
 .keys3 svg { fill: currentColor !important; stroke: none !important; } #t_play { width: 36px; color: var(--ink); } #t_play[data-on=true] { background: var(--accent); }
 #t_time { font-size: 12px; font-variant-numeric: tabular-nums; min-width: 48px; text-align: right; } #t_time:empty { display: none; }
-#track { flex: 1 1 90px; height: 26px; min-width: 60px; cursor: pointer; touch-action: none; }
+#track { flex: 1 1 40px; width: 40px; height: 26px; min-width: 40px; cursor: pointer; touch-action: none; }
 /* what an empty graph editor offers */
 .startbox { position: absolute; inset: 0; overflow: auto; background: var(--panel); display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 9px; padding: 12px; text-align: center; }
 .startbox b { font-size: 15px; } .startbox p { margin: 0; max-width: 460px; }
@@ -365,3 +365,7 @@ dialog.viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .names button { font: 12px var(--mono); padding: 2px 7px; }
 @container (max-width: 560px) { #top:has(> #codebox:not(.hidden)) { flex-direction: column; } #codebox { width: auto; flex: 1.5 1 0; } #code_split { display: none; } #top > #stage { min-height: 130px; } #top:has(> #codebox:not(.hidden)) #viewbar { display: none; } }
 @media (max-width: 700px) { #top:not(:has(> #codebox:not(.hidden))) { display: contents; } #top:has(> #codebox:not(.hidden)) { flex-direction: column; } #top > #codebox:not(.hidden) ~ #stage { position: relative; height: auto; flex: 1; } #codebox { width: auto; flex: 1.5 1 0; } #code_split { display: none; } #top > #stage { min-height: 130px; } #top:has(> #codebox:not(.hidden)) #viewbar { display: none; } #top:has(> #codebox:not(.hidden)) { min-height: 520px; } #code_foot { flex-wrap: wrap; } }
+
+/* Panels inside a panel */
+.inside { padding: 0 0 6px 8px; border-left: 2px solid var(--line); margin-left: 8px; }
+.inside > .panel { border: 0; border-top: 1px solid var(--line); }

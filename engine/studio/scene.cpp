@@ -383,6 +383,26 @@ Scene Scene::standard() {
   s.lights.push_back(sun);
   return s;
 }
+// The flashes are a volume of their own, in the same place as the fractal. Its file is drawn when it is needed.
+static void addLightning(Scene& s, const Json& l) {
+  const auto f = std::find_if(s.volumes.begin(), s.volumes.end(), [](const VolumeObject& v) { return v.id == "fractal" && !v.path.empty(); });
+  if (!l.isObject() || f == s.volumes.end() || (l["settings"]["lightning"].string("") != "on" && !l["settings"]["lightning"].boolean(false))) return;
+  VolumeObject v = *f;
+  v.id = "lightning", v.name = "Lightning", v.interpolation = {};
+  v.path = "lightning:" + Json::object().set("around", f->path).set("settings", l["settings"]).set("frames", l["frames"].string("1")).dump();
+  // The grid holds the brightness, the material adds the color.
+  Json color = Json::array();
+  for (int i = 0; i < 3; i++) color.push(l["color"].items().size() == 3 ? l["color"].items()[size_t(i)].number(1) : 1.0);
+  Json graph;
+  std::string err;
+  Json::parse(R"({"nodes":[{"id":1,"type":"output"},{"id":2,"type":"emission","values":{"color":[1,1,1],"strength":[1]}},{"id":3,"type":"grid","options":{"grid":"lightning"}}],
+    "links":[{"from":3,"output":"value","to":2,"input":"strength"},{"from":2,"output":"shader","to":1,"input":"volume"}]})", graph, err);
+  graph.at("nodes").items()[1].at("values").set("color", color);
+  Reader r{graph};
+  visit(r, v.graph);
+  s.volumes.push_back(std::move(v));
+}
+
 Scene Scene::from(const Json& j) {
   Scene s = standard();
   Reader r{j};
@@ -394,6 +414,7 @@ Scene Scene::from(const Json& j) {
       std::sort(o.keys.begin(), o.keys.end(), [](const Key& a, const Key& b) { return a.frame < b.frame; });
     }
   };
+  addLightning(s, j["lightning"]);
   fix(s.volumes, "volume");
   fix(s.lights, "light");
   std::sort(s.camera.keys.begin(), s.camera.keys.end(), [](const Key& a, const Key& b) { return a.frame < b.frame; });

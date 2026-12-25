@@ -144,17 +144,34 @@ uint64_t openvdbMemoryBytes(uint64_t leaves, uint64_t nodes4, uint64_t nodes5) {
 
 namespace {
 
+// Where the finished bytes go: a file, or memory.
+struct Target {
+  FILE* file = nullptr;
+  std::vector<uint8_t> memory;
+  bool write(const void* p, size_t n) {
+    if (file) return std::fwrite(p, 1, n, file) == n;
+    memory.insert(memory.end(), static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + n);
+    return true;
+  }
+  // Replaces bytes that were written before.
+  bool patch(uint64_t at, const void* p, size_t n) {
+    if (file) return px::seekFile(file, int64_t(at), SEEK_SET) == 0 && std::fwrite(p, 1, n, file) == n && px::seekFile(file, 0, SEEK_END) == 0;
+    std::memcpy(memory.data() + at, p, n);
+    return true;
+  }
+};
+
 struct ByteWriter {
   std::vector<uint8_t> b;
   // Optional streaming: drain() moves the bytes gathered so far to `sink`
   // once they pass a threshold, so large sections never sit in RAM whole.
-  FILE* sink = nullptr;
+  Target* sink = nullptr;
   uint64_t drained = 0;
   bool failed = false;
   uint64_t size() const { return drained + b.size(); }
   void drain(size_t threshold = size_t(1) << 20) {
     if (!sink || b.size() < threshold) return;
-    if (!failed && std::fwrite(b.data(), 1, b.size(), sink) != b.size()) failed = true;
+    if (!failed && !sink->write(b.data(), b.size())) failed = true;
     drained += b.size();
     b.clear();
   }
@@ -289,31 +306,15 @@ uint64_t writeTopology(ByteWriter& w, const GridOutput& g, bool half, ZipCompres
   return groups.size();
 }
 
-}  // namespace
-
-bool writeVdbFile(const std::string& path, std::vector<GridOutput>& grids, const VolumeGeometry& geo,
-                  const FrameParams& fp, VdbWriteResult& result, std::string& err) {
+bool writeGrids(Target& out, std::vector<GridOutput>& grids, const VolumeGeometry& geo, const FrameParams& fp, VdbWriteResult& result, std::string& err) {
   const uint32_t compression = VDB_COMPRESS_ACTIVE_MASK | (fp.zip ? VDB_COMPRESS_ZIP : 0u);
   ZipCompressor zc(fp.zipLevel);
   ZipCompressor* zip = fp.zip ? &zc : nullptr;
   std::vector<uint16_t> scratch;
-  const double s = geo.h * fp.scale;  // world size of one voxel
-
-  if (!ensureParentDir(path, err)) return false;
-  const std::string tmp = path + ".part";
-  FILE* f = px::openFile(tmp.c_str(), "wb");
-  if (!f) {
-    err = "cannot write '" + tmp + "': " + std::strerror(errno);
-    return false;
-  }
-  std::setvbuf(f, nullptr, _IOFBF, 4u << 20);
-  auto fail = [&](const std::string& why) {
-    if (err.empty()) err = why;
-    std::fclose(f);
-    px::unlink(tmp.c_str());
+  auto failed = [&] {
+    err = std::string("write failed: ") + std::strerror(errno);
     return false;
   };
-  auto put = [&](const ByteWriter& w) { return std::fwrite(w.b.data(), 1, w.b.size(), f) == w.b.size(); };
 
   // File header.
   ByteWriter hdr;
@@ -328,7 +329,7 @@ bool writeVdbFile(const std::string& path, std::vector<GridOutput>& grids, const
   fileMeta["creator"] = metaString(std::string("QuasiVol Studio ") + kVersion);
   writeMeta(hdr, fileMeta);
   hdr.put<int32_t>(int32_t(grids.size()));
-  if (!put(hdr)) return fail(std::string("write failed: ") + std::strerror(errno));
+  if (!out.write(hdr.b.data(), hdr.b.size())) return failed();
   uint64_t pos = hdr.b.size();
 
   // Each grid: descriptor (name, type, three stream offsets), then compression
@@ -344,14 +345,15 @@ bool writeVdbFile(const std::string& path, std::vector<GridOutput>& grids, const
     d.str("");  // instance parent
     const uint64_t offsetsAt = pos + d.b.size();
     d.zeros(24);  // gridPos, blockPos, endPos (patched below)
-    if (!put(d)) return fail(std::string("write failed: ") + std::strerror(errno));
+    if (!out.write(d.b.data(), d.b.size())) return failed();
     pos += d.b.size();
     const uint64_t gridPos = pos;
 
+    const double s = g.voxel > 0 ? g.voxel : geo.h * fp.scale;  // world size of one voxel
     ByteWriter w;
     w.put<uint32_t>(compression);
     MetaMap meta;
-    const bool fog = g.kind == GRID_DENSITY || g.kind == GRID_GLOW;
+    const bool fog = g.kind == GRID_DENSITY || g.kind == GRID_GLOW || g.kind == GRID_LIGHTNING;
     meta["class"] = metaString(fog ? "fog volume" : "unknown");
     meta["creator"] = metaString(std::string("QuasiVol Studio ") + kVersion);
     meta["name"] = metaString(gridName(g.kind));
@@ -387,25 +389,57 @@ bool writeVdbFile(const std::string& path, std::vector<GridOutput>& grids, const
     vec3(1.0 / s);            // inverse scale
     vec3(1.0 / (s * s));      // inverse scale squared
     vec3(0.5 / s);            // inverse twice scale
-    w.sink = f;
+    w.sink = &out;
     writeTopology(w, g, fp.half, zip, scratch);
     w.drain(0);
-    if (w.failed) return fail(std::string("write failed: ") + std::strerror(errno));
+    if (w.failed) return failed();
     pos += w.size();
     const uint64_t blockPos = pos;
 
-    std::string cerr;
-    if (!g.buffers.copyTo(f, cerr)) return fail(cerr);
+    if (!g.buffers.copyTo([&](const void* p, size_t n) { return out.write(p, n); }, err)) return false;
     pos += g.buffers.size();
     const uint64_t endPos = pos;
 
     const int64_t offs[3] = {int64_t(gridPos), int64_t(blockPos), int64_t(endPos)};
-    if (px::seekFile(f, int64_t(offsetsAt), SEEK_SET) != 0 || std::fwrite(offs, 8, 3, f) != 3 ||
-        px::seekFile(f, 0, SEEK_END) != 0)
-      return fail(std::string("write failed: ") + std::strerror(errno));
+    if (!out.patch(offsetsAt, offs, sizeof offs)) return failed();
     result.gridBytes[gi] = endPos - start;
   }
-  if (std::fflush(f) != 0) return fail("writing '" + tmp + "' failed: " + std::strerror(errno));
+  result.fileBytes = pos;
+  return true;
+}
+
+}  // namespace
+
+std::vector<uint8_t> vdbBytes(std::vector<GridOutput>& grids, const VolumeGeometry& geo, const FrameParams& fp) {
+  Target out;
+  VdbWriteResult result;
+  std::string err;
+  writeGrids(out, grids, geo, fp, result, err);
+  return std::move(out.memory);
+}
+
+bool writeVdbFile(const std::string& path, std::vector<GridOutput>& grids, const VolumeGeometry& geo,
+                  const FrameParams& fp, VdbWriteResult& result, std::string& err) {
+  if (!ensureParentDir(path, err)) return false;
+  const std::string tmp = path + ".part";
+  Target out;
+  FILE* f = out.file = px::openFile(tmp.c_str(), "wb");
+  if (!f) {
+    err = "cannot write '" + tmp + "': " + std::strerror(errno);
+    return false;
+  }
+  std::setvbuf(f, nullptr, _IOFBF, 4u << 20);
+  if (!writeGrids(out, grids, geo, fp, result, err)) {
+    std::fclose(f);
+    px::unlink(tmp.c_str());
+    return false;
+  }
+  if (std::fflush(f) != 0) {
+    err = "writing '" + tmp + "' failed: " + std::strerror(errno);
+    std::fclose(f);
+    px::unlink(tmp.c_str());
+    return false;
+  }
   if (std::fclose(f) != 0) {
     px::unlink(tmp.c_str());
     err = "writing '" + tmp + "' failed: " + std::strerror(errno);
@@ -416,7 +450,6 @@ bool writeVdbFile(const std::string& path, std::vector<GridOutput>& grids, const
     px::unlink(tmp.c_str());
     return false;
   }
-  result.fileBytes = pos;
   return true;
 }
 

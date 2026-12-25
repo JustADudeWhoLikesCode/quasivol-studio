@@ -5,7 +5,9 @@
 #include <filesystem>
 #include <system_error>
 
+#include "../bake/common.h"
 #include "../platform/platform.h"
+#include "../render/vmath.h"
 
 namespace qv {
 
@@ -55,6 +57,10 @@ BlobRef Blob::map(const std::string& path) {
   return std::make_shared<Blob>(b);
 }
 
+BlobRef Blob::own(std::vector<uint8_t> bytes) {
+  const auto held = std::make_shared<std::vector<uint8_t>>(std::move(bytes));
+  return std::make_shared<Blob>(VTBlob{held->data(), held->size(), nullptr}, held);
+}
 BlobRef openBytes(const std::string& path) {
   const size_t in = path.find("::");
   if (in == std::string::npos) return Blob::map(path);
@@ -115,6 +121,10 @@ int ZipArchive::findFile(const std::string& name) const {
 // ------------------------------------------------------------------ frames
 
 FrameSource::FrameSource(const std::string& path) : path_(path) {
+  if (path.rfind("lightning:", 0) == 0) {
+    openLightning(path.substr(10));
+    return;
+  }
   if (const size_t in = path.find("::"); in != std::string::npos) {
     path_ = path.substr(0, in);
     openZip(path.substr(in + 2));
@@ -271,6 +281,7 @@ FrameSource::Place FrameSource::resolve(Place p, const CancelFlag* c, int depth)
 }
 
 bool FrameSource::stored(int frame, SequenceEnd end, int& out) const {
+  if (drawn_) return out = frame, !drawn_->params.evaluate(frame).flashes.empty();
   const int first = frames.front(), last = frames.back();
   // Holes in a sequence show the frame before them.
   auto before = [&](int f) { return *std::prev(std::upper_bound(frames.begin(), frames.end(), std::max(f, first))); };
@@ -284,6 +295,12 @@ bool FrameSource::stored(int frame, SequenceEnd end, int& out) const {
 }
 std::string FrameSource::contentKey(int f) {
   const std::lock_guard<std::mutex> g(lock_);
+  if (drawn_) {
+    // Which flashes there are and how far they have come, for the box they are in.
+    std::string key = path_;
+    for (const mb::Flash& x : measured(f, nullptr).flashes) key += mb::sfmt("|%d %.5g %.5g", x.index, double(x.light), double(x.grown));
+    return key + "|" + drawn_->key;
+  }
   const Place p = resolve(places_.at(f), nullptr);
   if (p.file.empty()) {
     const auto a = archive(p.zip, nullptr);
@@ -296,6 +313,11 @@ std::string FrameSource::contentKey(int f) {
   return p.file + "|" + std::to_string(fileSize(p.file)) + "|" + std::to_string(int64_t(t));
 }
 BlobRef FrameSource::open(int f, const CancelFlag* c) {
+  if (drawn_) {
+    const std::lock_guard<std::mutex> g(lock_);
+    const mb::FrameParams p = measured(f, c);
+    return Blob::own(mb::flashesFile(p.lightning, p.flashes, drawn_->lo, drawn_->hi));
+  }
   std::shared_ptr<ZipArchive> a;
   Place p;
   {
@@ -306,8 +328,48 @@ BlobRef FrameSource::open(int f, const CancelFlag* c) {
   return a ? a->read(a->find(p.entry), c) : Blob::map(p.file);
 }
 std::string FrameSource::frameName(int f) const {
+  if (drawn_) return "lightning";
   const Place& p = places_.at(f);
   return fileName(p.file.empty() ? p.entry : p.file);
+}
+
+// ------------------------------------------------------------------ lightning
+
+// {"around": the volume's path, "settings": {"lightning": "on", ...}, "frames": "1-48"}
+void FrameSource::openLightning(const std::string& text) {
+  Json j;
+  std::string err;
+  if (!Json::parse(text, j, err)) throw Error("The settings of the lightning can't be read.");
+  drawn_ = std::make_unique<Drawn>();
+  auto set = [&](const std::string& name, const std::string& value) {
+    if (!drawn_->params.set(name, value, mb::ParamSet::kCommandLine, err)) throw Error("Lightning: " + err);
+  };
+  set("frames", j["frames"].string("1"));
+  for (const auto& [k, v] : j["settings"].members())
+    if (k.rfind("lightning", 0) == 0) set(k, v.isString() ? v.string() : v.dump());
+  if (!drawn_->params.finalize(err)) throw Error("Lightning: " + err);
+  drawn_->around = std::make_unique<FrameSource>(j["around"].string());
+  frames = {drawn_->params.frameStart()};
+  summary = "Lightning";
+}
+mb::FrameParams FrameSource::measured(int frame, const CancelFlag* c) {
+  Drawn& d = *drawn_;
+  int stored = 0;
+  d.around->stored(frame, SequenceEnd::hold, stored);
+  if (const std::string key = d.around->contentKey(stored); key != d.key) {
+    const VdbFile file(d.around->open(stored, c));
+    d.key.clear();
+    for (const VTGridInfo& g : file.grids) {
+      if (!g.hasBBox || std::string(g.name) == "lightning") continue;
+      const Affine m = Affine::from(g.indexToWorld);
+      const double3 a = m.point(d3(g.bboxMin[0], g.bboxMin[1], g.bboxMin[2])), b = m.point(d3(g.bboxMax[0], g.bboxMax[1], g.bboxMax[2]));
+      for (int i = 0; i < 3; i++) d.lo[i] = std::min(a[i], b[i]), d.hi[i] = std::max(a[i], b[i]);
+      d.key = key;
+      break;
+    }
+    if (d.key.empty()) throw Error("The size of the volume with the lightning is unknown.");
+  }
+  return d.params.evaluate(frame);
 }
 
 // ------------------------------------------------------------------ VDB

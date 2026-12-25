@@ -5,7 +5,7 @@
 #pragma once
 
 #include <cstdint>
-#include <cstdio>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -29,8 +29,8 @@ class SpillStream {
   bool failed() const { return failed_; }
   const std::string& error() const { return err_; }
 
-  // Writes everything (disk part, then memory part) to `out`.
-  bool copyTo(FILE* out, std::string& err);
+  // Hands everything (disk part, then memory part) to `out`, which returns false if it can't write.
+  bool copyTo(const std::function<bool(const void*, size_t)>& out, std::string& err);
   void release();  // frees memory and deletes the temp file
 
  private:

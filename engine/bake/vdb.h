@@ -52,6 +52,9 @@ struct VdbWriteResult {
   std::vector<uint64_t> gridBytes;
 };
 
+// The file as bytes, for small volumes that are only looked at.
+std::vector<uint8_t> vdbBytes(std::vector<GridOutput>& grids, const VolumeGeometry& geo, const FrameParams& fp);
+
 // Writes all grids to `path` (via a temporary file that is renamed at the end).
 bool writeVdbFile(const std::string& path, std::vector<GridOutput>& grids, const VolumeGeometry& geo,
                   const FrameParams& fp, VdbWriteResult& result, std::string& err);

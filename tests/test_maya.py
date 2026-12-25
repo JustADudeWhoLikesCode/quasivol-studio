@@ -144,6 +144,20 @@ class Maya(unittest.TestCase):
             shader = next(n for n, (k, _) in fake.nodes.items() if k == "aiStandardVolume")
             self.assertEqual((fake.values[shader + ".density"], fake.values[shader + ".densityChannel"]), (20, "density"))
 
+    def test_lightning(self):
+        with open(os.path.join(ROOT, "tests", "scene.json")) as f:
+            scene = json.load(f)
+        scene["volumes"][0].update(id="fractal", path="/a/bulb.vdb")
+        for baked in (True, False):
+            q.cmds = fake = FakeMaya()
+            q.import_scene(dict(scene, lightning={"baked": baked, "color": [0, 0.5, 1]}))
+            shaders = [n for n, (k, _) in fake.nodes.items() if k == "aiStandardVolume"]
+            self.assertEqual(len(shaders), 2 if baked else 1)
+        q.cmds = fake = FakeMaya()
+        q.import_scene(dict(scene, lightning={"baked": True, "color": [0, 0.5, 1]}))
+        shader = [n for n, (k, _) in fake.nodes.items() if k == "aiStandardVolume"][1]
+        self.assertEqual([fake.values[shader + "." + k] for k in ("emissionChannel", "emissionMode", "density")], ["lightning", 1, 0.0])
+
     def test_frame_rate(self):
         for fps, unit, said in ((24, None, None), (30, "ntsc", "now 30"), (23.976, "23.976fps", "now 23.976"), (17.5, None, "keeps")):
             q.cmds = fake = FakeMaya()

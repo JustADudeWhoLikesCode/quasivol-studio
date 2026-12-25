@@ -11,13 +11,15 @@
 #include "../mesh/fractalize.h"
 #include "expr.h"
 #include "inputs.h"
+#include "lightning.h"
 
 namespace mb {
 
 enum class Formula { Standard, Latitude };
 enum class TrapMode { Origin, PlaneX, PlaneY, PlaneZ, Sphere };
 
-enum GridKind : int { GRID_DENSITY = 0, GRID_TRAP = 1, GRID_ITERATION = 2, GRID_GLOW = 3, GRID_COUNT = 4 };
+enum GridKind : int { GRID_DENSITY = 0, GRID_TRAP = 1, GRID_ITERATION = 2, GRID_GLOW = 3, GRID_COUNT = 4,
+                      GRID_LIGHTNING = 4 };  // drawn by itself, not voxel by voxel like the others
 const char* gridName(GridKind k);
 
 // Everything needed to compute and write one frame.
@@ -54,6 +56,9 @@ struct FrameParams {
   int holeNumber = 60;
   double holeLevels = 3, holeSize = 1, holeDepth = 4;
   bool holeHollow = true;
+
+  LightningSettings lightning;
+  std::vector<Flash> flashes;  // that shine in this frame
 
   // Density / extra grids
   double edge = 1.0;  // voxels

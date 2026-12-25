@@ -10,6 +10,7 @@ import { fitView } from "./graph.js";
 import { editorOf, showEditor } from "./layout.js";
 import { openGuide } from "./guide.js";
 import { cleanRate } from "./time.js";
+import { lightningPanel } from "./lightning.js";
 import { fromFile, filePath, fileChoices, chooseFile, openFile, setSource, reads, inputProblem, ownFile, Watch, runAgain, follow } from "./formula.js";
 
 // A setting that can move: slider, number, a diamond for keyframes, and a
@@ -162,7 +163,17 @@ function applyMesh(d, file, object) {
   retryDraft();
   toast(same ? "Read the mesh again." : moves ? `The mesh has ${d.frames} frames, and the fractal moves with it. Press Space to play.` : "A fractal lies around the mesh now. Height says how far it stands out.", "good");
 }
-const removeMesh = () => edit(null, () => { put("mesh", ""); delete F().mesh; syncCurves(); }, true);
+const removeMesh = () => edit(null, () => { put("mesh", ""); delete F().mesh; delete F().kept?.mesh; syncCurves(); }, true);
+// Switched off, the mesh is remembered.
+const useMesh = on => {
+  const k = F().kept?.mesh;
+  if (on && !k) return importMesh();
+  edit(null, () => {
+    if (on) { put("mesh", k.path); F().mesh = k.about; delete F().kept.mesh; }
+    else { (F().kept ||= {}).mesh = { path: get("mesh"), about: F().mesh }; put("mesh", ""); delete F().mesh; }
+    syncCurves();
+  }, true);
+};
 const used = () => !!S.scope || wraps();
 // The flat fractals, and the numbers each looks good with: power, form X, form Y.
 const RELIEFS = [["newton", "Newton", { relief_power: 3 }], ["rings", "Sierpinski carpet", { relief_power: 2, relief_julia_x: -0.0625, relief_julia_y: 0, relief_repeat: 1, relief_x: 0.5 }], ["julia", "Julia set", { relief_power: 2, relief_julia_x: -0.75, relief_julia_y: 0.11, relief_width: 0.03 }],
@@ -196,7 +207,7 @@ function meshPanel(defaults) {
   return new Panel("Fractalize a mesh", [
     !defaults && note("Lays flat fractals on a mesh as a relief, and cuts the holes of Sierpinski triangles. The mesh keeps its form, and if it moves, the fractal moves with it.", { when: () => !hasMesh() }),
     !defaults && note(about, { when: hasMesh }),
-    !defaults && buttons([{ label: "Choose a mesh…", do: () => importMesh() }, { label: "Choose a folder of frames…", do: () => importMesh({ folder: true }) }]),
+    !defaults && buttons([{ label: "Choose a mesh…", do: () => importMesh() }, { label: "Choose a folder of frames…", do: () => importMesh({ folder: true }) }], { free: true }),
     !defaults && buttons([{ label: "Read it again", when: () => !!F().mesh?.file && /[\\/]/.test(F().mesh.file), do: () => importMesh({ again: true }) }, { label: "Remove the mesh", do: removeMesh }], { when: hasMesh }),
     select({ label: "Relief", when: on_, options: RELIEFS, ...P("relief"), set: v => edit(null, () => { chooseRelief(v); syncCurves(); }) }),
     select({ label: "Placed", when: relief, options: [["whole", "Seamless, all around"], ["separate", "Many, side by side"], ["uv", "One, by the mesh's UV map"]], ...P("relief_layout") }),
@@ -227,8 +238,10 @@ function meshPanel(defaults) {
     number({ label: "Thickness of the surface", min: 0.1, max: 10, hardMax: 50, step: 0.1, unit: "%", adv: true, when: () => on_() && get("mesh_fill") !== "solid", ...P("mesh_thickness") }),
     select({ label: "Up in the file", adv: true, when: on_, options: [["auto", "Automatic"], ["y", "Y"], ["z", "Z"]], ...P("mesh_up") }),
     check({ label: "Fit to the usual size", adv: true, when: on_, ...P("mesh_fit") }),
-  ]);
+  ], { toggle: defaults ? undefined : { get: hasMesh, set: useMesh } });
 }
+// Effects that come with the app. More of them go here.
+const effectsPanel = defaults => new Panel("In-House Effects", [], { inside: [meshPanel(defaults), lightningPanel(defaults)] });
 
 // defaults: for the settings panel, without the parts that need a project.
 // Which program calculates, or what is missing.
@@ -272,7 +285,7 @@ export function fractalPanels(defaults) {
       select({ label: "Angle formula", options: [["standard", "Standard (from the pole)"], ["latitude", "Latitude (from the equator)"]], adv: true, when: () => wraps() && !fromFile(), ...P("formula") }),
     ], { when: () => !!defaults || wraps() }),
     !defaults && inputsPanel(),
-    meshPanel(defaults),
+    effectsPanel(defaults),
     !defaults && new Panel("Rotation and cube", [
       channel("rotation_x"), channel("rotation_y"), channel("rotation_z"),
       buttons([{ label: "Read a cube from Blender or Maya…", do: () => importCube() }, { label: "Reset", do: () => edit(null, () => { for (const k of ["rotation_x", "rotation_y", "rotation_z"]) { delete C()[k]; put(k, ""); } const v = fractalVolume(); if (v) { v.transform = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }; v.keys = []; } syncCurves(); }, true) }]),

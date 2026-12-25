@@ -56,6 +56,9 @@ def load_project(path, folder):
         v["path"] = real(v.get("path", ""))
     e = scene["environment"]
     e["hdriPath"] = real(e.get("hdriPath", ""))
+    f = doc.get("fractal") or {}
+    if (f.get("settings") or {}).get("lightning") in (True, "on"):
+        scene["lightning"] = {"color": f.get("lightningColor"), "baked": bool((f.get("baked") or {}).get("lightning"))}
     return scene
 
 

@@ -7,6 +7,7 @@ import { F, T, GRIDS, get, put, isAnim, isMoving, CHANS, anyMoves, meshMoves, se
 import { fractalSettings, contentKey, isBaked, retryDraft } from "./viewport.js";
 import { P, channelRow } from "./page_fractal.js";
 import { askKernel } from "./formula.js";
+import { lightningKey, rememberBaked, lightningChanged } from "./lightning.js";
 import { jobBoxes } from "./jobs.js";
 import { meshExportPanel, exportMesh } from "./mesh_export.js";
 
@@ -32,7 +33,7 @@ export async function bake({ estimate, then } = {}) {
     const settings = fractalSettings();
     settings.output = estimate ? "" : outputPath();
     if (estimate) { delete settings.output; settings.preflight = true; settings.output = outputPath() || S.hello.data + "/work/estimate" + (isAnim() ? "_####" : "") + ".vdb"; }
-    const [a, b] = [T().start, Math.max(T().start, T().end)], body = { settings, estimate, title: estimate ? "Estimating the bake" : `Baking ${baseName(settings.output)}`, info: { key: contentKey(), path: settings.output, animated: isAnim(), first: a, last: b, project: S.project, then, of: settingsKey() } };
+    const [a, b] = [T().start, Math.max(T().start, T().end)], body = { settings, estimate, title: estimate ? "Estimating the bake" : `Baking ${baseName(settings.output)}`, info: { key: contentKey(), path: settings.output, animated: isAnim(), first: a, last: b, project: S.project, then, of: settingsKey(), lightning: lightningKey() } };
     let r = await api("bake", body);
     if (r.ask) { if (!(await askKernel(r))) return null; r = await api("bake", body); }
     return r.job;
@@ -41,7 +42,7 @@ export async function bake({ estimate, then } = {}) {
 on("job-end", j => {
   if (j.kind === "bake" && j.state === "done" && j.info.project === S.project) {
     const done = j.result.done || {};
-    quietly(() => { F().baked = { path: done.path || j.info.path, key: j.info.key, animated: j.info.animated, first: j.info.first, last: j.info.last }; });
+    quietly(() => { F().baked = { path: done.path || j.info.path, key: j.info.key, animated: j.info.animated, first: j.info.first, last: j.info.last }; rememberBaked(j.info.lightning); });
     touch(true);
     toast(`The volume is baked and placed in the scene: ${named(F().baked.path)}`, "good");
     if (j.info.then) emit("baked", j.info.then);
@@ -105,6 +106,7 @@ export function bakePanels(defaults) {
   return [
     new Panel("Bake", [
       !defaults && status,
+      !defaults && note("The lightning changed since this bake. This app shows it as it is now; bake again to have it in Blender and Maya.", { how: "warn", when: () => isBaked() && lightningChanged() }),
       !defaults && path({ label: "Save the volume as", mode: "save", types: ["vdb"], placeholder: "Chosen when you bake", get: () => F().output || "", set: v => edit(null, () => { F().output = v; }), name: () => S.name + ".vdb", start: () => S.path ? dirName(S.path) : home() }),
       !defaults && buttons([{ label: "Bake", how: "primary", do: () => bake(), off: () => running() }, { label: "Estimate size and time", off: () => running(), do: () => bake({ estimate: true }) }, { label: "Show file", when: isBaked, do: () => api("reveal", { path: F().baked.path }) }, { label: "Draw the draft again", when: () => !isBaked() && !!(S.draft.error || S.draft.ask), do: () => S.draft.ask ? askKernel(S.draft.ask) : retryDraft() }]),
       !defaults && custom(jobBoxes.bake),

@@ -1,6 +1,8 @@
 // Starts the page and ties its parts together.
 import { KEY_COLOR, S, $, h, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast, saveState } from "./core.js";
 import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves, put, setAnimated } from "./channels.js";
+import { allPanels } from "./controls.js";
+import { hasLightning } from "./lightning.js";
 import { initGraph, refreshGraph, fitView, graphModal, graphReady } from "./graph.js";
 import { initSketch, drawSketch, lookFrom } from "./sketch.js";
 import { View, initViewport, update, frames, frameSelected, toggleCamera, overlay, viewModal, selected, isBaked } from "./viewport.js";
@@ -53,10 +55,10 @@ function buildPanels() {
   const s = selected(), place = S.config ? "config" : S.page, key = [place, S.selection, s && s.kind, s && s.o.kind, S.project].join();
   if (key === shape) return;
   shape = key;
-  for (const p of panels) opened[S.lastPage + p.title] = p.el.open;
+  for (const p of allPanels(panels)) opened[S.lastPage + p.title] = p.el.open;
   S.lastPage = place;
   panels = { fractal: fractalPanels, code: codePanels, bake: bakePanels, scene: scenePanels, shading: shadingPanels, render: renderPanels, config: configPanels }[place]();
-  for (const p of panels) if (opened[place + p.title] !== undefined) p.el.open = opened[place + p.title];
+  for (const p of allPanels(panels)) if (opened[place + p.title] !== undefined) p.el.open = opened[place + p.title];
   $("panels").replaceChildren(...panels.map(p => p.el));
   $("st_page").textContent = `${S.page[0].toUpperCase()}${S.page.slice(1)} settings`;
   for (const [id, on] of [["st_page", !S.config], ["st_config", S.config]]) { $(id).setAttribute("aria-selected", !!on); $(id).tabIndex = on ? 0 : -1; }
@@ -79,7 +81,8 @@ function showConfig(yes) {
 on("structure", () => S.doc && buildPanels());
 on("select", () => buildPanels());
 on("page", p => setPage(PAGES.includes(p) ? p : "fractal"));
-on("open-panel", t => { opened["fractal" + t] = true; for (const p of panels) if (p.title === t) p.el.open = true; });
+on("open-panel", t => { opened["fractal" + t] = true; const open = list => list.some(p => { const here = p.title === t || open(p.inside); if (here) p.el.open = true; return here; }); open(panels); });
+on("show-volume", () => { preview = "volume"; refresh(); });
 on("change", () => {
   if (!S.doc) return;
   syncCurves();
@@ -88,7 +91,7 @@ on("change", () => {
   $("sketchbox").classList.toggle("hidden", !sketch); $("view").classList.toggle("hidden", sketch);
   $("graphdock").classList.toggle("hidden", !graph); $("nodes").classList.toggle("hidden", !nodes); $("tldock").classList.toggle("hidden", !line);
   for (const id of ["dock", "splitter"]) $(id).classList.toggle("off", !graph && !nodes && !line);
-  const moves = isAnim() || !onShape(), count = isAnim() ? CHANS.filter(isMoving).length : 0;
+  const moves = isAnim() || hasLightning() || !onShape(), count = isAnim() ? CHANS.filter(isMoving).length : 0;
   for (const b of $("editors").querySelectorAll("button")) b.setAttribute("aria-expanded", b.dataset.v === open);
   $("ed_count").textContent = count || ""; tip($("ed_count"), count === 1 ? "One setting moves" : `${count} settings move`);
   $("ed_hint").textContent = !open && !count && !moves && S.page === "fractal" ? "Make any setting move over time" : "";

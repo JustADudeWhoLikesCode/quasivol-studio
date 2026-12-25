@@ -1,7 +1,7 @@
 // The settings panel. The defaults for new projects are edited with the very
 // same controls as the Fractal and Render pages, so none is missing here.
 import { S, h, api, clone, scoped, dialog, toast, complain, bytes, on, refresh, history } from "./core.js";
-import { Panel, number, select, check, path, note, buttons, custom } from "./controls.js";
+import { Panel, allPanels, number, select, check, path, note, buttons, custom } from "./controls.js";
 import { FACTORY, accent, pref, setPref, unsaved, saveDefaults, revertPrefs, factoryPrefs } from "./prefs.js";
 import { codeOptions } from "./page_code.js";
 import { SHORTCUTS, AREAS, keysOf, setKeys, clashes, comboOf, pretty } from "./shortcuts.js";
@@ -126,7 +126,7 @@ function sections() {
     ]],
     ["New projects", "The fractal's settings and bake options every new project starts with. The open project stays as it is.", [
       named("Take over from the open project", [note("Set up a project the way you like it, then make it the starting point."), buttons([{ label: "Use its settings", do: () => { takeValues(); resync(); redraw(); } }, { label: "Use its scene", do: () => { takeScene(); resync(); redraw(); } }, { label: "Factory start", do: () => { setPref("start", {}); resync(); redraw(); } }])]),
-      ...make(() => configPanels(true)).map(p => key(p, "defaults " + p.title)), ...make(() => [...fractalPanels(true), ...bakePanels(true)]).map(p => key(p, "defaults " + p.title)),
+      ...make(() => configPanels(true)).map(p => key(p, "defaults " + p.title)), ...make(() => [...allPanels(fractalPanels(true)).filter(p => p.rows.length), ...bakePanels(true)]).map(p => key(p, "defaults " + p.title)),
     ]],
     ["Rendering", "The image, quality and look every new project starts with.", [
       ...make(() => renderPanels(true)).map(p => key(p, "defaults " + p.title)),

@@ -3,6 +3,26 @@
 
 // Settings, by their label. "Panel/Label" is for labels that mean different things in different panels.
 export const HINTS = {
+  "Kind of flash": "Bolts branch like real lightning, points are round flashes. Both mixes them.",
+  "Weakest flash": "The lowest brightness a flash can have. Each gets a random one between weakest and strongest; 1 looks white.",
+  "Strongest flash": "The highest brightness a flash can have. Bright ones light up the fractal around them.",
+  "Light color": "The color of the flashes and of the light they throw on the fractal.",
+  "Flashes per frame": "How many start in each frame on average. Times the number of frames, that many are spread at random. 0.1 means one in ten frames.",
+  "Lingers for": "How long a flash takes to fade after it is fully there.",
+  "Size of a point": "How wide a point flash is. 1 is as wide as the whole volume.",
+  "Breaks": "How often a bolt changes its direction on the way.",
+  "Branches": "How many side arms leave a bolt. Thicker arms get smaller ones of their own.",
+  "Straightness": "1 keeps a bolt on a straight line. Lower values let it wander farther from it.",
+  "Bolt length": "How long a bolt gets. 1 is as long as the volume's longest side.",
+  "Growth speed": "How far a bolt grows in each frame. 1 crosses the whole volume in one frame.",
+  "Bolt thickness": "How thick a bolt is where it starts. It gets thinner toward its end.",
+  "Flicker": "How much the brightness of a flash jumps from frame to frame.",
+  "Reaches out to": "How far from the middle flashes can start. 1 is the edge of the volume, more is outside.",
+  "Keep the middle free": "No flash starts this near to the middle, where most fractals are solid and would hide it.",
+  "Arrangement of flashes": "Another number puts the flashes in other places at other times.",
+  "Detail of the flashes": "How fine the grid of the flashes is. It doesn't depend on the resolution of the fractal.",
+  "Use 120 frames": "Makes the scene 120 frames long, so that flashes can come and go.",
+  "Animate the fractal": "Bakes a file for every frame, also if only the lightning changes.",
   "Fractal from": "The app's own formula, or a Python, C++ or Lean file that calculates the shape.",
   "File": "The code that calculates the fractal. Included files stay as they are; open your own to change it.",
   "Run it again": "Calculates the fractal with the file as it is now.",
@@ -354,6 +374,8 @@ export const HINTS = {
 // Commands in menus, buttons and the list of shortcuts, by "area:name".
 // The headings of the panels.
 export const PANEL_HINTS = {
+  "In-House Effects": "Effects made for fractals that come with this app. Tick one to use it.",
+  "Lightning": "Random flashes of light in the fractal, as points or as branching bolts.",
   "Source": "Where the fractal comes from: made in the app, or calculated by a code file.",
   "Inputs of the file": "The settings that the code file asks for, each with its own type and range.",
   "Formula": "The open file, and which formula the fractal uses.", "Values": "The settings that this formula reads. They are the same as on the Fractal page.",

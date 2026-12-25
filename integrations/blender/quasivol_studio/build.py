@@ -444,13 +444,27 @@ def set_output(scene, s, frame):
     view.exposure, view.gamma = o["exposure"], o["gamma"]
 
 
+def lightning(data, notes):
+    """The flashes: the fractal's files once more, with a material that shines where their grid says so."""
+    l, fractal = data.get("lightning"), next((v for v in data["volumes"] if v.get("id") == "fractal"), None)
+    if not l or not fractal:
+        return []
+    if not l.get("baked"):
+        notes.append("the lightning isn't in the baked files; bake again with lightning switched on")
+        return []
+    node = lambda i, kind, x, values={}, options={}: {"id": i, "type": kind, "x": x, "y": 0, "values": values, "options": options}
+    graph = {"nodes": [node(1, "output", 500), node(2, "emission", 260, {"color": list(l.get("color") or (1, 1, 1)), "strength": [1]}), node(3, "grid", 0, {}, {"grid": "lightning"})],
+             "links": [{"from": 3, "output": "value", "to": 2, "input": "strength"}, {"from": 2, "output": "shader", "to": 1, "input": "volume"}]}
+    return [dict(fractal, id="lightning", name="Lightning", graph=graph)]
+
+
 def build(scene, data, frame=None, beside=None, everything=True, collection=None):
     """Adds the scene; returns notes. With everything=False: only the volumes."""
     notes = []
     mode, fps = data["timeline"]["interpolation"], max(1, data["timeline"]["fps"])
     if collection is None:
         collection = scene.collection
-    for v in data["volumes"]:
+    for v in data["volumes"] + lightning(data, notes):
         if v.get("path"):
             add_volume(collection, v, mode, fps, beside, notes)
     if everything:

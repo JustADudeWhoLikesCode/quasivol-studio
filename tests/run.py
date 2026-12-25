@@ -1154,6 +1154,79 @@ def check_examples():
         need("/Users/" not in text and "/home/" not in text, n + " names a folder")
 
 
+def check_lightning():
+    d = folder("lightning")
+    on = ["-r", "64", "-f", "1-12", "--lightning=on", "--lightning_rate=0.5"]
+    a = bake(os.path.join(d, "a_####.vdb"), *on)
+    b = bake(os.path.join(d, "b_####.vdb"), *on)
+    sizes = [r["lightning_bytes"] for r in a]
+    need(sizes == [r["lightning_bytes"] for r in b], "the same settings give other flashes")
+    need(len(set(sizes)) > 6, f"the flashes don't change: {sizes}")
+    other = bake(os.path.join(d, "c_####.vdb"), *on, "--lightning_seed=2")
+    need(sizes != [r["lightning_bytes"] for r in other], "another arrangement changes nothing")
+    for bad in ("--lightning_rate=1000", "--lightning_length=nan", "--lightning_shape=ball"):
+        p = run(EXE, "bake", "--no-color", "-q", *on, bad, "-o", os.path.join(d, "bad_####.vdb"), ok=False)
+        need(p.returncode != 0 and "lightning" in p.stdout + p.stderr, f"{bad} was accepted")
+
+    # A project draws them by itself: the volume here has no lightning in it.
+    def picture(name, settings, baked=volume()):
+        file, out = os.path.join(d, name + ".quasi"), folder("lightning/" + name)
+        project(file, baked, lambda s: (s["volumes"][0].update(id="fractal"), s["timeline"].update(start=1, end=1)))
+        with zipfile.ZipFile(file) as z:
+            doc = json.loads(z.read("project.json"))
+        doc["fractal"] = {"settings": settings, "lightningColor": [1, 1, 1]}
+        with zipfile.ZipFile(file, "w") as z:
+            z.writestr("project.json", json.dumps(doc))
+        return read_png(os.path.join(out, render(file, out, "--device", "cpu")[0]))[3]
+
+    settings = {"lightning": True, "lightning_rate": 8, "lightning_max": 60, "lightning_area": 1.2, "lightning_hollow": 0.9}
+    jobs = {"without": {}, "bolts": settings, "points": dict(settings, lightning_shape="point")}
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        light = dict(zip(jobs, (sum(x) / len(x) for x in pool.map(lambda n: picture(n, jobs[n]), jobs))))
+    need(light["bolts"] > light["without"] + 2 and light["points"] > light["without"] + 2, f"the flashes don't shine: {light}")
+
+    blender = os.environ.get("BLENDER") or shutil.which("blender") or "/Applications/Blender.app/Contents/MacOS/Blender"
+    if not os.path.exists(blender):
+        return "Blender isn't here to look at them"
+    baked = os.path.join(d, "still.vdb")
+    bake(baked, "-r", "64", "--report=off", "--lightning=on", "--lightning_rate=8", "--lightning_area=1.2", "--lightning_hollow=0.9")
+    scene = json.load(open(project_json(os.path.join(d, "blender.json"), baked, True), encoding="utf8"))
+    script = os.path.join(d, "look.py")
+    with open(script, "w", encoding="utf8") as f:
+        f.write(f"""import bpy, sys, json
+sys.path.insert(0, {os.path.join(ROOT, "integrations", "blender", "quasivol_studio")!r})
+import build
+data = json.load(open({os.path.join(d, "blender.json")!r}))
+for shines in (False, True):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    s = bpy.context.scene
+    if not shines: data["scene"]["lightning_"] = data["scene"].pop("lightning")
+    else: data["scene"]["lightning"] = data["scene"].pop("lightning_")
+    print("notes", build.build(s, data["scene"], frame=1))
+    s.render.engine = "CYCLES"; s.cycles.samples = 8; s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = 48, 30, 100
+    s.render.image_settings.file_format = "PNG"; s.render.filepath = {d!r} + "/blender_%d.png" % shines
+    bpy.ops.render.render(write_still=True)
+grids = next(v for v in bpy.data.volumes if v.name.startswith("Lightning")).grids
+grids.load()
+print("grids", sorted(g.name for g in grids))
+""")
+    said = run(blender, "--background", "--factory-startup", "--python-exit-code", "1", "--python", script).stdout
+    need("lightning" in said.split("grids", 1)[-1], said[-800:])
+    dark, bright = (sum(read_png(os.path.join(d, f"blender_{i}.png"))[3]) for i in (0, 1))
+    need(bright > dark * 1.02, f"Blender shows no flashes: {dark} and {bright}")
+    return "also in Blender"
+
+
+def project_json(path, volume_path, baked):
+    """What the app hands to Blender: the scene of a project with lightning."""
+    s = copy.deepcopy(SCENE)
+    s["volumes"][0].update(path=volume_path, id="fractal")
+    s["lightning"] = {"settings": {"lightning": "on"}, "color": [1, 1, 1], "frames": "1-1", "baked": baked}
+    with open(path, "w", encoding="utf8") as f:
+        json.dump({"scene": s, "frame": 1}, f)
+    return path
+
+
 def check_maya_tools():
     run(sys.executable, os.path.join(ROOT, "tests", "test_maya.py"))
     # The script the app saves has to run as it is.

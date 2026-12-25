@@ -21,9 +21,10 @@ const hintOf = (panel, o) => o.hint || HINTS[`${panel}/${o.label}`] || HINTS[o.l
 
 export class Panel {
   // toggle: { get, set } puts a checkbox into the heading that switches the whole panel.
+  // inside: more panels, below the rows.
   // now: { key, rows } adds rows that are made anew whenever key() gives something else.
-  constructor(title, rows, { open = true, help, id, key = title, when, toggle, now } = {}) {
-    this.title = title; this.when = when; this.key = key; this.toggle = toggle && bind(toggle);
+  constructor(title, rows, { open = true, help, id, key = title, when, toggle, now, inside = [] } = {}) {
+    this.title = title; this.inside = inside; this.when = when; this.key = key; this.toggle = toggle && bind(toggle);
     this.rows = rows.filter(Boolean);
     this.now = now; this.fixed = this.rows;
     this.explain(this.rows);
@@ -33,7 +34,7 @@ export class Panel {
     this.main = toggle ? h("input", { type: "checkbox", "aria-label": "Use " + title, title: "Switches all of this on or off. The settings are kept.", onclick: e => e.stopPropagation(), onchange: () => { this.toggle.set(this.main.checked); if (this.main.checked) this.el.open = true; } }) : null;
     this.el = h("details", { class: "panel", open, id }, this.head = h("summary", {}, this.main, h("span", {}, title)),
       hasAdv ? h("label", { class: "advtick", title: "Show every setting of this panel" }, this.tick, " Advanced") : null,
-      help ? h("p", { class: "note" }, help) : null, this.body);
+      help ? h("p", { class: "note" }, help) : null, this.body, inside.length ? h("div", { class: "inside" }, inside.map(p => p.el)) : null);
     tip(this.head, PANEL_HINTS[title]);
   }
   explain(rows) {
@@ -63,8 +64,11 @@ export class Panel {
       if (r.refresh) r.refresh();
       if (!r.free) dim(r, !used);
     }
+    for (const p of this.inside) p.refresh();
   }
 }
+// All panels of a list, also those inside others.
+export const allPanels = list => list.flatMap(p => [p, ...allPanels(p.inside)]);
 // Greys out what is switched off: the whole row, or all but its own checkbox.
 function dim(r, unused) {
   const blocked = unused || !!r.off?.(), idle = blocked || (!!r.isOn && !r.isOn());

@@ -128,6 +128,9 @@ def load_project(path, folder):
     for v in scene["volumes"]:
         v["path"] = real(v.get("path", ""))
     scene["environment"]["hdriPath"] = real(scene["environment"].get("hdriPath", ""))
+    f = doc.get("fractal") or {}
+    if (f.get("settings") or {}).get("lightning") in (True, "on"):
+        scene["lightning"] = {"color": f.get("lightningColor"), "baked": bool((f.get("baked") or {}).get("lightning"))}
     return scene
 
 
@@ -243,13 +246,24 @@ def set_frame_rate(fps):
     return "Maya has no frame rate of %g; the scene keeps its own" % round(fps, 3)
 
 
+def lightning(scene, notes):
+    """The flashes: the fractal's files once more, shining where their grid says so."""
+    l, fractal = scene.get("lightning"), next((v for v in scene["volumes"] if v.get("id") == "fractal"), None)
+    if not l or not fractal:
+        return []
+    if not l.get("baked"):
+        notes.append("the lightning isn't in the baked files; bake again with lightning switched on")
+        return []
+    return [dict(fractal, id="lightning", name="Lightning", glow={"grid": "lightning", "color": list(l.get("color") or (1, 1, 1))})]
+
+
 def import_scene(scene, name="QuasiVol"):
     """Adds the volumes, lights and camera of a scene to the open Maya scene."""
     if not cmds.pluginInfo("mtoa", query=True, loaded=True):
         cmds.loadPlugin("mtoa")
     notes, mode = [n for n in [set_frame_rate(scene["timeline"]["fps"])] if n], scene["timeline"]["interpolation"]
     top = cmds.group(empty=True, name=name)
-    for v in scene["volumes"]:
+    for v in scene["volumes"] + lightning(scene, notes):
         if not v.get("path"):
             continue
         path, first = sequence(v["path"])
@@ -267,7 +281,8 @@ def import_scene(scene, name="QuasiVol"):
             cmds.setAttr(inner + ".translate", *[-a for a in origin], type="double3")
             holder = inner
         shape = cmds.createNode("aiVolume", name=node + "Shape", parent=holder)
-        material, more = simple_material(v["graph"])
+        glow = v.get("glow")
+        material, more = ({"grid": glow["grid"], "density": 0.0, "color": [0.0] * 3, "anisotropy": 0.0, "strength": 1.0, "emission": glow["color"]}, []) if glow else simple_material(v["graph"])
         notes += ["%s: %s" % (v["name"], n) for n in more]
         set_values(shape, {"filename": path, "grids": material["grid"]})
         if first is not None:
@@ -278,7 +293,7 @@ def import_scene(scene, name="QuasiVol"):
         group = cmds.sets(renderable=True, noSurfaceShader=True, empty=True, name=shader + "SG")
         cmds.connectAttr(shader + ".outColor", group + ".volumeShader", force=True)
         set_values(shader, {"density": material["density"], "densityChannel": material["grid"], "scatter": 1.0, "scatterColor": material["color"], "scatterAnisotropy": material["anisotropy"],
-                            "emissionMode": 2 if material["strength"] else 0, "emission": material["strength"], "emissionColor": material["emission"]})
+                            "emissionMode": 1 if glow else 2 if material["strength"] else 0, "emissionChannel": material["grid"] if glow else "", "emission": material["strength"], "emissionColor": material["emission"]})
         cmds.sets(shape, edit=True, forceElement=group)
         move(node, v, mode)
         cmds.setAttr(node + ".visibility", bool(v.get("visible", True)))

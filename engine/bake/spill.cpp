@@ -101,7 +101,7 @@ bool SpillStream::append(const uint8_t* data, size_t n) {
   return true;
 }
 
-bool SpillStream::copyTo(FILE* out, std::string& err) {
+bool SpillStream::copyTo(const std::function<bool(const void*, size_t)>& out, std::string& err) {
   if (failed_) {
     err = err_;
     return false;
@@ -124,7 +124,7 @@ bool SpillStream::copyTo(FILE* out, std::string& err) {
         err = "temp file ended early";
         return false;
       }
-      if (std::fwrite(buf.data(), 1, size_t(r), out) != size_t(r)) {
+      if (!out(buf.data(), size_t(r))) {
         err = std::string("write failed: ") + std::strerror(errno);
         return false;
       }
@@ -133,7 +133,7 @@ bool SpillStream::copyTo(FILE* out, std::string& err) {
   }
   for (size_t c = 0; c < chunks_.size(); ++c) {
     const size_t len = size_t(std::min<uint64_t>(kChunk, memBytes_ - uint64_t(c) * kChunk));
-    if (std::fwrite(chunks_[c].get(), 1, len, out) != len) {
+    if (!out(chunks_[c].get(), len)) {
       err = std::string("write failed: ") + std::strerror(errno);
       return false;
     }

@@ -1,4 +1,5 @@
 // The path-traced live picture, its camera, and the handles drawn over it.
+import { isLightning, lightningFor } from "./lightning.js";
 import { pref } from "./prefs.js";
 import { provide } from "./shortcuts.js";
 import { S, $, api, raw, edit, remember, touch, refresh, emit, on, num, clamp, complain, baseName, fingerprint, loose, setLoose, dropLoose, isLoose } from "./core.js";
@@ -68,6 +69,7 @@ const looseSettings = () => Object.keys(CHANNELS).filter(k => loose(k));
 function shownSettings() {
   const s = fractalSettings();
   for (const k of looseSettings()) s[k] = String(loose(k).v);
+  for (const k of Object.keys(s)) if (isLightning(k)) delete s[k];  // drawn by the view itself
   return s;
 }
 const showsBaked = () => isBaked() && !looseSettings().length;
@@ -76,7 +78,7 @@ const codeKey = () => { const r = F().kernelRev; return Array.isArray(r) && r[0]
 // Projects are shared, so the key names files without the folders they are in.
 const hidePaths = list => JSON.stringify(list.map(([k, v]) => (k === "kernel" || k === "mesh") && /[\\/]/.test(v) ? [k, `${baseName(v)} ${fingerprint(v)}`] : [k, v]));
 export function contentKey() {
-  const s = Object.entries(fractalSettings()).filter(([k]) => !NOT_CONTENT.has(k)).sort();
+  const s = Object.entries(fractalSettings()).filter(([k]) => !NOT_CONTENT.has(k) && !isLightning(k)).sort();
   return hidePaths([...s, ...codeKey()]);
 }
 // The frame range matters only to formulas that use it. Otherwise a shorter
@@ -98,7 +100,7 @@ export function isBaked() {
 }
 const draftSize = () => pref("draft");
 function draftKey() {
-  const s = Object.entries(shownSettings()).filter(([k]) => !NOT_CONTENT.has(k) && !["resolution", "voxel_size", "frames", "fps"].includes(k)).sort();
+  const s = Object.entries(shownSettings()).filter(([k]) => !NOT_CONTENT.has(k) && !isLightning(k) && !["resolution", "voxel_size", "frames", "fps"].includes(k)).sort();
   const moves = isAnim() && anyMoves();
   return JSON.stringify([[...s, ...codeKey()], draftSize(), moves ? [S.frame, T().start, T().end, T().fps] : 0]);
 }
@@ -283,6 +285,7 @@ export function liveScene(final) {
   const s = structuredClone(scene());
   for (const v of s.volumes) if (v.id === "fractal") v.path = (final ? isBaked() : showsBaked()) ? F().baked.path : S.draft.path;
   s.volumes = s.volumes.filter(v => v.path);
+  s.lightning = lightningFor();
   if (final) return s;
   // The program finds a moved object by a keyframe at this frame.
   for (const o of [...s.volumes, ...s.lights, s.camera]) {

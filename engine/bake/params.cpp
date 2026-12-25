@@ -23,6 +23,7 @@ const char* gridName(GridKind k) {
     case GRID_TRAP: return "trap";
     case GRID_ITERATION: return "iteration";
     case GRID_GLOW: return "glow";
+    case GRID_LIGHTNING: return "lightning";
     default: return "?";
   }
 }
@@ -129,6 +130,26 @@ const std::vector<ParamSpec> kSpecs = {
     {"mesh_fit", "", PType::Bool, false, "on", "", "Mesh",
      "on: the mesh is centred and made 2 units long. off: the volume has the mesh's own size and place, so that it covers the mesh in Blender."},
 
+    // ---------------------------------------------------------------- Lightning
+    {"lightning", "", PType::Bool, false, "off", "", "Lightning", "Random flashes of light in and around the fractal, stored as a grid named lightning."},
+    {"lightning_shape", "", PType::Choice, false, "bolt", "bolt|point|both", "Lightning", "bolt: branching lightning. point: a round flash. both: some of each."},
+    {"lightning_min", "", PType::Number, false, "20", "", "Lightning", "Brightness of the weakest flashes. 1 looks white."},
+    {"lightning_max", "", PType::Number, false, "80", "", "Lightning", "Brightness of the strongest flashes."},
+    {"lightning_rate", "", PType::Number, false, "0.5", "", "Lightning", "Flashes per frame, also parts of one. Times the number of frames it gives how many there are; each starts at a random frame."},
+    {"lightning_linger", "", PType::Number, false, "6", "", "Lightning", "Frames a flash takes to fade once it is fully there."},
+    {"lightning_point_size", "", PType::Number, false, "0.08", "", "Lightning", "Width of a point, as a part of the volume's longest side."},
+    {"lightning_breaks", "", PType::Integer, false, "12", "", "Lightning", "How often a bolt changes its direction."},
+    {"lightning_branches", "", PType::Integer, false, "5", "", "Lightning", "How many side arms leave a bolt."},
+    {"lightning_straightness", "", PType::Number, false, "0.5", "", "Lightning", "1: a bolt stays on its axis. 0: it wanders far from it."},
+    {"lightning_length", "", PType::Number, false, "0.6", "", "Lightning", "Length of a bolt, as a part of the volume's longest side."},
+    {"lightning_growth", "", PType::Number, false, "0.3", "", "Lightning", "How much of that side a bolt grows in one frame."},
+    {"lightning_width", "", PType::Number, false, "0.008", "", "Lightning", "Thickness of a bolt where it starts, as a part of that side."},
+    {"lightning_flicker", "", PType::Number, false, "0.3", "", "Lightning", "How much the brightness changes from frame to frame, 0 to 1."},
+    {"lightning_area", "", PType::Number, false, "0.85", "", "Lightning", "How far from the middle flashes start. 1 reaches the sides of the volume."},
+    {"lightning_hollow", "", PType::Number, false, "0.7", "", "Lightning", "The inner part where none start, 0 to 1. The inside of a fractal is mostly solid and would hide them."},
+    {"lightning_seed", "", PType::Integer, false, "1", "", "Lightning", "Another number, other flashes."},
+    {"lightning_detail", "", PType::Integer, false, "256", "", "Lightning", "Voxels of the lightning grid along the longest side. It has its own voxels, so it stays small in large bakes."},
+
     // ---------------------------------------------------------------- Density
     {"edge", "softness", PType::Number, true, "1", "", "Density",
      "Width in voxels of the anti-aliased density falloff just outside the surface (0 = hard edge)."},
@@ -202,7 +223,7 @@ const std::vector<ParamSpec> kSpecs = {
      "GB of finished voxel data kept in RAM before it is spilled to a temp file next to the output."},
 };
 
-const char* kGroups[] = {"Fractal", "Mesh", "Density", "Volume", "Output", "Animation", "Performance"};
+const char* kGroups[] = {"Fractal", "Mesh", "Lightning", "Density", "Volume", "Output", "Animation", "Performance"};
 
 struct InterpAlias {
   const char* name;
@@ -713,6 +734,18 @@ FrameParams ParamSet::evaluate(int frame) const {
   p.densityScale = number("density_scale", ctx);
   p.threshold = number("threshold", ctx);
 
+  LightningSettings& l = p.lightning;
+  l.on = boolean("lightning");
+  const std::string shape = text("lightning_shape");
+  l.shape = shape == "point" ? FlashShape::Point : shape == "both" ? FlashShape::Both : FlashShape::Bolt;
+  auto whole = [&](const char* name) { return int(std::lround(std::clamp(number(name, ctx), -1e9, 1e9))); };
+  l.minLight = number("lightning_min", ctx), l.maxLight = number("lightning_max", ctx), l.rate = number("lightning_rate", ctx), l.linger = number("lightning_linger", ctx);
+  l.pointSize = number("lightning_point_size", ctx), l.breaks = whole("lightning_breaks"), l.branches = whole("lightning_branches");
+  l.straightness = number("lightning_straightness", ctx), l.length = number("lightning_length", ctx), l.growth = number("lightning_growth", ctx), l.width = number("lightning_width", ctx);
+  l.flicker = number("lightning_flicker", ctx), l.area = number("lightning_area", ctx), l.hollow = number("lightning_hollow", ctx), l.seed = whole("lightning_seed"), l.detail = whole("lightning_detail");
+  // Frames without a flash stay equal to each other, so repeated ones are still baked only once.
+  p.flashes = flashesAt(l, frame, start_, end_);
+
   p.resolution = int(std::lround(number("resolution", ctx)));
   p.voxelSize = number("voxel_size", ctx);
   std::string err;
@@ -752,6 +785,18 @@ bool ParamSet::finalize(std::string& err) {
     FrameParams tmp;
     if (!parseBounds(text("bounds"), tmp, err)) return false;
     if (!parseGrids(text("grids"), tmp.grids, err)) return false;
+  }
+  {
+    // The lightning doesn't move with keyframes, so one look is enough. Checked before any flash is made.
+    struct Range { const char* name; double lo, hi; };
+    for (const Range& r : {Range{"min", 0, 1e4}, {"max", 0, 1e4}, {"rate", 0, 100}, {"linger", 0, 1e4}, {"point_size", 0.001, 1}, {"breaks", 1, 200}, {"branches", 0, 60}, {"straightness", 0, 1}, {"length", 0.01, 5},
+                           {"growth", 0.001, 100}, {"width", 0.0005, 0.2}, {"flicker", 0, 1}, {"area", 0, 3}, {"hollow", 0, 1}, {"detail", 32, 1024}}) {
+      const double v = boolean("lightning") ? number(std::string("lightning_") + r.name, ExprContext{}) : r.lo;
+      if (!(v >= r.lo && v <= r.hi)) {
+        err = sfmt("lightning_%s must be in [%g, %g]", r.name, r.lo, r.hi);
+        return false;
+      }
+    }
   }
   // Validate every frame so a bad expression fails now, not at frame 97.
   for (int f : frameList()) {

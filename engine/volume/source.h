@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "../bake/params.h"
 #include "../render/device.h"
 #include "../studio/scene.h"
 #include "vt_core.h"
@@ -22,6 +23,7 @@ class Blob {
   ~Blob() { vt_blob_free(&raw_); }
   Blob(const Blob&) = delete;
   static std::shared_ptr<Blob> map(const std::string& path);
+  static std::shared_ptr<Blob> own(std::vector<uint8_t> bytes);
   const uint8_t* data() const { return raw_.data; }
   size_t size() const { return raw_.size; }
   std::string text() const { return {reinterpret_cast<const char*>(raw_.data), raw_.size}; }
@@ -60,6 +62,7 @@ int64_t frameNumber(const std::string& name);
 
 class FrameSource {
  public:
+  // "lightning:{…}" is drawn when it is asked for: the flashes of the settings, around the volume named in it.
   // "file.vdb", "folder", "folder/name_####.vdb", "file.zip", or "project.quasi::volumes/1/"
   explicit FrameSource(const std::string& path);
   std::string summary;
@@ -82,6 +85,17 @@ class FrameSource {
   void openZip(const std::string& prefix);
   std::shared_ptr<ZipArchive> archive(const std::string& zip, const CancelFlag* c);
   Place resolve(Place p, const CancelFlag* c, int depth = 0);
+
+  // Lightning: its settings, and the space of the volume it belongs to.
+  struct Drawn {
+    mb::ParamSet params;
+    std::unique_ptr<FrameSource> around;
+    std::string key;  // the volume's frame that `lo` and `hi` are from
+    double lo[3], hi[3];
+  };
+  void openLightning(const std::string& json);
+  mb::FrameParams measured(int frame, const CancelFlag* c);  // and fills lo and hi
+  std::unique_ptr<Drawn> drawn_;
 
   std::string path_;
   std::map<int, Place> places_;

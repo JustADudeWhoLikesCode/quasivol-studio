@@ -206,6 +206,7 @@ std::string label(const char* name) { return "  " + con.dim(sfmt("%-11s", name))
 std::string gridSummary(const FrameParams& fp) {
   std::string g;
   for (GridKind k : fp.grids) g += (g.empty() ? "" : ", ") + std::string(gridName(k));
+  if (fp.lightning.on) g += std::string(", ") + gridName(GRID_LIGHTNING);
   return g + con.dim(sfmt("  (%s, %s)", fp.half ? "16-bit half" : "32-bit float",
                           fp.zip ? sfmt("zip level %d", fp.zipLevel).c_str() : "uncompressed"));
 }
@@ -667,6 +668,12 @@ FrameOutcome renderFrame(ThreadPool& pool, const ParamSet& params, const FramePa
     return out;
   }
   con.endLive();
+  if (fp.lightning.on) {
+    double lo[3], hi[3];
+    for (int a = 0; a < 3; ++a) lo[a] = geo.imin[a] * geo.h * fp.scale, hi[a] = geo.imax[a] * geo.h * fp.scale;
+    grids.emplace_back();
+    drawFlashes(fp.lightning, fp.flashes, lo, hi, geo.markCorners, fp.half, fp.zip ? fp.zipLevel : 0, grids.back());
+  }
 
   uint64_t active = 0, leaves = 0, tiles = 0;
   if (!grids.empty()) {
@@ -812,6 +819,7 @@ class CsvReport {
     path_ = path;
     header_ = "frame,file,seconds,file_bytes";
     for (GridKind k : fp.grids) header_ += std::string(",") + gridName(k) + "_bytes";
+    if (fp.lightning.on) header_ += std::string(",") + gridName(GRID_LIGHTNING) + "_bytes";
     header_ += ",active_voxels,leaves,solid_tiles,voxel_samples,iterations_computed,power,iterations,bailout,"
                "theta_phase,phi_phase,julia_mix,julia_x,julia_y,julia_z,edge,density_scale";
     const std::string before = header_;  // reports from before rotation was added
