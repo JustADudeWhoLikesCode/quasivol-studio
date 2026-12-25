@@ -244,7 +244,7 @@ def check_first_start():
     page = None
     try:
         page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
-        page.wait(lambda: page.js("return document.body.classList.contains('ready')"), 30, "the page didn't get ready")
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
         look = "const t = [...document.querySelectorAll('.toast')].map(e => e.innerText).join(' | '); return [document.body.classList.contains('broken'), t, document.querySelectorAll('#panels .panel').length];"
         broken, toasts, panels = page.js(look)
         need(not broken and not toasts and panels >= 3, f"the first start fails: {toasts} {panels} {page.errors[:2]}")
@@ -269,7 +269,7 @@ def check_code_page():
     try:
         page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
         js = page.js
-        page.wait(lambda: js("return document.body.classList.contains('ready')"), 30, "the page didn't get ready")
+        page.wait(lambda: js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
         js("""Object.assign(window, { core: await import('/core.js'), code: await import('/code.js'), v: await import('/viewport.js'), rest: (t = 150) => new Promise(f => setTimeout(f, t)) });
             window.S = core.S; window.press = (t, all = document) => { const b = [...all.querySelectorAll('button')].find(b => b.offsetParent && b.textContent.trim().startsWith(t)); if (!b) throw Error('no button ' + t); b.click(); return rest(300); };
             window.like = n => S.hello.kernels.find(k => k.name.toLowerCase().startsWith(n)).path;
@@ -352,7 +352,7 @@ def check_timeline():
     s, page = Server(), None
     try:
         page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
-        page.wait(lambda: page.js("return document.body.classList.contains('ready')"), 30, "the page didn't get ready")
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
         page.js("""const c = await import('/channels.js'), core = await import('/core.js'), v = await import('/viewport.js'), rest = () => new Promise(f => setTimeout(f, 150));
             Object.assign(window, { c, core, rest }); c.startCurve('power', 8, 5); await rest();
             c.setFrame(60); core.S.selection = 'camera'; v.toggleObjectKey(v.selected('camera')); await rest();
@@ -402,7 +402,7 @@ def check_spacebar_and_mouse():
     s, page = Server(), None
     try:
         page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
-        page.wait(lambda: page.js("return document.body.classList.contains('ready')"), 30, "the page didn't get ready")
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
         page.js("""const c = await import('/channels.js'), core = await import('/core.js'), rest = () => new Promise(f => setTimeout(f, 150));
             Object.assign(window, { core, rest, menus: [] }); c.startCurve('power', 8, 5); await rest(); addEventListener('contextmenu', e => menus.push(e.defaultPrevented));""")
 
