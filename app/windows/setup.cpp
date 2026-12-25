@@ -72,6 +72,7 @@ int run(const std::wstring& program, const std::wstring& arguments, const fs::pa
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
+  SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);  // sharp text on every screen
   quiet = std::wstring(arguments).find(L"/quiet") != std::wstring::npos;
   if (say(L"Install QuasiVol Studio " QV_VERSION L" for your account?\n\nIt is added to the Start menu, and projects (.quasi) open with it. An older version is replaced; your projects and settings stay.", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return 2;
   std::error_code ec;

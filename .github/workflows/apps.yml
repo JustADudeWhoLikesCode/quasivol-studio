@@ -36,8 +36,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { persist-credentials: false }
-      - run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev python3-numpy squashfs-tools xvfb libfuse2
-      - run: make -j4 STATIC=1 && make installer STATIC=1
+      - run: sudo apt-get update && sudo apt-get install -y clang clang-15 zlib1g-dev python3-numpy squashfs-tools xvfb libfuse2
+      - run: make -j4 STATIC=1 CXX=clang++-15 && make installer STATIC=1 CXX=clang++-15
       - name: Libraries it needs from the system
         run: |
           objdump -p dist/quasivol-studio/quasivol | grep NEEDED

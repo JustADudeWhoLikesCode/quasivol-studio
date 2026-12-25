@@ -68,7 +68,7 @@ elseif(WIN32)
   # The start of the setup program; build.ps1 adds the app to it.
   file(STRINGS engine/version.h QV_VERSION REGEX "kVersion = ")
   string(REGEX REPLACE ".*\"(.*)\".*" "\\1" QV_VERSION "${QV_VERSION}")
-  add_executable(setup WIN32 app/windows/setup.cpp app/windows/quasivol.rc app/windows/setup.manifest)
+  add_executable(setup WIN32 app/windows/setup.cpp app/windows/quasivol.rc)
   target_compile_features(setup PRIVATE cxx_std_20)
   target_compile_definitions(setup PRIVATE UNICODE _UNICODE NOMINMAX "QV_VERSION=L\"${QV_VERSION}\"")
 endif()
