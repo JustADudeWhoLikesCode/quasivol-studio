@@ -55,8 +55,8 @@ export function packPanel(defaults) {
       c.el.append(size);
       return { ...c, refresh: () => { r(); look(); size.textContent = sizeOf(k); } };
     }),
-    select({ label: "Compression", names: "pack.compression", options: COMPRESSION, get: () => get().compression, set: v => put({ ...get(), compression: v }), off: () => !packsLarge(get()) }),
-    select({ label: "Precision", names: "pack.precision", options: PRECISION, get: () => get().precision, set: v => put({ ...get(), precision: v }), off: () => !(get().volumes || get().sequences) }),
+    select({ label: "Compression", names: "pack.compression", hint: HINTS["pack.compression"], options: COMPRESSION, get: () => get().compression, set: v => put({ ...get(), compression: v }), off: () => !packsLarge(get()) }),
+    select({ label: "Precision", names: "pack.precision", hint: HINTS["pack.precision"], options: PRECISION, get: () => get().precision, set: v => put({ ...get(), precision: v }), off: () => !(get().volumes || get().sequences) }),
     !defaults && note(() => {
       const p = get(), sum = files.filter(f => p[f.kind] && !f.missing).reduce((n, f) => n + f.bytes, 0), gone = files.filter(f => f.missing).map(f => f.name);
       return (packsLarge(p) && sum ? `The next save packs ${bytes(sum)}, before compression.` : "The next save packs nothing large.") + (gone.length ? ` Not found: ${gone.join(", ")}.` : "");
@@ -70,7 +70,7 @@ export function packChoices(p) {
   const list = (id, options, now) => h("select", { id }, options.map(([v, t]) => new Option(t, v, false, v === now)));
   const c = list("pk_c", COMPRESSION, p.compression), q = list("pk_p", PRECISION, p.precision);
   const read = () => ({ ...Object.fromEntries(boxes.map(([k, b]) => [k, b.checked])), compression: c.value, precision: q.value });
-  const more = h("div", { class: "rows" }, ...[["pk_c", "Compression", c], ["pk_p", "Precision", q]].map(([id, label, el]) => h("div", { class: "row", title: HINTS[label] }, h("label", { for: id }, label), el)));
+  const more = h("div", { class: "rows" }, ...[["pk_c", "Compression", c], ["pk_p", "Precision", q]].map(([id, label, el]) => h("div", { class: "row", title: HINTS["pack." + label.toLowerCase()] }, h("label", { for: id }, label), el)));
   const show = () => more.classList.toggle("hidden", !packsLarge(read()));
   const el = h("div", { class: "rows" }, h("p", { class: "note" }, "What should travel inside the project file? The rest is only remembered by its place."),
     ...boxes.map(([k, b, label]) => { b.onchange = show; return h("div", { class: "row check", title: HINTS[label] }, b, h("label", { for: "pk_" + k }, label), h("span", { class: "size" }, sizeOf(k))); }), more);

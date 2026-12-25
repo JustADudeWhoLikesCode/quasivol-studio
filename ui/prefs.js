@@ -11,6 +11,8 @@ export const FACTORY = {
   keyMode: "bezier", keyHandles: "auto_clamped", keySnap: true, allHandles: false, autoKey: false,
   // files
   folder: "", pack: { volumes: false, compression: "balanced", precision: "exact" }, autosave: 20, undoKeep: true, undoMB: 5, undoSteps: 500, unbaked: "ask",
+  // the warnings that "Never show again" was ticked for
+  quiet: [],
   // the Code page
   codeSize: 13, codeAuto: false,
   // other programs

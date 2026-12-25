@@ -220,6 +220,17 @@ export function cameraToView() {
   edit(null, () => setTransform(selected("camera"), c.transform, { value: View.focal }), true);
   View.camera = true;
 }
+// Whether any visible volume is in the camera's picture, at the start, the middle or the end.
+export function cameraSees() {
+  const c = selected("camera").o, o = scene().output, { start, end } = T();
+  return !boxes().length || [S.frame, start, (start + end) / 2, end].some(f => {
+    const at = evaluate(c, f, "focalLength"), p = new Projection({ ...c, transform: at.transform, focalLength: at.value }, { x: 0, y: 0, w: o.width, h: o.height }), q = boxes(null, [f]).map(b => p.point(b));
+    if (q.every(x => !x)) return false;
+    if (q.some(x => !x)) return true;  // it is around the camera
+    const x = q.map(v => v[0]), y = q.map(v => v[1]);
+    return Math.max(...x) > 0 && Math.min(...x) < o.width && Math.max(...y) > 0 && Math.min(...y) < o.height;
+  });
+}
 // How far from the camera a volume's front is, or the front of the nearest one.
 export function focusDepth(id) {
   const p = new Projection(cameraNow(), { x: 0, y: 0, w: 1, h: 1 });

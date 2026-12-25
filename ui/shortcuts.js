@@ -52,6 +52,7 @@ const TABLE = [
   ["app", "run.render", "Render", "Mod+Enter"],
   ["app", "run.estimateRender", "Estimate the render", "Alt+R"],
   ["app", "run.stop", "Stop the running job", "Shift+Esc"],
+  ["app", "help.find", "Search settings…", "Mod+F", "F3"],
   ["app", "help.guide", "Guide", "F1"],
   ["app", "help.keys", "Keyboard shortcuts", "?", "Shift+F1"],
   ["app", "help.blender", "Get the Blender add-on…"],

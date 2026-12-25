@@ -24,6 +24,7 @@ import { initLayout, paintSliders, toggle, hidden, fullScreen, resetLayout, edit
 import { provide, press, run, comboOf, keysOf, command } from "./shortcuts.js";
 import { pref, setPref, applyPrefs } from "./prefs.js";
 import { initTips } from "./tips.js";
+import { initFind } from "./find.js";
 import { initOverlay } from "./overlay.js";
 
 let panels = [], shape = "", playing = false, preview = "sketch";
@@ -39,7 +40,6 @@ function setPage(p) {
   else if (p !== "render" && borrowed) { if (View.camera) View.camera = false; borrowed = false; }
   if (p === "code" && !codeShown()) { S.settings.layout = { ...S.settings.layout, codeTab: true }; saveState({}); }
   S.page = p; S.config = false;
-  for (const b of $("tabs").children) { b.setAttribute("aria-selected", b.dataset.page === p); b.tabIndex = b.dataset.page === p ? 0 : -1; }
   shape = "";
   refresh(true);
   if (editorOf() === "nodes") requestAnimationFrame(() => requestAnimationFrame(fitNodes));
@@ -51,17 +51,22 @@ function hideCode() {
 }
 on("hide-code", hideCode); on("edit-formula", () => editUsed().catch(complain));
 on("loaded", () => { borrowed = S.page === "render"; if (borrowed) View.camera = true; });
+const MAKERS = { fractal: fractalPanels, code: codePanels, bake: bakePanels, scene: scenePanels, shading: shadingPanels, render: renderPanels, config: configPanels };
 function buildPanels() {
   const s = selected(), place = S.config ? "config" : S.page, key = [place, S.selection, s && s.kind, s && s.o.kind, S.project].join();
   if (key === shape) return;
   shape = key;
   for (const p of allPanels(panels)) opened[S.lastPage + p.title] = p.el.open;
   S.lastPage = place;
-  panels = { fractal: fractalPanels, code: codePanels, bake: bakePanels, scene: scenePanels, shading: shadingPanels, render: renderPanels, config: configPanels }[place]();
+  panels = MAKERS[place]();
   for (const p of allPanels(panels)) if (opened[place + p.title] !== undefined) p.el.open = opened[place + p.title];
   $("panels").replaceChildren(...panels.map(p => p.el));
-  $("st_page").textContent = `${S.page[0].toUpperCase()}${S.page.slice(1)} settings`;
-  for (const [id, on] of [["st_page", !S.config], ["st_config", S.config]]) { $(id).setAttribute("aria-selected", !!on); $(id).tabIndex = on ? 0 : -1; }
+  for (const b of $("tabs").children) {
+    const on = b.dataset.page === place;
+    b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1;
+    b.classList.toggle("behind", !on && b.dataset.page === S.page);  // Scene Config is open over this page
+    if (on) $("side_title").textContent = b.getAttribute("aria-label");
+  }
 }
 // What comes next, at the foot of the side panel.
 const AFTER = { fractal: "bake", code: "bake", bake: "scene", scene: "shading", shading: "render" }, SAYS = { bake: "Bake the volume", scene: "Place it in the scene", shading: "Give it colors", render: "Make the picture" };
@@ -71,6 +76,11 @@ function drawNext() {
   if (!to || n.dataset.to === to) return;
   n.dataset.to = to;
   $("next_what").textContent = SAYS[to]; $("b_next").firstElementChild.textContent = "Next: " + to[0].toUpperCase() + to.slice(1);
+}
+// The strip of icons: a page, or the settings of the whole scene.
+function openTab(p) {
+  if (hidden("hideSide")) toggle("hideSide");
+  if (p === "config") showConfig(true); else { setPage(p); $("side").scrollTop = 0; }
 }
 // The side panel shows the settings of the page, or those of the whole scene.
 function showConfig(yes) {
@@ -239,8 +249,8 @@ async function start() {
   applyPrefs(); preview = pref("startPreview");
   initSpecs(S.hello.params); initCatalog(S.hello.nodes);
   initFiles(); initSketch(); initGraph(); initViewport(); initNodes(); initTimeline(); initCode();
-  for (const b of $("tabs").children) b.onclick = () => setPage(b.dataset.page);
-  $("tabs").onkeydown = e => { const l = [...$("tabs").children].filter(b => b.offsetParent), i = l.indexOf(document.activeElement), n = e.key === "ArrowRight" ? l[(i + 1) % l.length] : e.key === "ArrowLeft" ? l[(i + l.length - 1) % l.length] : null; if (n) { n.focus(); n.click(); e.stopPropagation(); e.preventDefault(); } };
+  for (const b of $("tabs").children) b.onclick = () => openTab(b.dataset.page);
+  $("tabs").onkeydown = e => { const l = [...$("tabs").children].filter(b => b.offsetParent), i = l.indexOf(document.activeElement), n = /^Arrow(Right|Down)$/.test(e.key) ? l[(i + 1) % l.length] : /^Arrow(Left|Up)$/.test(e.key) ? l[(i + l.length - 1) % l.length] : null; if (n) { n.focus(); n.click(); e.stopPropagation(); e.preventDefault(); } };
   for (const b of $("seg_preview").children) b.onclick = () => { preview = b.dataset.v; refresh(); };
   for (const b of $("seg_tool").children) b.onclick = () => { View.tool = b.dataset.v; refresh(); };
   $("sk_view").onchange = e => lookFrom(e.target.value);
@@ -251,8 +261,6 @@ async function start() {
   $("t_prev").onclick = () => jumpKey(-1, keyFrames()); $("t_next").onclick = () => jumpKey(1, keyFrames());
   $("t_frame").oninput = e => e.target.value !== "" && setFrame(+e.target.value, true);
   $("t_a").onchange = e => setRange("start", +e.target.value); $("t_b").onchange = e => setRange("end", +e.target.value); $("t_fps").onchange = e => { if (+e.target.value >= 1) setRate(+e.target.value); refresh(); };
-  $("st_page").onclick = () => showConfig(false); $("st_config").onclick = () => showConfig(true);
-  $("sidetabs").onkeydown = e => { if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; showConfig(!S.config); requestAnimationFrame(() => requestAnimationFrame(() => $(S.config ? "st_config" : "st_page").focus())); e.preventDefault(); e.stopPropagation(); };
   const track = $("track"), scrub = e => { const [a, b] = frameRange(), r = track.getBoundingClientRect(); play(false); setFrame(a + (e.clientX - r.left - 8) / (r.width - 16) * (b - a)); };
   track.onpointerdown = e => { track.setPointerCapture(e.pointerId); scrub(e); track.onpointermove = scrub; }; track.onpointerup = () => { track.onpointermove = null; };
   for (const b of $("editors").querySelectorAll("button")) b.onclick = () => switchEditor(b.dataset.v);
@@ -260,6 +268,7 @@ async function start() {
   $("b_next").onclick = () => { setPage($("next").dataset.to); $("side").scrollTop = 0; };
   $("savemark").onclick = () => run("app", "file.save");
   initLayout(); initTips(); initOverlay();
+  initFind({ pages: MAKERS, shown: () => panels, open: openTab });
   for (const [id, name] of [["view", "view"], ["graphdock", "graph"], ["nodes", "nodes"], ["tldock", "timeline"], ["codebox", "code"]]) { $(id).addEventListener("pointerenter", () => { over = name; }); $(id).addEventListener("pointerleave", () => { if (over === name) over = ""; }); $(id).addEventListener("focusin", () => { over = name; }); }
   document.addEventListener("keydown", e => { if (e.key === "Tab") tabbed = true; }, true);
   document.addEventListener("pointerdown", () => { tabbed = false; }, true);

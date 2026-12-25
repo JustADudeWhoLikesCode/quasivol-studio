@@ -1242,8 +1242,10 @@ int runBake(int argc, char** argv) {
   }
 
   const double total = nowSeconds() - runStart;
-  event("done", qv::Json::object().set("path", frames.size() > 1 ? params.outputPattern() : params.outputPath(frames.front())).set("frames", int(frames.size()))
-                    .set("bytes", double(totalBytes)).set("seconds", total));
+  qv::Json finished = qv::Json::object();
+  finished.set("path", frames.size() > 1 ? params.outputPattern() : params.outputPath(frames.front())).set("frames", int(frames.size())).set("bytes", double(totalBytes)).set("seconds", total);
+  if (framesRendered > 0) finished.set("voxels", double(totalActive));  // 0: nothing of the fractal is in there
+  event("done", finished);
   const bool wasQuiet = con.quiet;
   con.quiet = false;
   con.print("");

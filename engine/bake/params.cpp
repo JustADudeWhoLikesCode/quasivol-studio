@@ -876,8 +876,7 @@ std::string ParamSet::outputPattern() const {
   return out;
 }
 
-std::string ParamSet::outputPath(int frame) const {
-  const std::string pat = outputPattern();
+std::string framePath(const std::string& pat, int frame) {
   std::string out;
   for (size_t i = 0; i < pat.size();) {
     if (pat[i] == '#') {
@@ -892,6 +891,8 @@ std::string ParamSet::outputPath(int frame) const {
   }
   return out;
 }
+
+std::string ParamSet::outputPath(int frame) const { return framePath(outputPattern(), frame); }
 
 std::string ParamSet::outputStem() const {
   const std::string pat = outputPattern();

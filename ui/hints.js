@@ -293,6 +293,7 @@ export const HINTS = {
   "Keep the undo steps for the next time a project is opened": "Undo still works after closing and opening a saved project.",
   "Undo cache, at most": "Space on disk for the undo steps of all projects together. The oldest steps go first.",
   "Steps, at most": "How many steps can be undone. Only the changes are kept, so they are small.",
+  "Show all warnings again": "Brings back every warning that you ticked “Never show again” for.",
   "Empty the undo cache": "Deletes the kept undo steps of all projects. The open project can still be undone.",
   "Blender/Program": "The Blender that opens your projects and reads .blend files. Leave it empty to use the one that is found.",
   "Open Blender when the file is made": "Off only saves the .blend file.",
@@ -377,6 +378,7 @@ export const HINTS = {
 // Commands in menus, buttons and the list of shortcuts, by "area:name".
 // The headings of the panels.
 export const PANEL_HINTS = {
+  "Warnings": "What the app checks before a bake, a render or a save.",
   "In-House Effects": "Effects made for fractals that come with this app. Tick one to use it.",
   "Lightning": "Random flashes of light in the fractal, as points or as branching bolts.",
   "Source": "Where the fractal comes from: made in the app, or calculated by a code file.",
@@ -489,6 +491,7 @@ export const COMMAND_HINTS = {
   "app:run.render": "Renders the final image or animation.",
   "app:run.estimateRender": "Tells you how long the render takes.",
   "app:run.stop": "Stops baking or rendering. What is finished stays, and it can carry on later.",
+  "app:help.find": "Finds any setting or command by its name or description, and takes you there.",
   "app:help.guide": "How everything works, to read without the internet.",
   "app:help.keys": "All shortcuts at a glance.",
 
@@ -590,7 +593,6 @@ export const PARTS = {
   track: "The timeline. Drag to move through time. The diamonds are keyframes.",
   t_frame: "The frame you see now.", t_a: "The first frame of the animation.", t_b: "The last frame of the animation.", t_fps: "Frames per second: how fast it plays. 24 is usual for film, 30 or 60 for video. Numbers like 23.976 work too.",
   t_time: "The time since the first frame. Scene Config sets how time is shown.", b_next: "Goes on to the next step.",
-  st_page: "The settings of the page you are on.", st_config: "app:view.config",
   tl_insert: "timeline:key.insert", tl_copy: "timeline:key.copy", tl_delete: "timeline:key.delete", tl_range: "timeline:range.fit", tl_out: "timeline:view.out", tl_in: "timeline:view.in", tl_fit: "timeline:view.all",
   tl_info: "How many keyframes there are or are selected, or the one below the pointer.",
   gm_view: "Zoom, and what is shown.", gm_select: "Ways to select keyframes.", gm_channel: "Hide, lock and extend curves.", gm_key: "Add, move and shape keyframes.",
@@ -600,7 +602,7 @@ export const PARTS = {
 export const CHOICES = {
   "seg_preview/sketch": "An instant drawing of the shape, for working on it.", "seg_preview/volume": "The real volume with light, at low resolution.",
   "seg_tool/select": "Click an object in the picture to select it.", "seg_tool/move": "view:move", "seg_tool/rotate": "view:rotate", "seg_tool/scale": "view:scale",
-  "tabs/fractal": "app:page.fractal", "tabs/code": "app:page.code", "tabs/bake": "app:page.bake", "tabs/scene": "app:page.scene", "tabs/shading": "app:page.shading", "tabs/render": "app:page.render",
+  "tabs/fractal": "app:page.fractal", "tabs/code": "app:page.code", "tabs/bake": "app:page.bake", "tabs/scene": "app:page.scene", "tabs/shading": "app:page.shading", "tabs/render": "app:page.render", "tabs/config": "app:view.config",
   "editors/timeline": "app:view.timeline", "editors/graph": "app:view.graph", "editors/nodes": "app:view.nodes",
 };
 

@@ -55,7 +55,7 @@ export function initTips() {
   box = h("div", { id: "tipbox", role: "tooltip", popover: "manual" });
   document.body.append(box);
   for (const [id, t] of Object.entries(PARTS)) tip($(id).closest("label") || $(id), t);
-  for (const [k, t] of Object.entries(CHOICES)) { const [id, v] = k.split("/"); tip($(id).querySelector(`[data-v="${v}"], [data-page="${v}"]`), t); }
+  for (const [k, t] of Object.entries(CHOICES)) { const [id, v] = k.split("/"), b = $(id).querySelector(`[data-v="${v}"], [data-page="${v}"]`); tip(b, t, b.dataset.page ? b.getAttribute("aria-label") : ""); }
   let byKey = false, lastX = -1, lastY = -1;
   addEventListener("pointerover", e => {
     if (e.pointerType === "touch" || e.buttons) return;

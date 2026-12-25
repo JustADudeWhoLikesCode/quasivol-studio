@@ -42,22 +42,12 @@ input[type=color] { padding: 1px; width: 44px; height: 24px; border: 1px solid v
 
 header { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--panel); min-width: 0; }
 header img { margin: 0 8px 0 2px; }
-/* the top bar: menus on the left, the steps of the work in the middle, the project on the right */
-body > header { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0 16px; padding: 0 10px; height: 40px; flex: none; }
+/* the top bar: menus on the left, the project on the right */
+body > header { display: grid; grid-template-columns: 1fr auto; gap: 0 16px; padding: 0 10px; height: 40px; flex: none; }
 #menus, #status { display: flex; align-items: center; min-width: 0; } #status { justify-content: flex-end; }
 .menubutton { background: none; border-color: transparent; padding: 4px 9px; }
 .menubutton[aria-expanded=true] { background: var(--raised); }
 #menus .menubutton { color: var(--muted); height: 28px; } #menus .menubutton:hover, #menus .menubutton[aria-expanded=true] { color: var(--ink); background: var(--raised); border-color: transparent; }
-/* each step points at the next one */
-#tabs { display: flex; height: 28px; counter-reset: step; }
-#tabs button { --cut: 9px; border: none; height: 28px; padding: 0 20px 0 24px; margin-left: -6px; font-weight: 500; color: var(--muted); background: var(--raised); clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% 50%, calc(100% - var(--cut)) 100%, 0 100%, var(--cut) 50%); }
-#tabs button:first-child { margin-left: 0; padding-left: 16px; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% 50%, calc(100% - var(--cut)) 100%, 0 100%); }
-#tabs button:last-child { padding-right: 16px; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, var(--cut) 50%); }
-#tabs button:not([data-page=code])::before { counter-increment: step; content: counter(step); margin-right: 7px; font-size: 11px; font-weight: 400; opacity: .65; }
-#tabs button:hover { background: #202920; color: var(--ink); }
-#tabs button:focus-visible { outline: none; text-decoration: underline; text-underline-offset: 4px; }
-#tabs .mark { margin-left: 6px; font-size: 11px; opacity: .85; } #tabs .mark:empty { display: none; }
-#tabs button[aria-selected=true] { background: var(--accent); color: var(--on-accent); }
 #project { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; padding: 0 8px; min-width: 0; }
 /* saved or not */
 #savemark { flex: none; display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; padding: 3px 9px; font-size: 12px; background: none; border-color: transparent; color: var(--muted); }
@@ -140,11 +130,17 @@ main { flex: 1; display: flex; min-height: 0; }
 #tl_names::before { content: ""; position: absolute; inset: 0 0 auto; height: 40px; background: var(--panel); z-index: 1; }
 #tl_list { padding-top: 40px; } #tl_list .chanrow { height: 24px; padding: 0 8px; }
 #tl_info { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } #tl_out, #tl_in { min-width: 28px; }
-/* the page's settings, or those of the whole scene */
-#sidetabs { position: sticky; top: 0; z-index: 5; display: flex; flex: none; height: 34px; background: var(--panel); border-bottom: 1px solid var(--line); }
-#sidetabs button { flex: 1; border: none; background: none; color: var(--muted); white-space: nowrap; } #sidetabs button:hover { color: var(--ink); background: var(--raised); }
-#sidetabs button + button { border-left: 1px solid var(--line); }
-#sidetabs button[aria-selected=true] { color: var(--ink); font-weight: 500; box-shadow: inset 0 -2px 0 var(--accent); }
+/* The pages, as a strip of icons beside their settings, in the order of the work. */
+#tabs { flex: none; width: 42px; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 6px 0; background: var(--bg); border-right: 1px solid var(--line); overflow: hidden auto; scrollbar-width: none; }
+#tabs button { position: relative; flex: none; height: 38px; display: grid; place-items: center; padding: 0; border: none; border-left: 2px solid transparent; background: none; color: var(--muted); }
+#tabs svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; } #tabs .f { fill: currentColor; stroke: none; }
+#tabs button:hover { color: var(--ink); background: var(--raised); } #tabs button:focus-visible { outline: 2px solid var(--bright); outline-offset: -2px; }
+#tabs button[aria-selected=true] { color: var(--accent); background: var(--panel); border-left-color: var(--accent); }
+/* the page behind Scene Config */
+#tabs button.behind { color: var(--ink); border-left-color: var(--line); }
+#tabs [data-page=config] { margin-top: 13px; } #tabs [data-page=config]::before { content: ""; position: absolute; left: 8px; right: 10px; top: -8px; height: 1px; background: var(--line); }
+#tabs .mark { position: absolute; right: 2px; bottom: 1px; padding: 0 2px; font-size: 10px; line-height: 12px; font-weight: 700; color: var(--accent); background: var(--bg); } #tabs .mark:empty { display: none; }
+#side_title { position: sticky; top: 0; z-index: 5; flex: none; margin: 0; padding: 0 12px; height: 34px; line-height: 34px; font-size: 14px; font-weight: 500; background: var(--panel); border-bottom: 1px solid var(--line); }
 /* what comes next */
 #next { position: sticky; bottom: 0; z-index: 5; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 7px 12px; background: var(--panel); border-top: 1px solid var(--line); }
 #next button { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 500; } #next button:hover { background: var(--accent); border-color: var(--accent); } #next svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; }
@@ -153,7 +149,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .key b, .key .note { grid-column: 1 / -1; }
 .key input, .key select { width: 100%; }
 
-#side { width: clamp(240px, var(--side), 100vw - 380px); flex: none; background: var(--bg); overflow-y: auto; display: flex; flex-direction: column; }
+#side { width: clamp(240px, var(--side), 100vw - 422px); flex: none; background: var(--bg); overflow-y: auto; display: flex; flex-direction: column; }
 #job_panel { flex: none; }
 /* A wide side panel puts its panels in two or more columns. */
 #panels { flex: 1 0 auto; columns: 330px; column-gap: 0; } #panels > * { break-inside: avoid; }
@@ -275,9 +271,8 @@ dialog h2 { margin: 0 0 10px; font-size: 16px; } dialog h3 { margin: 14px 0 4px;
 .split::before { content: ""; position: absolute; } .split[aria-orientation=vertical]::before { inset: 0 -4px; } .split[aria-orientation=horizontal]::before { inset: -4px 0; }
 .split:hover, .split.on, .split:focus-visible { background: var(--bright); box-shadow: 0 0 0 1px var(--bright); outline: none; }
 .nokey #keypanel, .nokey #key_split, .nochan #chanlist, .nochan #chan_split, .off, .noside #side, .noside #side_split { display: none !important; }
-@media (max-width: 1060px) { body > header { grid-template-columns: auto 1fr auto; gap: 0 10px; } #tabs { justify-self: center; } #tabs button { padding-inline: 18px 13px; } #tabs button:first-child { padding-left: 11px; } #menus .menubutton { padding: 4px 6px; } #menus img { margin-right: 2px; } }
-@media (max-width: 860px) { #live_text { flex-basis: 100%; }
-  body > header { grid-template-columns: 1fr auto; gap: 6px; height: auto; padding: 6px 8px; } #tabs { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; } #tabs button, #tabs button:first-child, #tabs button:last-child { flex: 1; } }
+@media (max-width: 1060px) { #menus .menubutton { padding: 4px 6px; } #menus img { margin-right: 2px; } }
+@media (max-width: 860px) { #live_text { flex-basis: 100%; } }
 @media (min-width: 701px) and (max-width: 1060px) { #chanlist { width: clamp(90px, var(--chan), 21%); } .key { width: clamp(140px, var(--key), 33%); } }
 /* Narrow windows: one column that scrolls, with the picture staying in sight. */
 @media (max-width: 700px) {
@@ -285,10 +280,12 @@ dialog h2 { margin: 0 0 10px; font-size: 16px; } dialog h3 { margin: 14px 0 4px;
   #work { display: contents; }
   #stage { position: sticky; top: 0; z-index: 10; height: min(46vh, 90vw + 70px); min-height: 170px; border-bottom: 1px solid var(--line); }
   #dock { height: 300px; } .graphrow { flex-direction: column; } .graph { flex: 1 1 150px; } .key { width: auto; max-height: 110px; } #chanlist { width: auto; max-height: 90px; }
-  #tldock .graphrow { flex-direction: row; } #sidetabs, #next { position: static; } #editors { flex: 1 1 100%; }
+  #tldock .graphrow { flex-direction: row; } #side_title, #next { position: static; } #editors { flex: 1 1 100%; }
   #side { width: auto; overflow: visible; }
   .split { display: none; }
-  body > header { grid-template-columns: 1fr auto; gap: 6px; height: auto; padding: 6px 8px; } #tabs { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; } #tabs button, #tabs button:first-child, #tabs button:last-child { flex: 1; padding: 0 6px 0 12px; } #tabs button::before { display: none; }
+  body > header { height: auto; padding: 6px 8px; }
+  #tabs { flex-direction: row; width: auto; border-right: none; border-bottom: 1px solid var(--line); padding: 0; overflow: auto hidden; } #tabs button { flex: 1; min-width: 40px; border-left: none; border-top: 2px solid transparent; } #tabs button[aria-selected=true] { border-top-color: var(--accent); }
+  #tabs [data-page=config] { margin: 0 0 0 9px; } #tabs [data-page=config]::before { left: -5px; right: auto; top: 8px; bottom: 8px; width: 1px; height: auto; }
   #project { display: none; } #savemark { margin-right: 0; }
 }
 /* Low windows: scroll instead of squeezing the picture to nothing. */
@@ -370,3 +367,18 @@ dialog.viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .inside { padding: 0 0 6px 8px; border-left: 2px solid var(--line); margin-left: 8px; }
 .inside > .panel { border: 0; border-top: 1px solid var(--line); }
 .check .size, .row .size { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+/* What the checks before a bake or render found. */
+.findings { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.findings li { padding: 7px 10px; border-left: 3px solid var(--warn, #f0a030); background: var(--raised); line-height: 1.45; }
+.findings li.bad { border-color: var(--bad, #ff5a4a); }
+/* Help > Search settings. */
+.find { display: grid; gap: 10px; }
+.find input { width: 100%; padding: 8px 10px; font-size: 15px; }
+#find_list { height: min(56vh, 460px); overflow: auto; }
+.hit { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; padding: 7px 10px; border-left: 3px solid transparent; cursor: pointer; }
+.hit p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 12px; }
+.hit .size { color: var(--muted); font-size: 12px; }
+.hit[aria-selected=true], .hit:hover { background: var(--raised); border-color: var(--accent); }
+.found { animation: found 1.1s 2; }
+@keyframes found { 0%, 100% { box-shadow: none; } 40% { box-shadow: 0 0 0 2px var(--accent); background: var(--raised); } }
+.calm .found { animation: none; box-shadow: 0 0 0 2px var(--accent); }

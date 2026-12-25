@@ -9,6 +9,7 @@ import { jobBoxes } from "./jobs.js";
 import { cameraPanel } from "./page_scene.js";
 import { materialOf } from "./materials.js";
 import { fitNodes, resetMaterial, useMaterial, materialChoices, addMenu, materialVolume } from "./nodes.js";
+import { checkRender, keyLoose } from "./checks.js";
 
 const scene = () => S.doc.scene;
 const running = (...kinds) => Object.values(S.jobs).find(j => j.state === "running" && kinds.includes(j.kind));
@@ -28,6 +29,12 @@ export async function render({ estimate } = {}) {
     }
     if (!(await folder())) return;
     await ensureDraft();
+    if (!estimate) {
+      const go = await checkRender(Math.floor((T().end - T().start) / Math.max(1, T().step)) + 1);
+      if (go === "fit") fitCamera();
+      else if (go === "key") keyLoose();
+      else if (go !== true) return;
+    }
     const s = liveScene(true), o = s.output;
     let again = false;
     if (!estimate) {
@@ -119,7 +126,7 @@ export function renderPanels(defaults) {
       select({ label: "Calculate on", options: () => [["auto", "Automatic"], ...S.hello.devices.map(d => [d.id, d.name])], get: () => pref("device"), set: v => { setPref("device", v); refresh(); } }),
       number({ label: "Processor threads", none: 0, some: 4, names: "app.threads", min: 0, slider: false, step: 1, whole: true, adv: true, get: () => pref("threads"), set: v => setPref("threads", v) }),
     ].slice(defaults ? 1 : 0, defaults ? 3 : undefined), { open: false }),
-  ];
+  ].filter(Boolean);
 }
 export function shadingPanels() {
   const v = () => materialVolume();

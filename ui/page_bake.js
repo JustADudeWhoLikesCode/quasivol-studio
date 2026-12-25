@@ -1,7 +1,7 @@
 // The Bake page: turns the fractal into a volume file. Its resolution and format,
 // what it will cost, and how far it is.
 import { home, pref, setPref } from "./prefs.js";
-import { S, h, api, edit, touch, refresh, toast, complain, pick, num, bytes, duration, baseName, dirName, on, emit, bind, quietly } from "./core.js";
+import { S, h, api, edit, touch, refresh, toast, complain, pick, num, bytes, duration, baseName, dirName, on, emit, bind, quietly, fingerprint } from "./core.js";
 import { Panel, number, select, check, text, path, note, buttons, custom } from "./controls.js";
 import { F, T, GRIDS, get, put, isAnim, isMoving, CHANS, anyMoves, meshMoves, setAnimated } from "./channels.js";
 import { fractalSettings, contentKey, isBaked, retryDraft } from "./viewport.js";
@@ -9,6 +9,7 @@ import { P, channelRow } from "./page_fractal.js";
 import { askKernel } from "./formula.js";
 import { lightningKey, rememberBaked, lightningChanged } from "./lightning.js";
 import { jobBoxes } from "./jobs.js";
+import { checkBake, keyLoose } from "./checks.js";
 import { meshExportPanel, exportMesh } from "./mesh_export.js";
 
 const running = () => Object.values(S.jobs).some(j => ["bake", "bake-estimate"].includes(j.kind) && j.state === "running");
@@ -30,6 +31,16 @@ async function chooseOutput() {
 export async function bake({ estimate, then } = {}) {
   try {
     if (!F().output && !estimate && !(await chooseOutput())) return null;
+    if (!estimate) {
+      if (running()) throw new Error("A bake is already running. Stop it first, or wait for it to finish.");
+      const same = isBaked() && F().baked.path === outputPath() && F().baked.of === fingerprint(settingsKey());
+      const go = await checkBake({ path: outputPath(), same, settingsKey, estimate: () => bake({ estimate: true }) });
+      if (go?.path) edit(null, () => { F().output = go.path.replace(/_#+(?=\.vdb$)/i, ""); });
+      else if (go === "key") keyLoose();
+      else if (go === "one") edit(null, () => setAnimated(false));
+      else if (go === "smaller") { emit("page", "bake"); emit("open-panel", "Volume"); return null; }
+      else if (go !== true) return null;
+    }
     const settings = fractalSettings();
     settings.output = estimate ? "" : outputPath();
     if (estimate) { delete settings.output; settings.preflight = true; settings.output = outputPath() || S.hello.data + "/work/estimate" + (isAnim() ? "_####" : "") + ".vdb"; }
@@ -42,9 +53,10 @@ export async function bake({ estimate, then } = {}) {
 on("job-end", j => {
   if (j.kind === "bake" && j.state === "done" && j.info.project === S.project) {
     const done = j.result.done || {};
-    quietly(() => { F().baked = { path: done.path || j.info.path, key: j.info.key, animated: j.info.animated, first: j.info.first, last: j.info.last }; rememberBaked(j.info.lightning); });
+    quietly(() => { F().baked = { path: done.path || j.info.path, key: j.info.key, animated: j.info.animated, first: j.info.first, last: j.info.last, of: fingerprint(j.info.of) }; rememberBaked(j.info.lightning); });
     touch(true);
-    toast(`The volume is baked and placed in the scene: ${named(F().baked.path)}`, "good");
+    if (done.voxels === 0) toast("The bake is empty: nothing in this area belongs to the fractal. Look at the area to bake, the inputs and the escape distance.", "bad");
+    else toast(`The volume is baked and placed in the scene: ${named(F().baked.path)}`, "good");
     if (j.info.then) emit("baked", j.info.then);
   }
   if (j.kind === "bake-estimate" && j.state === "done") {

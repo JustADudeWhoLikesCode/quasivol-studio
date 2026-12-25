@@ -175,4 +175,6 @@ class ParamSet {
   double fps_ = 24;
 };
 
+std::string framePath(const std::string& pattern, int frame);  // "a_####.vdb", 7 -> "a_0007.vdb"
+
 }  // namespace mb

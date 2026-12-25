@@ -12,7 +12,9 @@ import { importCube, applyCube, importMesh, renewMesh } from "./page_fractal.js"
 import { SPEC, A } from "./channels.js";
 import { cleanRate } from "./time.js";
 import { codeShown } from "./code.js";
-import { packing, packChoices, useWhole, projectFiles } from "./pack.js";
+import { openFind } from "./find.js";
+import { packing, packChoices, packsLarge, useWhole, projectFiles } from "./pack.js";
+import { checkPack, checkExport, keyLoose } from "./checks.js";
 
 let session = 0;
 // Fills in what an older or hand-written project leaves out.
@@ -108,6 +110,7 @@ export async function save(as) {
       path = await pick({ mode: "save", title: "Save the project", types: ["quasi"], name: S.name + ".quasi", start: S.path ? dirName(S.path) : home() });
       if (!path) return false;
     }
+    if (packsLarge(pack) && (await checkPack(pack)) !== true) return false;
     const doc = whole();
     doc.pack = pack; doc.scene.timeline.current = S.frame;
     doc.view = { target: View.target, distance: View.distance, angles: View.angles, focal: View.focal, hidden: [...A.hidden], locked: [...A.locked] };
@@ -180,7 +183,14 @@ function putPaths(doc, to) {
 
 // The rotation a volume was baked with is in the volume, where the other programs' scripts can't see it.
 const placed = () => { const s = liveScene(true); for (const v of s.volumes) v.bakedRotation = S.bounds[v.id]?.baked || [0, 0, 0]; return s; };
+// False: the person wants to look at something first.
+async function readyFor(program) {
+  const go = await checkExport(program);
+  if (go === "key") keyLoose();
+  return go === true || go === "key";
+}
 async function toBlender() {
+  if (!(await readyFor("Blender"))) return;
   if (!(await unpack("Blender can only read volumes that are files of their own. Copy them out of the project first?"))) return;
   const p = await pick({ mode: "save", title: "Save as a Blender file", types: ["blend"], name: S.name + ".blend", start: S.path ? dirName(S.path) : home() });
   if (!p) return;
@@ -199,6 +209,7 @@ async function getTools(what) {
   if (await dialog(`Saved ${baseName(path)}`, h("ol", {}, steps.map(s => h("li", {}, s))), [["Show the file", "show"], ["Done", undefined, "primary"]])) api("reveal", { path });
 }
 async function toMaya() {
+  if (!(await readyFor("Maya"))) return;
   if (!(await unpack("Maya can only read volumes that are files of their own. Copy them out of the project first?"))) return;
   await ensureDraft();
   const s = placed();
@@ -226,7 +237,7 @@ provide("app", {
   "file.new": async () => { if (await mayLeave()) await newProject(); }, "file.open": () => open(), "file.save": () => save(), "file.saveAs": () => save(true),
   "file.unpack": () => packedOnes().length ? unpack() : toast("This project has no packed volumes."),
   "file.volume": () => { emit("page", "scene"); return addVolume(); }, "file.cube": () => { emit("page", "fractal"); return importCube(); }, "file.mesh": () => { emit("page", "fractal"); return importMesh(); },
-  "file.code": () => emit("page", "code"), "file.blender": toBlender, "file.maya": toMaya, "edit.undo": undo, "edit.redo": redo, "edit.settings": () => openSettings(), "help.guide": () => openGuide(), "help.keys": keysHelp, "help.blender": () => getTools("blender"), "help.maya": () => getTools("maya"),
+  "file.code": () => emit("page", "code"), "file.blender": toBlender, "file.maya": toMaya, "edit.undo": undo, "edit.redo": redo, "edit.settings": () => openSettings(), "help.find": openFind, "help.guide": () => openGuide(), "help.keys": keysHelp, "help.blender": () => getTools("blender"), "help.maya": () => getTools("maya"),
 });
 const e = (id, more) => entry("app", id, more);
 export function initFiles() {
@@ -237,7 +248,7 @@ export function initFiles() {
   menu("m_view", () => [e("view.config", { on: !!S.config }), "-", e("view.timeline", { on: editorOf() === "timeline" }), e("view.graph", { on: editorOf() === "graph" }), e("view.nodes", { on: editorOf() === "nodes" }), e("view.edits", { on: pref("editOverlay") }), "-", e("view.side", { label: hidden("hideSide") ? "Show the side panel" : "Hide the side panel" }), e("view.dock", { label: editorOf() ? "Hide the bottom editor" : "Show the bottom editor" }), e("view.advanced", { label: pref("allAdvanced") ? "Show advanced settings only where ticked" : "Show every advanced setting" }), "-",
     e("view.preview"), document.fullscreenEnabled ? e("view.full", { label: document.fullscreenElement ? "Leave full screen" : "Full screen" }) : null, e("view.reset"), "-", ...["fractal", codeShown() && "code", "bake", "scene", "shading", "render"].filter(Boolean).map(p => e("page." + p))]);
   menu("m_examples", () => [...S.hello.examples.map(x => ({ label: x.title, hint: x.about, do: () => open(x.path) }))]);
-  menu("m_help", () => [e("help.guide"), e("help.keys"), "-", e("help.blender"), e("help.maya"), "-", { label: `About QuasiVol Studio ${S.hello.version}`, hint: "Version, license and what the app found on this computer.", do: about }]);
+  menu("m_help", () => [e("help.find"), "-", e("help.guide"), e("help.keys"), "-", e("help.blender"), e("help.maya"), "-", { label: `About QuasiVol Studio ${S.hello.version}`, hint: "Version, license and what the app found on this computer.", do: about }]);
   document.addEventListener("pointerdown", e => { if (!e.target.closest(".menu, .menubutton")) closeMenus(); });
   // A rescue copy of work that isn't saved, with its undo steps.
   let kept = "", at = Date.now();

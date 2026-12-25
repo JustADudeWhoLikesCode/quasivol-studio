@@ -52,6 +52,7 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `Ctrl/⌘ + Enter` | Render |
 | `Alt/⌥ + R` | Estimate the render |
 | `Shift + Esc` | Stop the running job |
+| `Ctrl/⌘ + F` or `F3` | Search settings |
 | `F1` | Guide |
 | `?` or `Shift + F1` | Keyboard shortcuts |
 |  | Get the Blender add-on |

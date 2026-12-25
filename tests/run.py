@@ -248,7 +248,7 @@ def check_first_start():
         look = "const t = [...document.querySelectorAll('.toast')].map(e => e.innerText).join(' | '); return [document.body.classList.contains('broken'), t, document.querySelectorAll('#panels .panel').length];"
         broken, toasts, panels = page.js(look)
         need(not broken and not toasts and panels >= 3, f"the first start fails: {toasts} {panels} {page.errors[:2]}")
-        for name in ("bake", "scene", "shading", "render", "fractal"):
+        for name in ("bake", "scene", "shading", "render", "config", "fractal"):
             page.js(f"document.querySelector('#tabs [data-page={name}]').click(); await new Promise(f => setTimeout(f, 250));")
             _, toasts, panels = page.js(look)
             need(not toasts and panels >= 2, f"the {name} page fails: {toasts} {panels}")
@@ -381,7 +381,7 @@ def check_timeline():
         now("undo", [1, 80], [60], [1, 120])
         drag(120.4, 100, 30)
         now("dragging the end of the range", [1, 80], [60], [1, 100])
-        page.js("const t = await import('/time.js'); t.setRate(23.976); document.querySelector('#st_config').click(); await rest();")
+        page.js("const t = await import('/time.js'); t.setRate(23.976); document.querySelector('#tabs [data-page=config]').click(); await rest();")
         need(page.js("return [...document.querySelectorAll('#panels select')].some(e => e.value === '23.976')"), "Scene Config doesn't show the frame rate")
         bare = page.js("return [...document.querySelectorAll('button, input, select, .row, [role=option]')].filter(e => e.offsetParent && !e.closest('[data-tip], [title], #sketchbox, #view')).map(e => e.id || e.textContent)")
         need(not bare, f"no description: {bare[:8]}")
@@ -427,6 +427,82 @@ def check_keyframes_and_checkboxes():
         wrong = {k: (got.get(k), x) for k, x in want.items() if got.get(k) != x}
         need(not wrong, f"(is, should be): {wrong}")
         need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
+        s.close()
+
+
+def check_warnings():
+    """What the app says before a bake, a render or a save that looks like a mistake."""
+    if not browser.find():
+        raise Skip("needs Chrome, Chromium or Edge")
+    d = folder("warnings")
+    s, page = Server(), None
+    try:
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
+        got = page.js("""const core = await import('/core.js'), c = await import('/channels.js'), b = await import('/page_bake.js'), r = await import('/page_render.js'), p = await import('/prefs.js'), k = await import('/checks.js'), v = await import('/viewport.js'), S = core.S, out = {};
+            const rest = ms => new Promise(f => setTimeout(f, ms)), until = async (f, ms = 20000) => { for (let i = 0; i < ms / 40; i++) { if (f()) return true; await rest(40); } return false; };
+            const shown = () => [...document.querySelectorAll('dialog .findings li')].map(x => x.textContent);
+            // Starts something, notes what it says, and presses a button of the window.
+            const go = async (start, press, never) => { const done = start(); if (!(await until(shown_or(done)))) return ['nothing was said']; const said = shown(); if (!said.length) return []; if (never) document.querySelector('#never').checked = true;
+              const buttons = [...document.querySelectorAll('dialog .actions button')]; (buttons.find(x => x.textContent === press) || buttons[0]).click(); await rest(50); await done; return [...said, buttons.map(x => x.textContent).join('|')]; };
+            const shown_or = done => { let over = false; Promise.resolve(done).then(() => { over = true; }); return () => over || shown().length > 0; };
+            const idle = () => until(() => !Object.values(S.jobs).some(j => j.state === 'running'));
+            c.put('resolution', 48); S.doc.fractal.output = '""" + d.replace(os.sep, "/") + """/a.vdb';
+            out.fine = await go(() => b.bake()); await idle(); await rest(300); out.baked = v.isBaked();
+            out.repeat = await go(() => b.bake(), 'Cancel');
+            c.put('power', 5); out.replace = await go(() => b.bake(), 'Use a new name'); await idle(); await rest(300); out.name = S.doc.fractal.output;
+            S.hello.memory = 1e6; c.put('resolution', 1024); out.memory = await go(() => b.bake(), 'Cancel'); S.hello.memory = 64e9; c.put('resolution', 48);
+            c.startCurve('power', 8, 5); c.put('resolution', 40); S.doc.scene.timeline.end = 3; S.doc.fractal.output = '""" + d.replace(os.sep, "/") + """/b.vdb'; c.setFrame(2); c.setValue('power', 3); await rest(100);
+            out.unkeyed = await go(() => b.bake(), 'Add keyframes'); out.keys = [c.C().power.keys.length, c.loose?.('power') ?? null]; await idle(); await rest(300);
+            c.put('kernel', '/nowhere/mine.py'); out.missing = await go(() => b.bake()); delete S.doc.fractal.settings.kernel;
+            S.doc.scene.output.folder = '""" + d.replace(os.sep, "/") + """'; S.doc.scene.lights.forEach(l => { l.visible = false; }); S.doc.scene.environment.strength = 0;
+            out.dark = await go(() => k.checkRender(1), 'Proceed anyway', true); out.quiet = [p.pref('quiet'), await go(() => k.checkRender(1))];
+            S.doc.scene.volumes[0].visible = false; out.nothing = await go(() => k.checkRender(1)); k.allWarnings(); out.again = p.pref('quiet').length;
+            return out;""")
+        need(got["fine"] == [] and got["baked"], f"a first small bake: {got['fine']}")
+        has = {"repeat": "there already", "replace": "will be replaced", "memory": "of memory", "unkeyed": "without a keyframe", "missing": "can't be found", "dark": "Nothing gives light", "nothing": "No volume is visible"}
+        for k, words in has.items():
+            need(any(words in x for x in got[k]), f"{k}: {got[k]}")
+        need(all("Proceed anyway" in got[k][-1] for k in has if k != "missing") and "Proceed" not in got["missing"][-1], "the buttons: " + str({k: got[k][-1] for k in has}))
+        need(got["name"].endswith("a_2.vdb") and os.path.exists(os.path.join(d, "a_2.vdb")), "the new name: " + got["name"])
+        need(got["keys"][0] == 3, f"adding keyframes: {got['keys']}")
+        need("dark" in got["quiet"][0] and got["quiet"][1] == [] and got["again"] == 0, f"never show again: {got['quiet']}, {got['again']}")
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
+        s.close()
+
+
+def check_settings_search():
+    """Help > Search settings finds a setting by other words too, and opens its page and panel."""
+    if not browser.find():
+        raise Skip("needs Chrome, Chromium or Edge")
+    s, page = Server(), None
+    try:
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
+        got = page.js("""const f = await import('/find.js'), core = await import('/core.js'), out = {}, rest = ms => new Promise(r => setTimeout(r, ms));
+            for (const [words, name] of [['bailout', 'Escape distance'], ['resolution', 'Resolution'], ['depth of field', ''], ['hdri', ''], ['frames per second', 'Frames per second'], ['lightning branches', ''], ['undo cache', ''], ['pack meshes', 'Meshes'], ['qqqq', '']]) {
+              f.openFind(); const i = document.querySelector('.find input'), n = +(document.querySelector('.find .note')?.textContent.match(/\\d+/) || [0])[0]; i.value = words; i.dispatchEvent(new Event('input'));
+              const hits = [...document.querySelectorAll('.hit')], b = hits.find(h => h.querySelector('b').textContent === name) || hits[0];
+              const r = out[words] = [n, hits.length, hits[0]?.querySelector('b').textContent || '', b?.querySelector('.size').textContent || ''];
+              if (!b) { document.querySelector('dialog .actions button').click(); continue; }
+              b.click(); await rest(400);
+              const d = document.querySelector('dialog.settings'), at = document.querySelector('.found'); r.push(d ? 'settings' : core.S.config ? 'config' : core.S.page, d ? 'found' : at ? 'found' : 'lost'); if (d) d.dispatchEvent(new Event('cancel')); await rest(30);
+            }
+            return out;""")
+        need(got["bailout"][0] > 250, f"only {got['bailout'][0]} settings are known")
+        first = {"bailout": "Escape distance", "resolution": "Resolution", "frames per second": "Frames per second"}
+        need(all(got[k][2] == v for k, v in first.items()), str(got))
+        where = {"bailout": "fractal", "resolution": "bake", "frames per second": "config", "lightning branches": "fractal", "undo cache": "settings", "pack meshes": "config"}
+        need(all(got[k][4:] == [v, "found"] for k, v in where.items()), str(got))
+        need(got["qqqq"][1] == 0 and got["hdri"][1] and got["depth of field"][1], str(got))
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+        return f"{got['bailout'][0]} settings and commands"
     finally:
         if page:
             page.close()

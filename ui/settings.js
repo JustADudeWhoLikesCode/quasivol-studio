@@ -10,6 +10,7 @@ import { fractalPanels } from "./page_fractal.js";
 import { bakePanels } from "./page_bake.js";
 import { configPanels } from "./page_config.js";
 import { packPanel } from "./pack.js";
+import { quieted, allWarnings } from "./checks.js";
 import { fractalVolume } from "./viewport.js";
 import { CHANNELS, SPEC, isMoving } from "./channels.js";
 import { MODES } from "./curves.js";
@@ -139,6 +140,7 @@ function sections() {
         select({ label: "Rescue copy of unsaved work", options: seconds, get: () => pref("autosave"), set: v => setPref("autosave", +v) }),
       ]),
       key(make(() => [packPanel(p => setPref("pack", p))])[0], "defaults pack"),
+      named("Warnings", [note(() => quieted() ? `${quieted()} kind${quieted() === 1 ? " of warning is" : "s of warnings are"} switched off.` : "Every warning is on. A bake, render or save tells you first if something looks wrong."), buttons([{ label: "Show all warnings again", when: () => quieted() > 0, do: () => { allWarnings(); redraw(); } }])]),
       named("Undo", [
         P("undoKeep", check, { label: "Keep the undo steps for the next time a project is opened" }),
         P("undoMB", number, { label: "Undo cache, at most", min: 0.5, max: 50, step: 0.5, hardMax: 1000, unit: "MB" }),
@@ -167,7 +169,9 @@ const kb = n => n < 1e6 ? Math.round((n || 0) / 1000) + " KB" : bytes(n);
 const own = { label: "Your own color", el: h("div", { class: "row" }, h("span", { class: "gate" }), h("label", { for: "own_color" }, "Your own color"), h("input", { type: "color", id: "own_color", oninput: e => setPref("accent", e.target.value) })), refresh() { this.el.querySelector("input").value = pref("accent"); } };
 
 let redraw = () => {}, resync = () => {};
-export function openSettings(where) {
+// The rows of every section, for the search under Help: [section, panel, label, description].
+export const settingRows = () => sections().flatMap(([title, , panels]) => panels.flatMap(p => (p.rows || []).filter(r => typeof r.label === "string" && r.label).map(r => [title, p.title, r.label, r.hint || HINTS[r.label] || ""])));
+export function openSettings(where, find = "") {
   if (document.querySelector("dialog.settings")) return;
   const all = sections().map(([title, about, panels]) => ({ title, panels, el: h("section", { "aria-label": title }, h("h3", {}, title), about ? h("p", { class: "note" }, about) : null, panels.map(p => p.el)) }));
   const nav = h("nav", { "aria-label": "Sections" }), list = h("div", { class: "sections" }, all.map(s => s.el)), search = h("input", { type: "search", placeholder: "Find a setting", "aria-label": "Find a setting" }), state = h("p", { class: "note", role: "status" });
@@ -207,4 +211,5 @@ export function openSettings(where) {
   document.body.append(d); d.showModal(); redraw();
   const first = all.find(s => s.title === where) || all[0];
   mark(first); if (where) first.el.scrollIntoView(); search.focus();
+  if (find) { search.value = find; filter(); }
 }

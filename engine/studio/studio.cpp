@@ -363,6 +363,22 @@ class Studio {
     if (what == "render") return render(in);
     if (what == "video") return video(in);
     if (what == "export-mesh") return exportMesh(in);
+    if (what == "bake-look") {
+      // Which files of a bake are there already, and a name whose files aren't.
+      const std::string path = in["path"].string("");
+      const int64_t first = in["first"].integer(), step = std::max<int64_t>(1, in["step"].integer(1)), last = std::min<int64_t>(in["last"].integer(), first + step * 1000000);
+      const auto count = [&](const std::string& pattern, bool one) {
+        int64_t n = 0;
+        for (int64_t f = first; f <= last; f += step)
+          if (exists(mb::framePath(pattern, int(f))) && (++n, one)) break;
+        return n;
+      };
+      std::string free = path;
+      const std::string end = fileExt(path).empty() ? "" : "." + fileExt(path), stem = path.substr(0, path.size() - end.size());
+      const size_t hash = stem.find("_#");
+      for (int i = 2; i < 1000 && count(free, true); i++) free = hash == std::string::npos ? stem + "_" + std::to_string(i) + end : stem.substr(0, hash) + "_" + std::to_string(i) + stem.substr(hash) + end;
+      return Json::object().set("there", double(count(path, false))).set("count", double((last - first) / step + 1)).set("free", free);
+    }
     if (what == "free-name") {
       // "Pictures" becomes "Pictures 2", or whichever number isn't taken.
       std::string base = in["path"].string("");
