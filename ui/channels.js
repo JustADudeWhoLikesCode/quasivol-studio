@@ -1,6 +1,6 @@
 // The fractal's settings, and those of them that can move: numbers, formulas
 // or keyframe curves, all stored as the text that the bake engine reads.
-import { S, remember, snapshot, touch, refresh, on, emit, edit } from "./core.js";
+import { S, remember, snapshot, touch, refresh, on, emit, edit, loose, setLoose, dropLoose } from "./core.js";
 import { pref } from "./prefs.js";
 import { compile, curveFrom, curveText, calcHandles, bakeCurve, newKey, nextKeyId, tidy, retime, MODES } from "./curves.js";
 
@@ -90,7 +90,7 @@ export function ctxAt(f) {
   const [a, b] = isAnim() ? frameRange() : [1, 1], fps = T().fps || 24;
   return { frame: f, start: a, end: b, fps, t: b > a ? (f - a) / (b - a) : 0, time: (f - a) / fps };
 }
-export const valueAt = (key, f = S.frame) => compile(chanText(key)).fn(ctxAt(f));
+export const valueAt = (key, f = S.frame) => loose(key, f)?.v ?? compile(chanText(key)).fn(ctxAt(f));
 export const isMoving = key => { const c = compile(chanText(key)); return !c.error && !c.constant; };
 export const errorOf = key => compile(chanText(key)).error || "";
 export const shownChans = () => CHANS.filter(k => !A.hidden.has(k) && isMoving(k));
@@ -196,14 +196,16 @@ export function putKey(key, f, v) {
 }
 export function insertKeys(list) {
   remember(); selectNone();
-  for (const key of list) { const k = putKey(key, S.frame, round4(valueAt(key))); if (k) k.s = true; }
+  for (const key of list) { const k = putKey(key, S.frame, round4(valueAt(key))); if (k) k.s = true; dropLoose(key); }
   changed();
 }
+// The diamond: keeps a changed value as a keyframe, or adds or removes one.
 export function toggleKey(key) {
   if (A.locked.has(key)) return;
   remember();
-  const k = keyAt(key, S.frame);
-  if (k) removeKeys(key, x => x === k); else { selectNone(); const n = putKey(key, S.frame, round4(valueAt(key))); if (n) n.s = true; }
+  const k = keyAt(key, S.frame), changedHere = loose(key);
+  if (k && !changedHere) removeKeys(key, x => x === k); else { selectNone(); const n = putKey(key, S.frame, round4(valueAt(key))); if (n) n.s = true; }
+  dropLoose(key);
   A.ch = key;
   changed();
 }
@@ -224,13 +226,37 @@ export function bakeChannel(key) {
   C()[key] = bakeCurve(f => c.fn(ctxAt(f)), a, b);
   changed([key]);
 }
-// Typing or dragging a value: on an animated channel it sets a keyframe here.
+// Typing or dragging a value. One that moves only changes for now, until its
+// diamond is clicked; with automatic keyframes it gets one right away.
 export function setValue(key, v) {
-  if (C()[key]) { putKey(key, S.frame, v); commitCurve(key); }
-  else if (!isMoving(key)) put(key, String(v));
   A.ch = key;
+  if (C()[key] && !pref("autoKey")) return setLoose(key, { v });
+  edit("ch" + key, () => {
+    if (C()[key]) { putKey(key, S.frame, v); commitCurve(key); }
+    else if (!isMoving(key)) put(key, String(v));
+  });
+}
+// How a setting stands at this frame. The colors of its box and diamond say it.
+export const keyState = key => loose(key) ? "loose" : keyAt(key, S.frame) ? "key" : C()[key] ? "moves" : isMoving(key) ? "formula" : "";
+
+// ---------- settings that are switched off ----------
+// Off means the value that does nothing. What was set before, with its curve, is kept.
+export const NEUTRAL = { phi_phase: "0", theta_phase: "0", rotation_x: "0", rotation_y: "0", rotation_z: "0", edge: "0", density_scale: "1", relief_vary: "0", relief_turn: "0", relief_seam: "0", mesh_limit: "0" };
+const FIRST = { mesh_limit: "5" };  // does nothing at first, and starts with this once switched on
+const keptOf = key => F().kept?.[key];
+export const isOff = key => key in NEUTRAL && chanText(key) === NEUTRAL[key] && (keptOf(key) !== undefined || key in FIRST);
+export const offValue = key => { const c = compile(keptOf(key)?.t ?? FIRST[key] ?? NEUTRAL[key]); return c.error ? 0 : c.fn(ctxAt(S.frame)); };
+export function switchSetting(key, yes) {
+  edit(null, () => {
+    const all = F().kept ||= {}, was = all[key];
+    if (yes) { put(key, was?.t ?? FIRST[key] ?? NEUTRAL[key]); if (was?.c) C()[key] = was.c; delete all[key]; }
+    else { all[key] = { t: chanText(key), ...(C()[key] ? { c: C()[key] } : {}) }; delete C()[key]; put(key, NEUTRAL[key]); }
+    dropLoose(key);
+    syncCurves();
+  });
 }
 export function setText(key, t) {
+  dropLoose(key);
   put(key, t.trim());
   // A formula with t, time or frame is meant to move, like a keyframe.
   if (!isAnim() && isMoving(key)) setAnimated(true);

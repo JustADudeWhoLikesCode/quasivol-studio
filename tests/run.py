@@ -395,6 +395,41 @@ def check_timeline():
         s.close()
 
 
+def check_keyframes_and_checkboxes():
+    """A changed value is only kept once its diamond is clicked, and a setting's checkbox keeps its value."""
+    if not browser.find():
+        raise Skip("needs Chrome, Chromium or Edge")
+    s, page = Server(), None
+    try:
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
+        got = page.js("""const c = await import('/channels.js'), core = await import('/core.js'), v = await import('/viewport.js'), rest = () => new Promise(f => setTimeout(f, 120)), out = {};
+            const row = l => [...document.querySelectorAll('.row')].find(r => r.offsetParent && r.querySelector('label')?.textContent === l), box = () => document.querySelector('#ch_power'), dia = () => row('Power').querySelector('.dia');
+            const type = async x => { box().focus(); box().value = x; box().dispatchEvent(new Event('input')); box().blur(); await rest(); }, at = async f => { c.setFrame(f); await rest(); };
+            const look = () => [+box().value, box().dataset.key, c.C().power?.keys.length || 0];
+            c.startCurve('power', 8, 8); await at(30); out.moves = look();
+            await type(4); out.typed = look(); await at(31); out.left = look(); await at(30); out.back = look();
+            await type(5); dia().click(); await rest(); out.kept = look();
+            await type(6); out.over = look(); core.undo(); await rest(); out.undone = look();
+            await type(6); dia().click(); await rest(); out.changed = look(); dia().click(); await rest(); out.removed = look();
+            const p = await import('/prefs.js'); p.setPref('autoKey', true); await type(3); out.auto = look(); p.setPref('autoKey', false);
+            const t = row('Twist').querySelector('.gate'), twist = document.querySelector('#ch_phi_phase'); c.setValue('phi_phase', 40); await rest();
+            t.click(); await rest(); out.off = [c.get('phi_phase'), twist.value, twist.disabled, t.disabled]; t.click(); await rest(); out.on = [String(c.get('phi_phase')), twist.disabled];
+            core.S.selection = 'camera'; await at(10); v.toggleObjectKey(v.selected('camera')); await at(50); const cam = v.selected('camera'), x = () => v.transformOf(cam).position[0], x0 = x();
+            core.edit(null, () => v.setTransform(cam, { position: [9, 0, 0] })); await rest(); out.object = [x(), v.objectState(cam), cam.o.keys.length]; await at(51); await at(50); out.objectBack = [x() === x0, v.objectState(cam)];
+            core.edit(null, () => v.setTransform(cam, { position: [9, 0, 0] })); v.toggleObjectKey(cam); await rest(); out.objectKept = [x(), v.objectState(cam), cam.o.keys.length];
+            return out;""")
+        want = {"moves": [8, "moves", 2], "typed": [4, "loose", 2], "left": [8, "moves", 2], "back": [8, "moves", 2], "kept": [5, "key", 3], "over": [6, "loose", 3], "undone": [5, "key", 3], "changed": [6, "key", 3], "removed": [8, "moves", 2],
+                "auto": [3, "key", 3], "off": ["0", "40", True, False], "on": ["40", False], "object": [9, "loose", 1], "objectBack": [True, "moves"], "objectKept": [9, "key", 2]}
+        wrong = {k: (got.get(k), x) for k, x in want.items() if got.get(k) != x}
+        need(not wrong, f"(is, should be): {wrong}")
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
+        s.close()
+
+
 def check_spacebar_and_mouse():
     """Space plays wherever one clicked last; dragging marks no text; the browser's own menu stays away."""
     if not browser.find():

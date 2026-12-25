@@ -1,6 +1,6 @@
 // Placing and projecting things: the same conventions as the engine (Z up,
 // rotations X then Y then Z in degrees, cameras look along their -Z).
-import { S } from "./core.js";
+import { S, loose } from "./core.js";
 
 const D = Math.PI / 180;
 export const add = (a, b) => a.map((x, i) => x + b[i]), sub = (a, b) => a.map((x, i) => x - b[i]), mul = (a, k) => a.map(x => x * k);
@@ -31,6 +31,8 @@ export function angles(m, near = [0, 0, 0]) {
 export function evaluate(o, frame, value) {
   const keys = o.keys || [], now = { transform: o.transform, value: value ? o[value] : 0 };
   if (!keys.length) return now;
+  const l = loose("o:" + (o.id || "camera"), frame);  // changed here, but without a keyframe so far
+  if (l) return l;
   const mode = S.doc.scene.timeline.interpolation, first = keys[0], last = keys[keys.length - 1];
   if (frame <= first.frame) return first;
   if (frame >= last.frame) return last;

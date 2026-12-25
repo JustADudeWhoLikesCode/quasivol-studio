@@ -70,7 +70,7 @@ std::string decode64(const std::string& s) {
 }
 const char* mimeOf(const std::string& ext) {
   static const std::map<std::string, const char*> m = {{"html", "text/html; charset=utf-8"}, {"js", "text/javascript; charset=utf-8"}, {"css", "text/css; charset=utf-8"},
-                                                       {"svg", "image/svg+xml"}, {"png", "image/png"}, {"jpg", "image/jpeg"}, {"json", "application/json"}, {"ico", "image/x-icon"}};
+                                                       {"svg", "image/svg+xml"}, {"png", "image/png"}, {"jpg", "image/jpeg"}, {"json", "application/json"}, {"ttf", "font/ttf"}, {"ico", "image/x-icon"}};
   const auto i = m.find(ext);
   return i == m.end() ? "application/octet-stream" : i->second;
 }

@@ -1,5 +1,13 @@
-// Panels made of rows. Rows marked `adv` only show while the panel's "Advanced"
-// box is ticked; `when` hides rows that don't apply right now.
+// The controls of the side panel: drop-down panels made of rows, and one maker
+// for every kind of row (number, choice, color, file and so on).
+//
+// What a row's description may hold besides its label, get and set:
+//   adv   only shown while the panel's "Advanced" box is ticked
+//   when  hides the row while it doesn't apply, such as the settings of another choice
+//   off   greys the row out while something else has switched it off
+//   none  the value that means "not used". The row gets a checkbox that switches
+//         between it and the last value (`some`, the first time)
+//   keyState, keyClick  a diamond for keyframes: how it stands, and what a click does
 import { S, h, tip, refresh, num, clamp, edit, pick, saveState, complain, baseName, bind } from "./core.js";
 import { pref } from "./prefs.js";
 import { HINTS, PANEL_HINTS } from "./hints.js";
@@ -12,8 +20,9 @@ const advanced = title => pref("allAdvanced") || !!(S.settings.advanced || {})[t
 const hintOf = (panel, o) => o.hint || HINTS[`${panel}/${o.label}`] || HINTS[o.label] || o.about || "";
 
 export class Panel {
-  constructor(title, rows, { open = true, help, id, key = title, when } = {}) {
-    this.title = title; this.when = when; this.key = key;
+  // toggle: { get, set } puts a checkbox into the heading that switches the whole panel.
+  constructor(title, rows, { open = true, help, id, key = title, when, toggle } = {}) {
+    this.title = title; this.when = when; this.key = key; this.toggle = toggle && bind(toggle);
     this.rows = rows.filter(Boolean);
     for (const r of this.rows) {
       if (r.label) tip(r.el, hintOf(title, r), r.label);
@@ -22,8 +31,9 @@ export class Panel {
     }
     this.body = h("div", { class: "rows" }, this.rows.map(r => r.el));
     const hasAdv = this.rows.some(r => r.adv);
-    this.tick = hasAdv ? h("input", { type: "checkbox", checked: advanced(key), onchange: () => { saveState({ advanced: { ...S.settings.advanced, [key]: this.tick.checked } }); this.refresh(); } }) : null;
-    this.el = h("details", { class: "panel", open, id }, this.head = h("summary", {}, h("span", {}, title)),
+    this.tick = hasAdv ? h("input", { type: "checkbox", checked: advanced(key), onchange: () => { saveState({ advanced: { ...S.settings.advanced, [key]: this.tick.checked } }); refresh(); } }) : null;
+    this.main = toggle ? h("input", { type: "checkbox", "aria-label": "Use " + title, title: "Switches all of this on or off. The settings are kept.", onclick: e => e.stopPropagation(), onchange: () => { this.toggle.set(this.main.checked); if (this.main.checked) this.el.open = true; } }) : null;
+    this.el = h("details", { class: "panel", open, id }, this.head = h("summary", {}, this.main, h("span", {}, title)),
       hasAdv ? h("label", { class: "advtick", title: "Show every setting of this panel" }, this.tick, " Advanced") : null,
       help ? h("p", { class: "note" }, help) : null, this.body);
     tip(this.head, PANEL_HINTS[title]);
@@ -32,25 +42,68 @@ export class Panel {
     if (this.when) this.el.classList.toggle("hidden", !this.when());
     const all = this.tick ? this.tick.checked = advanced(this.key) : true;
     if (this.tick) this.tick.disabled = pref("allAdvanced");
+    const used = !this.toggle || !!this.toggle.get();
+    if (this.main) { this.main.checked = used; this.el.classList.toggle("unused", !used); }
     for (const r of this.rows) {
       const show = (all || !(typeof r.adv === "function" ? r.adv() : r.adv)) && (!r.when || r.when());
       r.el.classList.toggle("hidden", !show);
-      if (show && r.refresh) r.refresh();
+      if (!show) continue;
+      if (r.refresh) r.refresh();
+      if (!r.free) dim(r, !used);
     }
   }
 }
+// Greys out what is switched off: the whole row, or all but its own checkbox.
+function dim(r, unused) {
+  const blocked = unused || !!r.off?.(), idle = blocked || (!!r.isOn && !r.isOn());
+  r.el.classList.toggle("off-row", idle);
+  for (const c of r.el.querySelectorAll("input, select, button, textarea")) {
+    if (c === r.gate) c.disabled = blocked;
+    else if (idle) { if (!c.disabled) { c.disabled = true; c.dataset.dimmed = "1"; } }
+    else if (c.dataset.dimmed) { delete c.dataset.dimmed; c.disabled = false; }
+  }
+  if (r.gate) r.gate.checked = !r.isOn || r.isOn();
+}
+// ---------- settings with a checkbox ----------
+// The value a setting had before it was switched off is kept in the project.
+const kept = () => S.doc.fractal.kept ||= {};
+const appKept = {};  // the same for settings of the app itself
+function switchable(o) {
+  if (o.none === undefined) return o;
+  const { get, set, none, some } = o, key = o.names || o.label, isOn = () => String(get()) !== String(none), app = key.startsWith("app.");
+  return { ...o, isOn, get: () => isOn() ? get() : (app ? appKept : S.doc.fractal.kept)?.[key] ?? some,
+    flip: on => (app ? (_, f) => f() : edit)(null, () => { const k = app ? appKept : kept(); if (on) { const v = k[key] ?? some; delete k[key]; set(v); } else { k[key] = get(); set(none); } }) };
+}
+// Every row starts with the place for its checkbox, so that the names line up.
+export function gateOf(o) {
+  if (!o.flip) return h("span", { class: "gate" });
+  const b = h("input", { type: "checkbox", class: "gate", "aria-label": "Use " + o.label, title: "Use this setting or leave it out. Its value is kept." });
+  b.onchange = () => o.flip(b.checked);
+  return b;
+}
 const row = (o, control, refresh) => {
-  const id = "c" + ++count, label = h("label", { for: id }, o.label);
+  const id = "c" + ++count, label = h("label", { for: id }, o.label), gate = gateOf(o);
   const input = control.matches?.("input, select, textarea") ? control : control.querySelector?.("[data-main]") || control;
   input.id = id;
-  return { ...o, el: h("div", { class: "row" + (o.wide ? " wide" : "") }, label, control, o.hint && o.show ? h("p", { class: "hint" }, o.hint) : null), refresh };
+  return { ...o, gate: o.flip ? gate : null, el: h("div", { class: "row" + (o.wide ? " wide" : "") }, gate, label, control, o.hint && o.show ? h("p", { class: "hint" }, o.hint) : null), refresh };
 };
+// ---------- the diamond for keyframes ----------
+// What a click on it does, by the state of the setting. The colors are Blender's.
+export const KEY_SAYS = { "": "Click to add a keyframe at this frame, so that the value can move.", moves: "Moves, without a keyframe at this frame. Click to add one.", key: "Yellow: there is a keyframe at this frame. Click to remove it.",
+  loose: "Orange: changed, but not kept yet. Click to keep it as a keyframe; on another frame it is gone.", formula: "Moves by a formula. Click to turn it into keyframes." };
+export function paintKey(dia, state, ...boxes) {
+  for (const b of [dia, ...boxes]) b.dataset.key = state;
+  dia.textContent = state === "formula" ? "⇢◆" : state === "key" || state === "loose" ? "◆" : "◇";
+  dia.setAttribute("aria-label", KEY_SAYS[state]); tip(dia, KEY_SAYS[state]);
+}
+const diamond = o => o.keyState ? h("button", { type: "button", class: "dia", onclick: () => o.keyClick() }) : null;
+
 const idle = e => e !== document.activeElement;
 const same = (el, v) => { if (idle(el) && el.value !== v) el.value = v; };
 
 // A number, with a slider when it has a usual range. Typed values may go past the slider.
 export function number(o) {
-  o = bind(o);
+  o = bind(switchable(o));
   const step = o.step || 0.01, digits = o.digits ?? (step >= 1 ? 0 : 4);
   const box = h("input", { type: "number", step: "any", "data-main": "" });
   const bar = o.max !== undefined && o.slider !== false ? h("input", { type: "range", min: o.min ?? 0, max: o.max, step, "aria-label": o.label + " slider" }) : null;
@@ -63,12 +116,12 @@ export function number(o) {
   box.onchange = () => { box.value = num(o.get(), digits); };
   box.onkeydown = e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); apply(+(o.get() + (e.key === "ArrowUp" ? 1 : -1) * step * (e.shiftKey ? 10 : 1)).toFixed(6)); box.value = num(o.get(), digits); } };
   if (bar) bar.oninput = () => apply(+bar.value);
-  return row(o, h("div", { class: "numrow" + (bar ? "" : " nobar") }, bar, box, o.unit ? h("span", { class: "unit" }, o.unit) : null), () => {
+  const dia = diamond(o);
+  return row(o, h("div", { class: "numrow" + (bar ? "" : " nobar") }, bar, box, o.unit ? h("span", { class: "unit" }, o.unit) : null, dia), () => {
+    if (dia) paintKey(dia, o.keyState(), box);
     const v = o.get();
     same(box, num(v, digits));
     if (bar && idle(bar)) bar.value = v;
-    box.disabled = !!(o.off && o.off());
-    if (bar) bar.disabled = box.disabled;
   });
 }
 export function vector(o) {
@@ -79,12 +132,14 @@ export function vector(o) {
     b.onkeydown = e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); const v = [...o.get()]; v[i] = +(v[i] + (e.key === "ArrowUp" ? 1 : -1) * (o.step || 0.1) * (e.shiftKey ? 10 : 1)).toFixed(6); o.set(v, i); b.value = num(v[i], 4); } };
     return b;
   });
-  return row(o, h("div", { class: "vec", role: "group", "aria-label": o.label }, boxes.map((b, i) => h("span", { class: "ax" + i }, b))), () => o.get().forEach((v, i) => same(boxes[i], num(v, Math.abs(v) >= 100 ? 1 : Math.abs(v) >= 10 ? 2 : 3))));
+  const dia = diamond(o);
+  return row(o, h("div", { class: "vec" + (dia ? " keyed" : ""), role: "group", "aria-label": o.label }, boxes.map((b, i) => h("span", { class: "ax" + i }, b)), dia), () => { if (dia) paintKey(dia, o.keyState(), ...boxes); o.get().forEach((v, i) => same(boxes[i], num(v, Math.abs(v) >= 100 ? 1 : Math.abs(v) >= 10 ? 2 : 3))); });
 }
 export function select(o) {
-  o = bind(o);
+  o = bind(switchable(o));
   const s = h("select", {}), fill = () => {
-    const list = typeof o.options === "function" ? o.options() : o.options, key = JSON.stringify(list);
+    // With a checkbox, "off" isn't a choice as well.
+    const list = (typeof o.options === "function" ? o.options() : o.options).filter(([v]) => !o.flip || String(v) !== String(o.none)), key = JSON.stringify(list);
     if (s.dataset.key !== key) { s.dataset.key = key; s.replaceChildren(...list.map(([v, t]) => new Option(t, v))); }
   };
   s.onchange = () => o.set(s.value);
@@ -98,7 +153,7 @@ export function check(o) {
   return { ...o, el: h("div", { class: "row check" }, b, h("label", { for: id }, o.label), o.hint && o.show ? h("p", { class: "hint" }, o.hint) : null), refresh: () => { b.checked = !!o.get(); } };
 }
 export function text(o) {
-  o = bind(o);
+  o = bind(switchable(o));
   const b = h("input", { type: "text", placeholder: o.placeholder || "", spellcheck: false });
   b.onchange = () => o.set(b.value.trim());
   return row(o, b, () => { same(b, o.get() || ""); if (o.ghost) b.placeholder = o.ghost(); });

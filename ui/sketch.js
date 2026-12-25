@@ -31,17 +31,17 @@ void main() {
     if (d < px * .55) film += 1.; else if (film < 1.) n += 1.;
     t += max(d * .95, px * .45); if (t > far) break;
   }
-  vec3 col = vec3(.055, .034, .041);
+  vec3 col = vec3(.012, .018, .012);
   if (hit) {
     float tr = trap; vec2 e = vec2(1., -1.) * px * 1.2; vec3 s = p - F * px * 1.5;
     vec3 N = e.xyy * de(s + e.xyy) + e.yyx * de(s + e.yyx) + e.yxy * de(s + e.yxy) + e.xxx * de(s + e.xxx);
     N = length(N) > 1e-12 ? normalize(N) : -F;
-    vec3 base = mix(vec3(.86, .07, .17), vec3(1., .82, .8), smoothstep(.25, 1., tr));
+    vec3 base = mix(vec3(.1, .62, .08), vec3(.86, 1., .74), smoothstep(.25, 1., tr));
     float l = .25 + .75 * max(dot(N, normalize(-F + .55 * U - .45 * R)), 0.) + .18 * max(dot(N, R), 0.);
     col = base * l * mix(1., .28, clamp(n / 70., 0., 1.)) * mix(1.1, .55, clamp((t - 1.2) / 2.6, 0., 1.));
   }
   col = pow(clamp(col, 0., 1.), vec3(hit ? .6 : 1.));
-  if (!hit && film > 0.) col += vec3(.24, .03, .08) * min(1., .35 + film * .03);  // thin film: nearly nothing in the render
+  if (!hit && film > 0.) col += vec3(.05, .2, .04) * min(1., .35 + film * .03);  // thin film: nearly nothing in the render
   gl_FragColor = vec4(col, hit ? 1. : film > 0. ? .5 : 0.);
 }`;
 const SOLID_PX = 80;

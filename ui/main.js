@@ -1,5 +1,5 @@
 // Starts the page and ties its parts together.
-import { S, $, h, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast, saveState } from "./core.js";
+import { KEY_COLOR, S, $, h, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast, saveState } from "./core.js";
 import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves, put, setAnimated } from "./channels.js";
 import { initGraph, refreshGraph, fitView, graphModal, graphReady } from "./graph.js";
 import { initSketch, drawSketch, lookFrom } from "./sketch.js";
@@ -141,6 +141,7 @@ on("live", liveText);
 
 // ---------- time ----------
 function drawTime() {
+  $("t_auto").setAttribute("aria-pressed", !!pref("autoKey"));
   const [a, b] = frameRange(), same = (id, v) => { if ($(id) !== document.activeElement) $(id).value = v; };
   same("t_frame", S.frame); same("t_a", T().start); same("t_b", T().end); same("t_fps", T().fps);
   const other = T().display === "frames" ? "seconds" : T().display; $("t_time").textContent = b > a ? (other === "seconds" ? seconds : timecode)(S.frame) : "";
@@ -151,7 +152,7 @@ function drawTime() {
   const g = cv.getContext("2d"), css = getComputedStyle(document.documentElement), x = f => 8 + (W - 16) * (b > a ? (f - a) / (b - a) : 0);
   g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
   g.fillStyle = css.getPropertyValue("--raised"); g.beginPath(); g.rect(0, H / 2 - 4, W, 8); g.fill();
-  g.fillStyle = "#ffb52e";
+  g.fillStyle = KEY_COLOR;
   for (const f of keyFrames()) if (f >= a && f <= b) { g.save(); g.translate(x(f), H / 2); g.rotate(Math.PI / 4); g.fillRect(-3.4, -3.4, 6.8, 6.8); g.restore(); }
   g.fillStyle = css.getPropertyValue("--accent"); g.fillRect(x(Math.min(Math.max(S.frame, a), b)) - 1, 0, 2, H);
 }
@@ -243,6 +244,7 @@ async function start() {
   $("b_camera").onclick = toggleCamera; $("b_frame").onclick = frameSelected;
   $("b_overlay").onclick = () => { View.overlays = !View.overlays; refresh(); }; $("b_pass").onchange = e => { View.pass = e.target.value; refresh(); };
   $("t_play").onclick = () => play(!playing); $("t_start").onclick = () => setFrame(frameRange()[0]); $("t_end").onclick = () => setFrame(frameRange()[1]);
+  $("t_auto").onclick = () => { setPref("autoKey", !pref("autoKey")); refresh(); };
   $("t_prev").onclick = () => jumpKey(-1, keyFrames()); $("t_next").onclick = () => jumpKey(1, keyFrames());
   $("t_frame").oninput = e => e.target.value !== "" && setFrame(+e.target.value, true);
   $("t_a").onchange = e => setRange("start", +e.target.value); $("t_b").onchange = e => setRange("end", +e.target.value); $("t_fps").onchange = e => { if (+e.target.value >= 1) setRate(+e.target.value); refresh(); };

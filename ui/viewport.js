@@ -1,7 +1,7 @@
 // The path-traced live picture, its camera, and the handles drawn over it.
 import { pref } from "./prefs.js";
 import { provide } from "./shortcuts.js";
-import { S, $, api, raw, edit, remember, touch, refresh, emit, on, num, clamp, complain, baseName, fingerprint } from "./core.js";
+import { S, $, api, raw, edit, remember, touch, refresh, emit, on, num, clamp, complain, baseName, fingerprint, loose, setLoose, dropLoose, isLoose } from "./core.js";
 import { F, T, isAnim, anyMoves, CHANNELS, get } from "./channels.js";
 import { add, sub, mul, dot, cross, unit, len, rotation, apply, transpose, times, column, angles, evaluate, corners, placed, extent, Projection } from "./scene_math.js";
 
@@ -18,15 +18,16 @@ export function selected(id = S.selection) {
   return l ? { kind: "light", o: l, value: "power" } : null;
 }
 export const transformOf = (s, frame = S.frame) => evaluate(s.o, frame, s.value).transform;
+const looseKey = s => "o:" + (s.o.id || "camera");
+// How an object stands at this frame, as keyState() says it for a setting.
+export const objectState = s => !s ? "" : loose(looseKey(s)) ? "loose" : s.o.keys.some(k => k.frame === S.frame) ? "key" : s.o.keys.length ? "moves" : "";
 export const valueOf = s => s.o.keys.length ? evaluate(s.o, S.frame, s.value).value : s.o[s.value];
-// Changing something that moves sets a keyframe at this frame.
+// Changing something that moves counts for this frame only, until it gets a keyframe.
 export function setTransform(s, change, value) {
   const { o } = s, now = structuredClone(evaluate(o, S.frame, s.value)), t = Object.assign(now.transform, change);
   if (value === undefined) value = now.value || 0;
   if (o.keys.length) {
-    const k = o.keys.find(x => x.frame === S.frame);
-    if (k) { k.transform = t; k.value = value; }
-    else { o.keys.push({ frame: S.frame, transform: t, value }); o.keys.sort((a, b) => a.frame - b.frame); }
+    if (pref("autoKey")) keyObject(s, t, value); else setLoose(looseKey(s), { transform: t, value });
   } else {
     o.transform = t;
     if (s.value) o[s.value] = value;
@@ -38,16 +39,17 @@ export function dropKeys(s, test) {
   s.o.keys = s.o.keys.filter(k => !gone.includes(k));
   if (gone.length && !s.o.keys.length) { s.o.transform = now.transform; if (s.value) s.o[s.value] = now.value; }
 }
+// A keyframe at this frame, with where the object is now or the given place.
+export function keyObject(s, transform, value) {
+  const { o } = s, now = structuredClone(evaluate(o, S.frame, s.value)), k = o.keys.find(x => x.frame === S.frame), put = { frame: S.frame, transform: transform || now.transform, value: value ?? now.value ?? 0 };
+  dropLoose(looseKey(s));
+  if (k) return Object.assign(k, put);
+  o.keys.push(put); o.keys.sort((a, b) => a.frame - b.frame);
+  if (T().end <= T().start) T().end = T().start + 119;
+  return put;
+}
 export function toggleObjectKey(s) {
-  edit(null, () => {
-    const i = s.o.keys.findIndex(k => k.frame === S.frame), now = structuredClone(evaluate(s.o, S.frame, s.value));
-    if (i >= 0) dropKeys(s, k => k === s.o.keys[i]);
-    else {
-      s.o.keys.push({ frame: S.frame, transform: now.transform, value: now.value || 0 });
-      s.o.keys.sort((a, b) => a.frame - b.frame);
-      if (T().end <= T().start) T().end = T().start + 119;
-    }
-  }, true);
+  edit(null, () => { if (objectState(s) === "key") dropKeys(s, k => k.frame === S.frame); else keyObject(s); }, true);
 }
 
 // ================================================================ the fractal's volume: baked, or a quick draft
@@ -59,6 +61,14 @@ export function fractalSettings() {
   if (isAnim()) { s.frames = `${T().start}-${Math.max(T().start, T().end)}`; s.fps = T().fps; }
   return s;
 }
+// What the view shows: also values that have no keyframe yet. Bakes leave those out.
+const looseSettings = () => Object.keys(CHANNELS).filter(k => loose(k));
+function shownSettings() {
+  const s = fractalSettings();
+  for (const k of looseSettings()) s[k] = String(loose(k).v);
+  return s;
+}
+const showsBaked = () => isBaked() && !looseSettings().length;
 // The text of a formula written on the Code page: the same file can calculate something else now.
 const codeKey = () => { const r = F().kernelRev; return Array.isArray(r) && r[0] === baseName(get("kernel")) ? [["formula text", r[1]]] : []; };
 // Projects are shared, so the key names files without the folders they are in.
@@ -86,14 +96,14 @@ export function isBaked() {
 }
 const draftSize = () => pref("draft");
 function draftKey() {
-  const s = Object.entries(fractalSettings()).filter(([k]) => !NOT_CONTENT.has(k) && !["resolution", "voxel_size", "frames", "fps"].includes(k)).sort();
+  const s = Object.entries(shownSettings()).filter(([k]) => !NOT_CONTENT.has(k) && !["resolution", "voxel_size", "frames", "fps"].includes(k)).sort();
   const moves = isAnim() && anyMoves();
   return JSON.stringify([[...s, ...codeKey()], draftSize(), moves ? [S.frame, T().start, T().end, T().fps] : 0]);
 }
 let draftTimer = 0;
 function needDraft() {
   const v = fractalVolume();
-  if (!v || !v.visible || isBaked()) return false;
+  if (!v || !v.visible || showsBaked()) return false;
   const key = draftKey();
   if (S.draft.key === key || S.draft.wanted === key) return true;
   S.draft.wanted = key;
@@ -106,7 +116,7 @@ async function makeDraft(key) {
   const began = performance.now();
   const anim = isAnim(), [a, b] = [T().start, T().end];
   try {
-    const r = await api("draft", { settings: fractalSettings(), resolution: draftSize(), ...(anim ? { frame: clamp(S.frame, a, Math.max(a, b)) } : {}) });
+    const r = await api("draft", { settings: shownSettings(), resolution: draftSize(), ...(anim ? { frame: clamp(S.frame, a, Math.max(a, b)) } : {}) });
     if (r.stopped) return;
     if (r.ask) { S.draft.ask = r; S.draft.error = ""; emit("ask-kernel", r); return; }
     Object.assign(S.draft, { path: r.path, key, error: "", ask: null, said: r.said, took: performance.now() - began });
@@ -264,8 +274,13 @@ on("bounds", () => {
 let last = "", sending = false, again = false;
 export function liveScene() {
   const s = structuredClone(scene());
-  for (const v of s.volumes) if (v.id === "fractal") v.path = isBaked() ? F().baked.path : S.draft.path;
+  for (const v of s.volumes) if (v.id === "fractal") v.path = showsBaked() ? F().baked.path : S.draft.path;
   s.volumes = s.volumes.filter(v => v.path);
+  // The program finds a moved object by a keyframe at this frame.
+  for (const o of [...s.volumes, ...s.lights, s.camera]) {
+    const l = loose("o:" + (o.id || "camera"));
+    if (l) o.keys = [...o.keys.filter(k => k.frame !== S.frame), { frame: S.frame, transform: l.transform, value: l.value }].sort((a, b) => a.frame - b.frame);
+  }
   return s;
 }
 export function update() {
@@ -397,10 +412,10 @@ export function overlay() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const line = (a, b) => { const s = q.segment(a, b); if (s) { g.moveTo(...s[0]); g.lineTo(...s[1]); } };
   const stroke = (c, w = 1) => { g.strokeStyle = c; g.lineWidth = w; g.stroke(); g.beginPath(); };
-  const label = (t, x, y, c = "#aaa", font = "11px system-ui, sans-serif") => { g.font = font; g.fillStyle = c; g.fillText(t, x, y); };
+  const label = (t, x, y, c = "#aaa", font = "11px Ubuntu, sans-serif") => { g.font = font; g.fillStyle = c; g.fillText(t, x, y); };
   g.textBaseline = "alphabetic"; g.textAlign = "left"; g.beginPath();
   if (View.camera) {
-    g.strokeStyle = View.lock ? "#ff4d6d" : "#777"; g.strokeRect(r.x - 0.5, r.y - 0.5, r.w + 1, r.h + 1);
+    g.strokeStyle = View.lock ? "#7dff5a" : "#777"; g.strokeRect(r.x - 0.5, r.y - 0.5, r.w + 1, r.h + 1);
     label(`Camera ${Math.round(scene().output.width * scene().output.percent / 100)} × ${Math.round(scene().output.height * scene().output.percent / 100)}${View.lock ? ", follows the view" : ""}`, r.x, r.y - 6);
   }
   if (!View.overlays) return;
@@ -418,7 +433,7 @@ export function overlay() {
     if (!v.visible || !S.bounds[v.id] || (View.camera && !on)) continue;
     const c = corners(v, S.bounds[v.id], S.frame);
     for (let i = 0; i < 8; i++) for (const b of [1, 2, 4]) if (!(i & b)) line(c[i], c[i | b]);
-    stroke(on ? "rgba(255,77,109,.85)" : "rgba(255,255,255,.16)");
+    stroke(on ? "rgba(125,255,90,.85)" : "rgba(255,255,255,.16)");
   }
   for (const l of scene().lights) drawLight(l, S.selection === l.id);
   if (!View.camera) drawCamera(S.selection === "camera");
@@ -429,13 +444,13 @@ export function overlay() {
     if (i < 3) {
       g.moveTo(...n); g.lineTo(...p); stroke(COLORS[i], 2);
       g.fillStyle = COLORS[i]; g.arc(...p, 8, 0, 7); g.fill(); g.beginPath();
-      g.textAlign = "center"; g.textBaseline = "middle"; label("XYZ"[i], p[0], p[1] + 0.5, "#111", "bold 10px system-ui, sans-serif"); g.textAlign = "left"; g.textBaseline = "alphabetic";
-    } else { g.fillStyle = "#1b1115"; g.arc(...p, 6, 0, 7); g.fill(); stroke(COLORS[i - 3], 1.3); }
+      g.textAlign = "center"; g.textBaseline = "middle"; label("XYZ"[i], p[0], p[1] + 0.5, "#111", "bold 10px Ubuntu, sans-serif"); g.textAlign = "left"; g.textBaseline = "alphabetic";
+    } else { g.fillStyle = "#101410"; g.arc(...p, 6, 0, 7); g.fill(); stroke(COLORS[i - 3], 1.3); }
   }
-  if (act && act.text) label(act.text, 14, H - 14, "#fff", "12px system-ui, sans-serif");
+  if (act && act.text) label(act.text, 14, H - 14, "#fff", "12px Ubuntu, sans-serif");
 
   function drawLight(l, on) {
-    const t = transformOf({ o: l, value: "power" }), p = t.position, col = on ? "#ff4d6d" : l.visible ? "rgba(225,225,225,.9)" : "rgba(130,130,130,.8)", u = q.unit(p), s = q.point(p);
+    const t = transformOf({ o: l, value: "power" }), p = t.position, col = on ? "#7dff5a" : l.visible ? "rgba(225,225,225,.9)" : "rgba(130,130,130,.8)", u = q.unit(p), s = q.point(p);
     if (s) {
       g.fillStyle = `rgb(${l.color.map(x => Math.round(255 * Math.min(1, Math.max(0, x)) ** 0.45)).join()})`; g.arc(...s, 5, 0, 7); g.fill();
       for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.moveTo(s[0] + Math.cos(a) * 8, s[1] + Math.sin(a) * 8); g.lineTo(s[0] + Math.cos(a) * 11, s[1] + Math.sin(a) * 11); }
@@ -452,14 +467,14 @@ export function overlay() {
       if (on) circle(end, L * Math.tan(half * (1 - l.spotBlend)));
       for (let a = 0; a < 4; a++) line(p, at(end, L * Math.tan(half), a * Math.PI / 2));
     } else for (let i = 0; i < (on ? 5 : 1); i++) { const o = i ? at(p, u * 16, i * Math.PI / 2) : p; line(o, add(o, mul(f, u * 75))); }
-    stroke(on ? "rgba(255,77,109,.85)" : "rgba(225,225,225,.4)");
+    stroke(on ? "rgba(125,255,90,.85)" : "rgba(225,225,225,.4)");
   }
   function drawCamera(on) {
     const c = scene().camera, now = evaluate(c, S.frame, "focalLength"), t = now.transform, m = rotation(t.rotation), e = extent({ ...c, focalLength: c.keys.length ? now.value : c.focalLength }, scene().output.width, scene().output.height);
     const d = Math.min(1, q.unit(t.position) * 70) / Math.max(...e), at = (x, y) => add(t.position, apply(m, [x * e[0] * d, y * e[1] * d, -d])), k = [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)];
     k.forEach((p, i) => { line(t.position, p); line(p, k[(i + 1) % 4]); });
     line(at(-0.4, 1.12), at(0.4, 1.12)); line(at(0.4, 1.12), at(0, 1.5)); line(at(0, 1.5), at(-0.4, 1.12));
-    stroke(on ? "#ff4d6d" : "rgba(217,217,217,.75)", on ? 1.5 : 1);
+    stroke(on ? "#7dff5a" : "rgba(217,217,217,.75)", on ? 1.5 : 1);
     if (on && c.depthOfField) {
       const f = add(t.position, mul(column(m, 2), -c.focusDistance)), s = q.unit(f) * 14, x = mul(column(m, 0), s), y = mul(column(m, 1), s);
       line(t.position, f); line(sub(f, x), add(f, x)); line(sub(f, y), add(f, y)); stroke("rgba(80,200,200,.8)");

@@ -4,11 +4,11 @@ import { S, api, emit, complain, limits } from "./core.js";
 
 export const FACTORY = {
   // look
-  scale: 100, accent: "#c4183c", startPage: "fractal", startPreview: "sketch", allAdvanced: false, editOverlay: false, motion: true, tips: 500,
+  scale: 100, accent: "#32cd32", startPage: "fractal", startPreview: "sketch", allAdvanced: false, editOverlay: false, motion: true, tips: 500,
   // live view and drafts
   device: "auto", threads: 0, quality: "standard", draft: 160, sketch: "standard", outlines: true, turnSpeed: 100, zoomSpeed: 100,
   // keyframes
-  keyMode: "bezier", keyHandles: "auto_clamped", keySnap: true, allHandles: false,
+  keyMode: "bezier", keyHandles: "auto_clamped", keySnap: true, allHandles: false, autoKey: false,
   // files
   folder: "", pack: { volumes: false, compression: "balanced", precision: "exact" }, autosave: 20, undoKeep: true, undoMB: 5, undoSteps: 500, unbaked: "ask",
   // the Code page
@@ -54,13 +54,16 @@ function putAll(from) {
 export const revertPrefs = () => putAll(S.saved);
 export const factoryPrefs = () => putAll({});
 
+// The reds of the look before 0.1.35 were choices then; they mean the usual color now.
+const OLD_REDS = ["#c4183c", "#a3123a", "#e0403a", "#c2185b"];
+export const accent = () => { const a = pref("accent"); return /^#[0-9a-f]{6}$/i.test(a) && !OLD_REDS.includes(a) ? a : FACTORY.accent; };
 export function applyPrefs() {
-  const r = document.documentElement, a = /^#[0-9a-f]{6}$/i.test(pref("accent")) ? pref("accent") : FACTORY.accent;
+  const r = document.documentElement, a = accent();
   window.webkit?.messageHandlers?.quasivol?.postMessage({ mode: "zoom", value: pref("scale") / 100 });
   if (a === FACTORY.accent) for (const v of ["--accent", "--hover", "--bright", "--on-accent"]) r.style.removeProperty(v);
   else {
     const c = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), light = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, mix = (x, t) => `rgb(${c.map(v => Math.round(v + (x - v) * t)).join()})`;
-    r.style.setProperty("--accent", a); r.style.setProperty("--hover", mix(255, 0.14)); r.style.setProperty("--bright", mix(255, light < 150 ? 0.38 : 0.1)); r.style.setProperty("--on-accent", light > 150 ? "#120a0c" : "#fff");
+    r.style.setProperty("--accent", a); r.style.setProperty("--hover", mix(255, 0.14)); r.style.setProperty("--bright", mix(255, light < 150 ? 0.38 : 0.1)); r.style.setProperty("--on-accent", light > 120 ? "#050805" : "#fff");
   }
   document.body.classList.toggle("calm", !pref("motion"));
   limits.bytes = pref("undoMB") * 1e6; limits.steps = pref("undoSteps");

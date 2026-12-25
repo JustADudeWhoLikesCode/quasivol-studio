@@ -73,7 +73,7 @@ export function sizeRows(defaults) {
 }
 // defaults: for the settings panel, without the parts that need a project.
 export function renderPanels(defaults) {
-  const R = () => scene().render, O = () => scene().output, B = () => scene().bloom, r = (k, m, o) => field(R, k, m, { names: "render." + k, ...o }), o = (k, m, x) => field(O, k, m, { names: "output." + k, ...x }), b = (k, m, x) => field(B, k, m, { names: "bloom." + k, ...x }), glow = () => B().enabled;
+  const R = () => scene().render, O = () => scene().output, B = () => scene().bloom, r = (k, m, o) => field(R, k, m, { names: "render." + k, ...o }), o = (k, m, x) => field(O, k, m, { names: "output." + k, ...x }), b = (k, m, x) => field(B, k, m, { names: "bloom." + k, ...x }), dark = () => !B().enabled;
   return [
     new Panel("Render", [
       !defaults && buttons([{ label: "Render", how: "primary", text: () => T().end > T().start ? `Render ${Math.floor((T().end - T().start) / Math.max(1, T().step)) + 1} frames` : "Render the image", off: () => !!running("render", "estimate"), do: () => render() }, { label: "Estimate the time", off: () => !!running("render", "estimate"), do: () => render({ estimate: true }) }]),
@@ -84,38 +84,38 @@ export function renderPanels(defaults) {
       ...sizeRows(defaults),
       o("format", select, { label: "Format", options: [["png8", "PNG 8-bit"], ["png16", "PNG 16-bit"], ["exr16", "OpenEXR 16-bit float"], ["exr32", "OpenEXR 32-bit float"], ["tiff16", "TIFF 16-bit"], ["jpeg", "JPEG"]] }),
       o("transparent", check, { label: "Transparent background" }),
-      o("transparentGlow", check, { label: "Keep light on a transparent background", adv: true, when: () => O().transparent }), o("alphaMode", select, { label: "Transparency stored as", options: [["straight", "Straight"], ["premultiplied", "Premultiplied"]], adv: true, when: () => O().transparent }),
+      o("transparentGlow", check, { label: "Keep light on a transparent background", adv: true, off: () => !O().transparent }), o("alphaMode", select, { label: "Transparency stored as", options: [["straight", "Straight"], ["premultiplied", "Premultiplied"]], adv: true, off: () => !O().transparent }),
       o("baseName", text, { label: "File name", adv: true }),
-      field(T, "step", number, { names: "timeline.step", label: "Every Nth frame", min: 1, slider: false, step: 1, whole: true, adv: true }),
+      field(T, "step", number, { names: "timeline.step", label: "Every Nth frame", none: 1, some: 2, min: 1, slider: false, step: 1, whole: true, adv: true }),
       o("saveRawEXR", check, { label: "Also save the image before denoising (EXR)", adv: true }), o("overwrite", check, { label: "Replace existing images", adv: true }), o("reuseIdentical", check, { label: "Copy frames that would look the same", adv: true }),
-      o("checkpointSeconds", number, { label: "Save progress every", min: 0, slider: false, step: 10, whole: true, unit: "s", adv: true }),
+      o("checkpointSeconds", number, { label: "Save progress every", none: 0, some: 60, min: 0, slider: false, step: 10, whole: true, unit: "s", adv: true }),
     ]),
     new Panel("Quality", [
       r("samples", number, { label: "Most samples", min: 16, max: 2048, step: 16, whole: true, hardMin: 1 }),
-      r("noiseThreshold", number, { label: "Stop when noise is below", min: 0.001, max: 0.1, step: 0.001, when: () => R().adaptive }),
-      r("denoise", select, { label: "Remove noise", options: [["off", "Off"], ["color", "From the image alone"], ["albedo", "With surface color"], ["full", "With color and direction (best)"]] }),
+      r("noiseThreshold", number, { label: "Stop when noise is below", min: 0.001, max: 0.1, step: 0.001, isOn: () => R().adaptive, flip: v => edit(null, () => { R().adaptive = v; }) }),
+      r("denoise", select, { label: "Remove noise", none: "off", some: "full", options: [["off", "Off"], ["color", "From the image alone"], ["albedo", "With surface color"], ["full", "With color and direction (best)"]] }),
       note(() => S.hello.denoiser ? "" : "Open Image Denoise wasn't found, so noise can't be removed. The README explains how to add it.", { when: () => !S.hello.denoiser && R().denoise !== "off" }),
       r("mode", select, { label: "Method", options: [["unbiased", "Exact (unbiased)"], ["biased", "Ray marching (faster, approximate)"]], adv: true }),
-      r("adaptive", check, { label: "Spend samples where they are needed", adv: true }), r("minSamples", number, { label: "Fewest samples", min: 1, max: 256, step: 1, whole: true, adv: true, when: () => R().adaptive }),
+      r("minSamples", number, { label: "Fewest samples", min: 1, max: 256, step: 1, whole: true, adv: true, off: () => !R().adaptive }),
       r("maxBounces", number, { label: "Light bounces", min: 0, max: 128, step: 1, whole: true }), r("rouletteStart", number, { label: "Drop faint light after", min: 0, max: 32, step: 1, whole: true, unit: "bounces", adv: true }),
-      r("clampIndirect", number, { label: "Limit bright spots", min: 0, max: 50, step: 0.5, adv: true }), r("clampDirect", number, { label: "Limit direct light", min: 0, max: 50, step: 0.5, adv: true }),
+      r("clampIndirect", number, { label: "Limit bright spots", none: 0, some: 10, min: 0, max: 50, step: 0.5, adv: true }), r("clampDirect", number, { label: "Limit direct light", none: 0, some: 10, min: 0, max: 50, step: 0.5, adv: true }),
       r("stepRate", number, { label: "Step size", min: 0.1, max: 4, adv: true, when: () => R().mode === "biased" }), r("shadowStepRate", number, { label: "Shadow step size", min: 0.1, max: 8, adv: true, when: () => R().mode === "biased" }), r("maxSteps", number, { label: "Most steps", min: 16, max: 4096, step: 16, whole: true, adv: true, when: () => R().mode === "biased" }),
-      r("simplifyAfter", number, { label: "Soften scattering after", min: 0, max: 32, step: 1, whole: true, unit: "bounces", adv: true }), r("simplifyAmount", number, { label: "Amount of softening", min: 0, max: 1, adv: true, when: () => R().simplifyAfter > 0 }),
+      r("simplifyAfter", number, { label: "Soften scattering after", none: 0, some: 8, min: 0, max: 32, step: 1, whole: true, unit: "bounces", adv: true }), r("simplifyAmount", number, { label: "Amount of softening", min: 0, max: 1, adv: true, off: () => !(R().simplifyAfter > 0) }),
       r("emissionResolution", number, { label: "Detail of the volume's light", min: 5, max: 100, step: 5, unit: "%", adv: true }), r("filterWidth", number, { label: "Pixel filter", min: 0.5, max: 4, unit: "px", adv: true }),
-      r("prefilter", select, { label: "Clean color and direction first", options: [["none", "No"], ["fast", "Fast"], ["accurate", "Accurate"]], adv: true, when: () => R().denoise !== "off" }), r("denoiseQuality", select, { label: "Denoiser quality", options: [["fast", "Fast"], ["balanced", "Balanced"], ["high", "High"]], adv: true, when: () => R().denoise !== "off" }),
+      r("prefilter", select, { label: "Clean color and direction first", options: [["none", "No"], ["fast", "Fast"], ["accurate", "Accurate"]], adv: true, off: () => R().denoise === "off" }), r("denoiseQuality", select, { label: "Denoiser quality", options: [["fast", "Fast"], ["balanced", "Balanced"], ["high", "High"]], adv: true, off: () => R().denoise === "off" }),
       r("seed", number, { label: "Noise pattern", min: 0, slider: false, step: 1, whole: true, adv: true }), r("animateSeed", check, { label: "New noise pattern in every frame", adv: true }),
     ]),
     new Panel("Look", [
       o("view", select, { label: "Color look", options: [["agx", "AgX (soft highlights)"], ["filmic", "Filmic (ACES style)"], ["standard", "Standard"], ["raw", "Raw"]] }),
       o("exposure", number, { label: "Exposure", min: -5, max: 5, hardMin: -20 }), o("contrast", number, { label: "Contrast", min: 0.5, max: 2 }), o("saturation", number, { label: "Saturation", min: 0, max: 2 }), o("gamma", number, { label: "Middle tones (gamma)", min: 0.3, max: 3, adv: true }),
-      b("enabled", check, { label: "Shine around bright parts (bloom)" }), b("intensity", number, { label: "Shine strength", min: 0, max: 1, when: glow }), b("size", number, { label: "Shine size", min: 0, max: 1, when: glow }),
-      b("threshold", number, { label: "Shine starts at", min: 0, max: 5, adv: true, when: glow }), b("knee", number, { label: "Shine starts softly", min: 0, max: 1, adv: true, when: glow }), b("tint", color, { label: "Shine tint", adv: true, when: glow }),
+      b("enabled", check, { label: "Shine around bright parts (bloom)" }), b("intensity", number, { label: "Shine strength", min: 0, max: 1, off: dark }), b("size", number, { label: "Shine size", min: 0, max: 1, off: dark }),
+      b("threshold", number, { label: "Shine starts at", min: 0, max: 5, adv: true, off: dark }), b("knee", number, { label: "Shine starts softly", min: 0, max: 1, adv: true, off: dark }), b("tint", color, { label: "Shine tint", adv: true, off: dark }),
     ]),
     new Panel("Live view", [
       select({ label: "Sharpness", options: [["half", "Half (fastest)"], ["standard", "Standard"], ["full", "Full"]], get: () => pref("quality"), set: v => { setPref("quality", v); refresh(); } }),
       r("viewportSamples", number, { label: "Samples", min: 1, max: 1024, step: 1, whole: true }), r("viewportDenoise", check, { label: "Remove noise in the live view" }),
       select({ label: "Calculate on", options: () => [["auto", "Automatic"], ...S.hello.devices.map(d => [d.id, d.name])], get: () => pref("device"), set: v => { setPref("device", v); refresh(); } }),
-      number({ label: "Processor threads", min: 0, slider: false, step: 1, whole: true, adv: true, get: () => pref("threads"), set: v => setPref("threads", v) }),
+      number({ label: "Processor threads", none: 0, some: 4, names: "app.threads", min: 0, slider: false, step: 1, whole: true, adv: true, get: () => pref("threads"), set: v => setPref("threads", v) }),
     ].slice(defaults ? 1 : 0, defaults ? 3 : undefined), { open: false }),
   ];
 }

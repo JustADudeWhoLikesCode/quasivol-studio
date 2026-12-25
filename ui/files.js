@@ -103,7 +103,7 @@ export async function save(as) {
     if (as || !path) {
       if (has) {
         const box = h("input", { type: "checkbox", id: "pk_v", checked: pack.volumes }), c = h("select", { id: "pk_c" }, PACK.map(([v, t]) => new Option(t, v, false, v === pack.compression))), p = h("select", { id: "pk_p" }, PRECISION.map(([v, t]) => new Option(t, v, false, v === pack.precision)));
-        const more = h("div", { class: "rows" }, h("div", { class: "row", title: HINTS["Save/Compression"] }, h("label", { for: "pk_c" }, "Compression"), c), h("div", { class: "row", title: HINTS["Save/Precision"] }, h("label", { for: "pk_p" }, "Precision"), p));
+        const more = h("div", { class: "rows" }, h("div", { class: "row", title: HINTS["Save/Compression"] }, h("span", { class: "gate" }), h("label", { for: "pk_c" }, "Compression"), c), h("div", { class: "row", title: HINTS["Save/Precision"] }, h("label", { for: "pk_p" }, "Precision"), p));
         const show = () => more.classList.toggle("hidden", !box.checked);
         box.onchange = show; show();
         const ok = await dialog("Save the project", [h("div", { class: "row check" }, box, h("label", { for: "pk_v" }, "Pack the volumes into the project file")), h("p", { class: "note" }, "Packed, the one .quasi file has everything and works on any computer. Otherwise it only remembers where the volumes are."), more],

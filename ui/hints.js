@@ -3,6 +3,8 @@
 
 // Settings, by their label. "Panel/Label" is for labels that mean different things in different panels.
 export const HINTS = {
+  "Compress the file": "Makes the volume file smaller without losing anything. Every program that reads VDB files can open it.",
+  "Automatic keyframes": "While on, changing something that moves makes a keyframe by itself. Off, you click its diamond.",
   // Fractal: shape
   "Fractal": "The kind of shape. A Mandelbulb uses every point as its own number; a Julia set uses the same number for all points.",
   "Angle formula": "How the angles are measured. Standard gives the well-known Mandelbulb; Latitude is the older form, with other poles.",
@@ -547,6 +549,7 @@ export const PARTS = {
   sk_view: "The side you see the fractal from.",
   b_camera: "view:camera", b_frame: "view:focus", b_overlay: "view:outlines",
   b_pass: "What the live view shows. The guides are what noise removal works with; Samples shows where the work goes.",
+  t_auto: "Automatic keyframes: while on, changing something that moves makes a keyframe by itself. Off, you click its diamond.",
   t_start: "app:time.first", t_prev: "app:time.keyPrevious", t_play: "app:time.play", t_next: "app:time.keyNext", t_end: "app:time.last",
   track: "The timeline. Drag to move through time. The diamonds are keyframes.",
   t_frame: "The frame you see now.", t_a: "The first frame of the animation.", t_b: "The last frame of the animation.", t_fps: "Frames per second: how fast it plays. 24 is usual for film, 30 or 60 for video. Numbers like 23.976 work too.",

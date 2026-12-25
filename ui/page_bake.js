@@ -87,9 +87,9 @@ function estimateCard() {
 // ---------- the page ----------
 // defaults: for the settings panel, without the parts that need a project.
 export function bakePanels(defaults) {
-  const channel = channelRow(defaults), animated = defaults ? () => true : isAnim;
+  const channel = channelRow(defaults), animated = defaults ? () => true : isAnim, noZip = () => !animated() || !(+get("zip_every") || +get("zip_every_gb"));
   const size = { label: "Resolution", min: 64, max: 2048, step: 16, whole: true, hardMin: 16, hardMax: 8192, ...P("resolution") };
-  const grids = custom(h("div", { class: "row" }, h("label", {}, "What to store"), h("div", { class: "checks" }, ["density", "trap", "iteration", "glow"].map(g => {
+  const grids = custom(h("div", { class: "row" }, h("span", { class: "gate" }), h("label", {}, "What to store"), h("div", { class: "checks" }, ["density", "trap", "iteration", "glow"].map(g => {
     const b = h("input", { type: "checkbox", value: g });
     b.onchange = bind({ f: () => edit(null, () => { const now = get("grids").split(/[\s,]+/).filter(Boolean), next = ["density", "trap", "iteration", "glow"].filter(x => x === g ? b.checked : now.includes(x)); put("grids", next.join(",") || "density"); }) }).f;
     return h("label", { title: { density: "How thick the volume is.", trap: "How close each point came to a chosen shape on its way; makes color patterns.", iteration: "How many steps the point took; good for color.", glow: "A soft halo around the surface, for light. Makes files much larger." }[g] }, b, " " + GRIDS[g]);
@@ -114,37 +114,37 @@ export function bakePanels(defaults) {
     ]),
     new Panel("Volume", [
       number(size), channel("edge"), grids,
-      channel("density_scale"), channel("glow_radius", { when: () => /glow|all/.test(get("grids")) }),
-      select({ label: "Color pattern from", options: [["origin", "Distance to the middle"], ["x", "Distance to the X plane"], ["y", "Distance to the Y plane"], ["z", "Distance to the Z plane"], ["sphere", "Distance to a sphere"]], adv: true, when: () => /trap|all/.test(get("grids")), ...P("trap") }),
+      channel("density_scale"), channel("glow_radius", { off: () => !/glow|all/.test(get("grids")) }),
+      select({ label: "Color pattern from", options: [["origin", "Distance to the middle"], ["x", "Distance to the X plane"], ["y", "Distance to the Y plane"], ["z", "Distance to the Z plane"], ["sphere", "Distance to a sphere"]], adv: true, off: () => !/trap|all/.test(get("grids")), ...P("trap") }),
       channel("trap_radius", { when: () => /trap|all/.test(get("grids")) && get("trap") === "sphere" }),
-      number({ label: "Density cutoff", min: 0, max: 0.1, step: 0.001, adv: true, ...P("threshold") }),
-      number({ label: "Voxel size", min: 0, slider: false, step: 0.001, adv: true, ...P("voxel_size") }),
-      text({ label: "Area to bake", adv: true, ...P("bounds") }),
+      number({ label: "Density cutoff", none: 0, some: 0.001, min: 0, max: 0.1, step: 0.001, adv: true, ...P("threshold") }),
+      number({ label: "Voxel size", none: 0, some: 0.005, min: 0, slider: false, step: 0.001, adv: true, ...P("voxel_size") }),
+      text({ label: "Area to bake", none: "auto", some: "-1.2,1.2", adv: true, ...P("bounds") }),
       check({ label: "Same box in every frame", adv: true, ...P("cube") }),
-      number({ label: "Empty border", min: 0, slider: false, step: 1, unit: "voxels", adv: true, ...P("padding") }),
+      number({ label: "Empty border", none: 0, some: 2, min: 0, slider: false, step: 1, unit: "voxels", adv: true, ...P("padding") }),
       number({ label: "Size of one unit", min: 0.001, slider: false, step: 0.1, adv: true, ...P("scale") }),
     ]),
     new Panel("File", [
       select({ label: "Precision", options: [["half", "16-bit (smaller)"], ["float", "32-bit"]], ...P("precision") }),
-      select({ label: "Compression", options: [["zip", "ZIP (smaller)"], ["none", "None (faster)"]], ...P("compression") }),
-      number({ label: "Compression level", min: 1, max: 9, step: 1, whole: true, adv: true, when: () => get("compression") === "zip", ...P("zip_level") }),
+      check({ label: "Compress the file", names: "settings.compression", about: P("compression").about, get: () => get("compression") === "zip", set: v => P("compression").set(v ? "zip" : "none") }),
+      number({ label: "Compression level", min: 1, max: 9, step: 1, whole: true, adv: true, off: () => get("compression") !== "zip", ...P("zip_level") }),
     ]),
     new Panel("Frames", [
       note(() => isAnim() ? `Frames ${T().start} to ${Math.max(T().start, T().end)} are baked, one file for each.` : "One file is baked. Animate the fractal on the Fractal page to bake a sequence.", { when: () => !defaults }),
       note("Nothing moves yet, so all of them will be the same.", { when: () => !defaults && isAnim() && !anyMoves() }),
       !defaults && buttons([{ label: "Bake one file instead", do: () => edit(null, () => setAnimated(false)) }], { when: () => isAnim() && !anyMoves() }),
       !defaults && note("Only the rotation moves. The same can be had with one file: bake without animation, then turn the volume with keyframes on the Scene page.", { when: () => { const m = isAnim() ? CHANS.filter(isMoving) : []; return m.length && !meshMoves() && m.every(k => k.startsWith("rotation_")); } }),
-      number({ label: "Every Nth frame", min: 1, slider: false, step: 1, whole: true, when: animated, ...P("step") }),
-      check({ label: "Skip frames that are already there", when: animated, ...P("resume") }),
-      check({ label: "Write a table of the results (.csv)", adv: true, when: animated, ...P("report") }),
-      number({ label: "ZIP every … frames", min: 0, slider: false, step: 1, whole: true, adv: true, when: animated, ...P("zip_every") }),
-      number({ label: "ZIP every … GB", min: 0, slider: false, step: 1, adv: true, when: animated, ...P("zip_every_gb") }),
-      check({ label: "Delete frames once zipped", adv: true, when: animated, ...P("zip_delete") }),
-      select({ label: "Repeated frames in a ZIP", options: [["link", "Links (macOS, Linux)"], ["copy", "Full copies (Windows)"]], adv: true, when: animated, ...P("zip_repeats") }),
+      number({ label: "Every Nth frame", none: 1, some: 2, min: 1, slider: false, step: 1, whole: true, off: () => !animated(), ...P("step") }),
+      check({ label: "Skip frames that are already there", off: () => !animated(), ...P("resume") }),
+      check({ label: "Write a table of the results (.csv)", adv: true, off: () => !animated(), ...P("report") }),
+      number({ label: "ZIP every … frames", none: 0, some: 24, min: 0, slider: false, step: 1, whole: true, adv: true, off: () => !animated(), ...P("zip_every") }),
+      number({ label: "ZIP every … GB", none: 0, some: 10, min: 0, slider: false, step: 1, adv: true, off: () => !animated(), ...P("zip_every_gb") }),
+      check({ label: "Delete frames once zipped", adv: true, off: noZip, ...P("zip_delete") }),
+      select({ label: "Repeated frames in a ZIP", options: [["link", "Links (macOS, Linux)"], ["copy", "Full copies (Windows)"]], adv: true, off: noZip, ...P("zip_repeats") }),
     ]),
     defaults ? null : meshExportPanel(bake),
     new Panel("Speed and memory", [
-      number({ label: "Processor threads", min: 0, slider: false, step: 1, whole: true, ...P("threads") }),
+      number({ label: "Processor threads", none: 0, some: 4, min: 0, slider: false, step: 1, whole: true, ...P("threads") }),
       number({ label: "Memory limit", unit: "GB", min: 0.1, slider: false, step: 0.5, ...P("memory_limit") }),
       number({ label: "Skip empty space by", min: 0.1, max: 1, step: 0.05, adv: true, ...P("de_safety") }),
       check({ label: "Check every inside point", adv: true, ...P("exact_interior") }),

@@ -1,8 +1,8 @@
 // The Fractal page: shape, language and animation.
 import { home, pref, setPref } from "./prefs.js";
 import { S, $, h, api, edit, touch, refresh, remember, tip, dialog, toast, complain, pick, num, bytes, duration, baseName, dirName, on, emit, bind, quietly } from "./core.js";
-import { Panel, number, select, check, text, path, note, buttons, custom } from "./controls.js";
-import { F, C, T, A, CHANNELS, SPEC, get, put, chanText, valueAt, isMoving, isAnim, errorOf, keyAt, toggleKey, bakeChannel, setValue, setText, setAnimated, round4, syncCurves, within, limitText, leavesLimits, hasMesh } from "./channels.js";
+import { Panel, number, select, check, text, path, note, buttons, custom, gateOf, paintKey } from "./controls.js";
+import { F, C, T, A, CHANNELS, SPEC, get, put, chanText, valueAt, isMoving, isAnim, errorOf, keyAt, toggleKey, bakeChannel, setValue, setText, setAnimated, round4, syncCurves, within, limitText, leavesLimits, hasMesh, NEUTRAL, isOff, offValue, switchSetting, keyState } from "./channels.js";
 import { fractalSettings, contentKey, isBaked, fractalVolume, frameSoon, retryDraft } from "./viewport.js";
 import { bakeCurve, curveText, tidy } from "./curves.js";
 import { lookFrom } from "./sketch.js";
@@ -22,7 +22,7 @@ function movingRow(key, more = {}) {
   curve.innerHTML = CURVE;
   let typing = false;
   let asked = null;
-  const set = v => { asked = v; if (Number.isFinite(v)) edit("ch" + key, () => setValue(key, within(key, +v.toFixed(5)))); };
+  const set = v => { asked = v; if (Number.isFinite(v)) setValue(key, within(key, +v.toFixed(5))); };
   bar.oninput = () => set(+bar.value);
   box.oninput = () => box.value !== "" && set(+box.value);
   box.onchange = () => { box.value = round4(valueAt(key)); if (Number.isFinite(asked) && within(key, asked) !== asked) toast(limitText(key)); asked = null; };
@@ -33,16 +33,14 @@ function movingRow(key, more = {}) {
   line.onkeydown = e => { if (e.key === "Enter") line.blur(); };
   const label = h("label", { for: id }, h("i", { style: { background: c.color } }), c.label);
   label.onclick = () => { A.ch = key; refresh(); };
-  const el = h("div", { class: "row chan" }, label, h("div", { class: "numrow" }, bar, box, h("span", { class: "unit" }, c.unit || ""), dia, fx, curve), line, bad);
-  return { key, label: c.label, hint: c.hint, adv: c.adv, ...more, el, refresh() {
-    const v = valueAt(key), moving = isMoving(key), formula = moving && !C()[key], e = errorOf(key), has = keyAt(key, S.frame);
+  const gate = gateOf({ label: c.label, flip: key in NEUTRAL ? on => switchSetting(key, on) : null });
+  const el = h("div", { class: "row chan" }, gate, label, h("div", { class: "numrow" }, bar, box, h("span", { class: "unit" }, c.unit || ""), dia, fx, curve), line, bad);
+  return { key, label: c.label, hint: c.hint, adv: c.adv, gate: key in NEUTRAL ? gate : null, isOn: () => !isOff(key), ...more, el, refresh() {
+    const v = isOff(key) ? offValue(key) : valueAt(key), moving = isMoving(key), formula = moving && !C()[key], e = errorOf(key), state = keyState(key);
     if (box !== document.activeElement) box.value = Number.isFinite(v) ? round4(v) : "";
     if (bar !== document.activeElement) bar.value = Number.isFinite(v) ? v : 0;
     box.disabled = bar.disabled = formula || !!e;
-    box.classList.toggle("moving", !!(moving && !formula)); box.classList.toggle("onkey", !!has); box.classList.toggle("byformula", formula);
-    dia.textContent = formula ? "⇢◆" : has ? "◆" : "◇"; dia.classList.toggle("has", !!has);
-    const does = formula ? "Turn the formula into keyframes" : has ? "Remove the keyframe at this frame" : "Add a keyframe at this frame, so that the value can move";
-    dia.setAttribute("aria-label", does); tip(dia, does);
+    paintKey(dia, state, box);
     curve.classList.toggle("hidden", !(moving && isAnim()));
     const open = typing || formula || !!e;
     line.classList.toggle("hidden", !open); fx.classList.toggle("on", open);

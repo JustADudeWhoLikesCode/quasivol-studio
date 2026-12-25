@@ -2,6 +2,7 @@
 import { History, diff } from "./history.js";
 import { COMMAND_HINTS } from "./hints.js";
 
+export const KEY_COLOR = "#ffe14a";  // keyframes, wherever they are drawn (--key in style.css)
 export const $ = id => document.getElementById(id);
 // h("div", { class: "a", onclick }, child, "text")
 export function h(tag, props, ...kids) {
@@ -75,6 +76,7 @@ export const S = {
   page: "fractal",
   selection: "fractal",  // id of a volume or light, "camera" or "environment"
   frame: 1,
+  loose: {},          // values changed at this frame that have no keyframe yet (see loose() below)
   live: {}, bounds: {}, jobs: {},
   draft: { path: "", key: "", busy: false, error: "" },
 };
@@ -114,12 +116,15 @@ export const snapshot = () => structuredClone(S.doc);
 export function remember(before) { if (!S.scope) history.begin(S.doc, before); }
 // Changes the project. Edits with the same key in quick succession, such as a
 // slider being dragged, become one undo step.
+let inside = false;  // an edit made of several smaller ones is one step
 export function edit(key, fn, structure = false) {
   if (S.scope) { fn(S.doc); S.scope.changed(); return; }
+  if (inside) return void fn(S.doc);
   const t = performance.now();
   if (key === null || key !== lastEdit.key || t - lastEdit.at > 900) remember();
   lastEdit = { key, at: t };
-  fn(S.doc);
+  inside = true;
+  try { fn(S.doc); } finally { inside = false; }
   about = { at: t, key };
   touch(structure);
 }
@@ -139,7 +144,16 @@ const go = back => {
   try { const d = history.step(S.doc, back); if (d) { about = { at, from, how: back ? "Undone" : "Redone" }; restore(d); } } catch (e) { complain(e); history.clear(S.doc); }
   about = null;
 };
-export const undo = () => go(true), redo = () => go(false);
+export const undo = () => { if (isLoose()) { S.loose = {}; refresh(); } else go(true); }, redo = () => go(false);
+// ---------- values without a keyframe ----------
+// Something that moves only keeps a new value once its diamond is clicked. Until
+// then the value counts for the frame it was typed on, and is gone on any other.
+export const setLoose = (key, v) => { S.loose[key] = { frame: S.frame, ...v }; refresh(); };
+export const loose = (key, frame = S.frame) => { const l = S.loose[key]; return l && l.frame === frame && frame === S.frame ? l : null; };
+export const isLoose = () => Object.values(S.loose).some(l => l.frame === S.frame);
+export const dropLoose = key => { if (key) delete S.loose[key]; else S.loose = {}; };
+on("change", () => { for (const [k, l] of Object.entries(S.loose)) if (l.frame !== S.frame) delete S.loose[k]; });
+on("loaded", () => dropLoose()); on("restored", () => dropLoose());
 export function clearUndo() { history.clear(S.doc); lastEdit.key = null; }
 // For changes that aren't edits, such as a finished bake: undo leaves them alone.
 export function quietly(fn) { history.quietly(S.doc, fn); }

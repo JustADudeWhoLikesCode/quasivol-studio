@@ -22,7 +22,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         window.title = "QuasiVol Studio"
         window.minSize = NSSize(width: 420, height: 420)
         window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(srgbRed: 0.067, green: 0.043, blue: 0.051, alpha: 1)
+        window.backgroundColor = NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
         window.titlebarAppearsTransparent = true
         window.collectionBehavior = .fullScreenPrimary
         window.contentView = web

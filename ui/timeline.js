@@ -1,8 +1,8 @@
 // The timeline: the keyframes of the whole project, one row for everything
 // that moves, and the range of frames that is played, baked and rendered.
-import { S, $, h, tip, on, emit, edit, remember, restore, snapshot, touch, refresh, toast } from "./core.js";
+import { KEY_COLOR, S, $, h, tip, on, emit, edit, remember, restore, snapshot, touch, refresh, toast, dropLoose } from "./core.js";
 import { A, C, T, CHANS, CHANNELS, isAnim, isMoving, hasMesh, meshMoves, frameRange, valueAt, putKey, removeKeys, commitCurve, setFrame, selectNone as noCurveKeys, round4 } from "./channels.js";
-import { selected, dropKeys, setTransform, transformOf } from "./viewport.js";
+import { selected, dropKeys, keyObject, transformOf } from "./viewport.js";
 import { nextKeyId, tidy } from "./curves.js";
 import { provide } from "./shortcuts.js";
 import { showEditor } from "./layout.js";
@@ -20,12 +20,12 @@ const things = () => [...S.doc.scene.volumes, ...S.doc.scene.lights].map(o => o.
 function rows() {
   const out = [];
   if (isAnim()) {
-    if (hasMesh() && meshMoves()) out.push({ id: "mesh", kind: "bar", name: "Mesh", color: "#c98a98", keys: [], says: "moves by itself" });
+    if (hasMesh() && meshMoves()) out.push({ id: "mesh", kind: "bar", name: "Mesh", color: "#a0b49f", keys: [], says: "moves by itself" });
     for (const k of CHANS) if (isMoving(k)) out.push({ id: "c:" + k, key: k, kind: C()[k] ? "curve" : "bar", name: CHANNELS[k].label, color: CHANNELS[k].color, keys: C()[k]?.keys || [], locked: A.locked.has(k), says: "a formula" });
   }
   for (const id of things()) {
     const s = selected(id), keys = s?.o.keys || [];
-    if (keys.length) out.push({ id: "o:" + id, key: id, kind: "object", name: s.o.name || "Camera", color: s.kind === "light" ? "#ffd36b" : s.kind === "camera" ? "#8fb7ff" : "#ff5c7a", keys });
+    if (keys.length) out.push({ id: "o:" + id, key: id, kind: "object", name: s.o.name || "Camera", color: s.kind === "light" ? "#ffd36b" : s.kind === "camera" ? "#8fb7ff" : "#7dff5a", keys });
   }
   return out;
 }
@@ -77,8 +77,8 @@ function insert() {
   if (!list.length) return toast("Nothing in this row can take a keyframe.");
   remember(); none();
   for (const r of list) {
-    if (r.kind === "curve") { const k = putKey(r.key, S.frame, round4(valueAt(r.key))); if (k) k.s = true; commitCurve(r.key); }
-    else { const s = selected(r.key); setTransform(s, structuredClone(transformOf(s))); const k = s.o.keys.find(k => k.frame === S.frame); if (k) V.sel.add(k); }
+    if (r.kind === "curve") { const k = putKey(r.key, S.frame, round4(valueAt(r.key))); dropLoose(r.key); if (k) k.s = true; commitCurve(r.key); }
+    else { V.sel.add(keyObject(selected(r.key))); }
   }
   touch(true);
 }
@@ -108,7 +108,7 @@ function step(px) {
 // ---------- drawing ----------
 function diamond(c, x, y, on, color, size = 5.2) {
   c.beginPath(); c.moveTo(x, y - size); c.lineTo(x + size, y); c.lineTo(x, y + size); c.lineTo(x - size, y); c.closePath();
-  c.fillStyle = on ? "#ffb52e" : color; c.fill(); c.strokeStyle = "#000"; c.lineWidth = 1; c.stroke();
+  c.fillStyle = on ? KEY_COLOR : color; c.fill(); c.strokeStyle = "#000"; c.lineWidth = 1; c.stroke();
 }
 export function drawTimeline(playing) {
   const list = rows(), ready = list.length > 0;
@@ -125,26 +125,26 @@ export function drawTimeline(playing) {
   const cv = $("tc"), d = devicePixelRatio || 1, { w, h: H } = V, c = cv.getContext("2d"), [a, b] = frameRange();
   if (!w) return;
   c.setTransform(d, 0, 0, d, 0, 0);
-  c.fillStyle = "#160e11"; c.fillRect(0, 0, w, H);
-  c.fillStyle = "#211519"; c.fillRect(X(a), HEAD, X(b) - X(a), H);
+  c.fillStyle = "#0d110d"; c.fillRect(0, 0, w, H);
+  c.fillStyle = "#141913"; c.fillRect(X(a), HEAD, X(b) - X(a), H);
   const s = step(T().display === "timecode" ? 92 : 58), from = T().display === "frames" ? 0 : a;
-  c.fillStyle = "#33222a"; for (let i = Math.ceil((V.x0 - from) / s); from + i * s <= V.x1; i++) c.fillRect(Math.round(X(from + i * s)), HEAD, 1, H);
+  c.fillStyle = "#1f271f"; for (let i = Math.ceil((V.x0 - from) / s); from + i * s <= V.x1; i++) c.fillRect(Math.round(X(from + i * s)), HEAD, 1, H);
   c.save(); c.beginPath(); c.rect(0, HEAD, w, H - HEAD); c.clip();
   const all = new Map(); each(k => { const f = tidy(at(k), 3); all.set(f, all.get(f) || chosen(k)); });
   [{ id: "all", keys: [] }, ...list].forEach((r, i) => {
     const y = HEAD + i * ROW - V.top, m = y + ROW / 2;
     if (y > H || y + ROW < HEAD) return;
-    if (r.id === V.row) { c.fillStyle = "rgba(255, 92, 122, .09)"; c.fillRect(0, y, w, ROW); }
-    c.fillStyle = "#2b1c22"; c.fillRect(0, y + ROW - 1, w, 1);
-    if (r.id === "all") { for (const [f, on] of all) diamond(c, X(+f), m, on, "#a98f97", 5.6); return; }
+    if (r.id === V.row) { c.fillStyle = "rgba(125,255,90,.08)"; c.fillRect(0, y, w, ROW); }
+    c.fillStyle = "#1a211a"; c.fillRect(0, y + ROW - 1, w, 1);
+    if (r.id === "all") { for (const [f, on] of all) diamond(c, X(+f), m, on, "#93a692", 5.6); return; }
     c.globalAlpha = r.locked ? 0.5 : 1;
     if (r.kind === "bar") {
       c.fillStyle = r.color; c.globalAlpha = 0.28; c.fillRect(X(a), m - 5, Math.max(2, X(b) - X(a)), 10); c.globalAlpha = 1;
-      c.fillStyle = "#e8dcdf"; c.font = "11px system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(r.says, Math.max(8, X(a) + 8), m + 0.5);
+      c.fillStyle = "#dfe5df"; c.font = "11px Ubuntu, sans-serif"; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(r.says, Math.max(8, X(a) + 8), m + 0.5);
     } else {
       const K = r.keys; c.fillStyle = r.color;
       if (K.length > 1) c.fillRect(X(at(K[0])), m - 1, X(at(K[K.length - 1])) - X(at(K[0])), 2);
-      for (const k of K) if (!chosen(k)) diamond(c, X(at(k)), m, false, "#f0e8ea");
+      for (const k of K) if (!chosen(k)) diamond(c, X(at(k)), m, false, "#eaeeea");
       for (const k of K) if (chosen(k)) diamond(c, X(at(k)), m, true);
     }
     c.globalAlpha = 1;
@@ -152,16 +152,16 @@ export function drawTimeline(playing) {
   if (V.op?.type === "box") { const o = V.op; c.strokeStyle = "#fff"; c.setLineDash([4, 3]); c.strokeRect(Math.min(o.sx, V.mx), Math.min(o.sy, V.my), Math.abs(V.mx - o.sx), Math.abs(V.my - o.sy)); c.setLineDash([]); }
   c.restore();
   // The ruler, and below its numbers the range with an end on each side.
-  c.fillStyle = "#1b1115"; c.fillRect(0, 0, w, HEAD);
-  c.font = "11px ui-monospace, Menlo, monospace"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#b79fa7";
+  c.fillStyle = "#101410"; c.fillRect(0, 0, w, HEAD);
+  c.font = "11px 'Ubuntu Mono', monospace"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#a2b4a2";
   for (let i = Math.ceil((V.x0 - from) / s); from + i * s <= V.x1; i++) { const f = from + i * s, x = X(f); const t = say(f), m = c.measureText(t).width / 2 + 3; if (x > m && x < w - m) c.fillText(t, x, 12); }
   const css = getComputedStyle(document.documentElement), accent = css.getPropertyValue("--accent"), bright = css.getPropertyValue("--bright");
-  c.fillStyle = "#33222a"; c.fillRect(0, BAR + 2, w, HEAD - BAR - 6);
+  c.fillStyle = "#1f271f"; c.fillRect(0, BAR + 2, w, HEAD - BAR - 6);
   c.fillStyle = accent; c.globalAlpha = 0.5; c.fillRect(X(a), BAR + 2, Math.max(1, X(b) - X(a)), HEAD - BAR - 6); c.globalAlpha = 1;
   c.fillStyle = bright; for (const [f, side] of [[a, -1], [b, 1]]) { c.beginPath(); c.roundRect(X(f) - (side < 0 ? 6 : 0), BAR, 6, HEAD - BAR - 2, 0); c.fill(); }
   const x = X(S.frame);
-  c.fillStyle = "#d81e45"; c.fillRect(x - 1, BAR - 4, 2, H);
-  const t = say(S.frame); c.font = "12px ui-monospace, Menlo, monospace"; const tw = Math.max(26, c.measureText(t).width + 12), tx = Math.max(0, Math.min(x - tw / 2, w - tw));
+  c.fillStyle = "#32cd32"; c.fillRect(x - 1, BAR - 4, 2, H);
+  const t = say(S.frame); c.font = "12px 'Ubuntu Mono', monospace"; const tw = Math.max(26, c.measureText(t).width + 12), tx = Math.max(0, Math.min(x - tw / 2, w - tw));
   if (x > -tw && x < w + tw) { c.beginPath(); c.rect(tx, 3, tw, 18); c.fill(); c.fillStyle = "#fff"; c.fillText(t, tx + tw / 2, 12.5); }
 }
 function names(list) {

@@ -2,7 +2,7 @@
 // same controls as the Fractal and Render pages, so none is missing here.
 import { S, h, api, clone, scoped, dialog, toast, complain, bytes, on, refresh, history } from "./core.js";
 import { Panel, number, select, check, path, note, buttons, custom } from "./controls.js";
-import { FACTORY, pref, setPref, unsaved, saveDefaults, revertPrefs, factoryPrefs } from "./prefs.js";
+import { FACTORY, accent, pref, setPref, unsaved, saveDefaults, revertPrefs, factoryPrefs } from "./prefs.js";
 import { codeOptions } from "./page_code.js";
 import { SHORTCUTS, AREAS, keysOf, setKeys, clashes, comboOf, pretty } from "./shortcuts.js";
 import { renderPanels } from "./page_render.js";
@@ -96,7 +96,7 @@ function sections() {
   return [
     ["Look", "How the app looks and what it shows first.", [
       named("Appearance", [
-        select({ label: "Color", options: [["#c4183c", "Cherry red"], ["#a3123a", "Dark cherry"], ["#e0403a", "Scarlet"], ["#c2185b", "Raspberry"], ["#8e44ad", "Violet"], ["#2f6fdb", "Blue"], ["#1f8a70", "Green"], ["custom", "Your own"]], get: () => { const a = pref("accent"); return ["#c4183c", "#a3123a", "#e0403a", "#c2185b", "#8e44ad", "#2f6fdb", "#1f8a70"].includes(a) ? a : "custom"; }, set: v => v !== "custom" ? setPref("accent", v) : own.el.querySelector("input").click() }),
+        select({ label: "Color", options: [["usual", "Lime green"], ["custom", "Your own"]], get: () => accent() === FACTORY.accent ? "usual" : "custom", set: v => v === "usual" ? setPref("accent", FACTORY.accent) : own.el.querySelector("input").click() }),
         own,
         mac ? P("scale", select, { label: "Size of everything", options: [75, 90, 100, 110, 125, 150].map(x => [x, x + "%"]) }) : note("To make everything larger or smaller, use your browser's zoom."),
         P("motion", check, { label: "Small animations" }),
@@ -113,7 +113,7 @@ function sections() {
     ["Live view", "What runs while you work. Final renders and bakes have their own settings.", [
       named("Speed and sharpness", [
         P("device", select, { label: "Calculate on", options: () => [["auto", "Automatic"], ...S.hello.devices.map(d => [d.id, d.name])] }),
-        P("threads", number, { label: "Processor threads", min: 0, slider: false, step: 1, whole: true, hint: `0 uses all ${S.hello.cpus}.`, show: true }),
+        P("threads", number, { label: "Processor threads", names: "app.threads", none: 0, some: 4, min: 0, slider: false, step: 1, whole: true, hint: `0 uses all ${S.hello.cpus}.`, show: true }),
         P("quality", select, { label: "Sharpness of the scene", options: [["half", "Half (fastest)"], ["standard", "Standard"], ["full", "Full"]] }),
         select({ label: "Draft of the fractal", options: [[96, "96 (fastest)"], [160, "160"], [256, "256"], [384, "384 (sharpest)"], [512, "512 (slow)"]], get: () => pref("draft"), set: v => { setPref("draft", +v); refresh(); } }),
         P("sketch", select, { label: "Sketch of the fractal", options: [["fast", "Fast"], ["standard", "Standard"], ["sharp", "Sharp"]] }),
@@ -121,7 +121,7 @@ function sections() {
       named("Mouse", [P("turnSpeed", number, { label: "Turning speed", min: 20, max: 300, step: 5, whole: true, unit: "%" }), P("zoomSpeed", number, { label: "Zooming speed", min: 20, max: 300, step: 5, whole: true, unit: "%" })]),
       named("Keyframes", [
         P("keyMode", select, { label: "New keyframes are", options: MODES.map(m => [m, modeName(m)]) }), P("keyHandles", select, { label: "With handles", options: HANDLE_OPTS }),
-        P("keySnap", check, { label: "Keep keyframes on whole frames" }), P("allHandles", check, { label: "Show the handles of every keyframe" }),
+        P("autoKey", check, { label: "Automatic keyframes" }), P("keySnap", check, { label: "Keep keyframes on whole frames" }), P("allHandles", check, { label: "Show the handles of every keyframe" }),
       ]),
     ]],
     ["New projects", "The fractal's settings and bake options every new project starts with. The open project stays as it is.", [
@@ -165,7 +165,7 @@ function sections() {
 }
 const kb = n => n < 1e6 ? Math.round((n || 0) / 1000) + " KB" : bytes(n);
 // The color picker for an accent of one's own.
-const own = { label: "Your own color", el: h("div", { class: "row" }, h("label", { for: "own_color" }, "Your own color"), h("input", { type: "color", id: "own_color", oninput: e => setPref("accent", e.target.value) })), refresh() { this.el.querySelector("input").value = pref("accent"); } };
+const own = { label: "Your own color", el: h("div", { class: "row" }, h("span", { class: "gate" }), h("label", { for: "own_color" }, "Your own color"), h("input", { type: "color", id: "own_color", oninput: e => setPref("accent", e.target.value) })), refresh() { this.el.querySelector("input").value = pref("accent"); } };
 
 let redraw = () => {}, resync = () => {};
 export function openSettings(where) {

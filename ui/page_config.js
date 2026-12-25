@@ -28,7 +28,7 @@ export function configPanels(defaults) {
       row("start", { label: "First frame", min: -1e6, hardMax: 1e6 }), row("end", { label: "Last frame", min: -1e6, hardMax: 1e6 }),
       number({ label: "Length", min: 0, slider: false, step: 0.01, digits: 2, unit: "s", get: () => +length().toFixed(2), set: v => { if (!(v > 0)) return; const end = T().start + Math.max(1, Math.round(v * rate())) - 1; defaults ? put("end", end) : setLength(v); } }),
       !defaults && number({ label: "Current frame", slider: false, step: 1, whole: true, get: () => S.frame, set: v => setFrame(v, true) }),
-      t("step", number, { label: "Every Nth frame", min: 1, slider: false, step: 1, whole: true, adv: true }),
+      t("step", number, { label: "Every Nth frame", none: 1, some: 2, min: 1, slider: false, step: 1, whole: true, adv: true }),
       !defaults && buttons([
         { label: "Fit the range to the keyframes", when: () => { const k = rangeOfKeys(); return !!k && (k[0] !== T().start || k[1] !== T().end); }, do: fitRange },
         { label: "Fit the keyframes to the range", when: () => { const k = lastKeys(); return !!k && k[1] > k[0] && T().end > T().start && (k[0] !== T().start || k[1] !== T().end); }, do: () => { const k = lastKeys(); stretchKeys(k[0], k[1], T().start, T().end); } }], { when: () => { const k = rangeOfKeys(); return !!k && (k[0] !== T().start || k[1] !== T().end); } }),

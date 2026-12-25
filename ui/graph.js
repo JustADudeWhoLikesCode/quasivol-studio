@@ -1,5 +1,5 @@
 // The graph editor for animated settings. Mouse and keys work as in Blender.
-import { S, $, h, tip, edit, emit, touch, refresh, remember, snapshot, restore } from "./core.js";
+import { KEY_COLOR, S, $, h, tip, edit, emit, touch, refresh, remember, snapshot, restore } from "./core.js";
 import { calcHandles, compile, tidy, EASES, MODES, nextKeyId, curveText, simplifyCurve } from "./curves.js";
 import { entry, provide, hintFor } from "./shortcuts.js";
 import { pref, setPref } from "./prefs.js";
@@ -177,12 +177,12 @@ function drawGraph() {
   c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(G.layer, 0, 0); c.setTransform(dpr, 0, 0, dpr, 0, 0);
   const x = gX(S.frame);
   if (x >= G.L - 1) {
-    c.fillStyle = "#d81e45"; c.fillRect(x - 1, G.T, 2, G.h);
+    c.fillStyle = "#32cd32"; c.fillRect(x - 1, G.T, 2, G.h);
     const s = String(S.frame), w = Math.max(26, s.length * 8 + 10);
     c.beginPath(); c.rect(x - w / 2, 2, w, 18); c.fill();
-    c.fillStyle = "#fff"; c.font = "12px ui-monospace, Menlo, monospace"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(s, x, 11.5);
+    c.fillStyle = "#fff"; c.font = "12px 'Ubuntu Mono', monospace"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(s, x, 11.5);
   }
-  if (G.pivot === "cursor") { const y = gY(G.cursor); if (y > G.T) { c.fillStyle = "rgba(255,92,122,.75)"; c.fillRect(G.L, y - 0.5, G.w, 1); } }
+  if (G.pivot === "cursor") { const y = gY(G.cursor); if (y > G.T) { c.fillStyle = "rgba(125,255,90,.75)"; c.fillRect(G.L, y - 0.5, G.w, 1); } }
   if (G.op && G.op.type === "circle") { c.strokeStyle = "#fff"; c.beginPath(); c.arc(G.mx, G.my, G.circle, 0, 7); c.stroke(); }
   if (G.near && G.op && G.op.orig) { c.strokeStyle = "rgba(255,255,255,.4)"; c.beginPath(); c.arc(G.op.cx + (G.op.type === "move" ? G.op.vx - G.op.sx : 0), G.op.cy, G.radius / (G.x1 - G.x0) * (G.w - G.L), 0, 7); c.stroke(); }
   if (G.op && G.op.type === "box") {
@@ -192,13 +192,13 @@ function drawGraph() {
 function drawCurves(c, dpr) {
   const { w, h, L, T } = G;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  c.fillStyle = "#160e11"; c.fillRect(0, 0, w, h);
+  c.fillStyle = "#0d110d"; c.fillRect(0, 0, w, h);
   const [a, b] = frameRange();
-  c.fillStyle = "#211519"; c.fillRect(Math.max(L, gX(a)), T, Math.max(0, gX(b) - Math.max(L, gX(a))), h);
-  c.font = "11px ui-monospace, Menlo, monospace"; c.textBaseline = "middle"; c.lineWidth = 1;
+  c.fillStyle = "#141913"; c.fillRect(Math.max(L, gX(a)), T, Math.max(0, gX(b) - Math.max(L, gX(a))), h);
+  c.font = "11px 'Ubuntu Mono', monospace"; c.textBaseline = "middle"; c.lineWidth = 1;
   const sx = Math.max(1, niceStep(G.x1 - G.x0, w - L, 62)), sy = niceStep(G.y1 - G.y0, h - T, 34);
-  for (let f = Math.ceil(G.x0 / sx) * sx; f <= G.x1; f += sx) { c.fillStyle = "#33222a"; c.fillRect(Math.round(gX(f)), T, 1, h); }
-  for (let n = Math.ceil(G.y0 / sy) * sy; n <= G.y1; n += sy) { c.fillStyle = Math.abs(n) < sy / 1e3 ? "#57404a" : "#33222a"; c.fillRect(L, Math.round(gY(n)), w, 1); }
+  for (let f = Math.ceil(G.x0 / sx) * sx; f <= G.x1; f += sx) { c.fillStyle = "#1f271f"; c.fillRect(Math.round(gX(f)), T, 1, h); }
+  for (let n = Math.ceil(G.y0 / sy) * sy; n <= G.y1; n += sy) { c.fillStyle = Math.abs(n) < sy / 1e3 ? "#435443" : "#1f271f"; c.fillRect(L, Math.round(gY(n)), w, 1); }
   c.save(); c.beginPath(); c.rect(L, T, w - L, h - T); c.clip();
   const list = shownChans().sort((p, q) => (p === A.ch) - (q === A.ch));
   for (const key of list) {
@@ -226,17 +226,17 @@ function drawCurves(c, dpr) {
       if (!prev || prev.mode === "bezier") hs.push([k.l, k.sl, k.tl]);
       if (k.mode === "bezier") hs.push([k.r, k.sr, k.tr]);
       for (const [p, on, t] of hs) {
-        c.strokeStyle = { free: "#b39aa2", aligned: "#c98ad8", vector: "#7fbf6a" }[t] || "#e0b64c"; c.lineWidth = 1.2;
+        c.strokeStyle = { free: "#9db09d", aligned: "#c98ad8", vector: "#7fbf6a" }[t] || "#e0b64c"; c.lineWidth = 1.2;
         c.beginPath(); c.moveTo(x, y); c.lineTo(gX(p[0]), vY(key, p[1])); c.stroke();
-        c.beginPath(); c.arc(gX(p[0]), vY(key, p[1]), 3.6, 0, 7); c.fillStyle = on ? "#fff" : "#160e11"; c.fill(); c.stroke();
+        c.beginPath(); c.arc(gX(p[0]), vY(key, p[1]), 3.6, 0, 7); c.fillStyle = on ? "#fff" : "#0d110d"; c.fill(); c.stroke();
       }
     }
     c.beginPath(); c.moveTo(x, y - 5.5); c.lineTo(x + 5.5, y); c.lineTo(x, y + 5.5); c.lineTo(x - 5.5, y); c.closePath();
-    c.fillStyle = A.locked.has(key) ? "#7d666d" : k.s ? "#ffb52e" : "#e8e8e3"; c.fill(); c.strokeStyle = "#000"; c.lineWidth = 1; c.stroke();
+    c.fillStyle = A.locked.has(key) ? "#697a69" : k.s ? KEY_COLOR : "#e8e8e3"; c.fill(); c.strokeStyle = "#000"; c.lineWidth = 1; c.stroke();
   }
   c.restore();
-  c.fillStyle = "#1b1115"; c.fillRect(0, 0, w, T); c.fillRect(0, 0, L, h);
-  c.fillStyle = "#b79fa7"; c.textAlign = "center";
+  c.fillStyle = "#101410"; c.fillRect(0, 0, w, T); c.fillRect(0, 0, L, h);
+  c.fillStyle = "#a2b4a2"; c.textAlign = "center";
   for (let f = Math.ceil(G.x0 / sx) * sx; f <= G.x1; f += sx) if (gX(f) > L + 8) c.fillText(tidy(f, 2), gX(f), T / 2);
   c.textAlign = "right";
   for (let n = Math.ceil(G.y0 / sy) * sy; n <= G.y1; n += sy) if (gY(n) > T + 8) c.fillText(tidy(n, 4), L - 6, gY(n));
