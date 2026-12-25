@@ -343,7 +343,8 @@ class Exporter {
         std::snprintf(n, sizeof n, "_%04d.", f);
         path = into + n + ext_;
       }
-      const Finished m = build(load(f), steps_, -1);
+      const std::shared_ptr<Loaded> in = load(f);  // first, as it also sets steps_
+      const Finished m = build(in, steps_, -1);
       report("Saving", 0.97);
       write(m, path);
       const uint64_t size = written(path);
