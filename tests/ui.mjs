@@ -77,6 +77,10 @@ for (const a of ["app", "timeline", "graph", "view", "nodes", "code"]) {
   for (const k of Object.keys(CHOICES)) { const [id, v] = k.split("/"); check("description of a choice that is gone", html.includes(`id="${id}"`) && (html.includes(`data-v="${v}"`) || html.includes(`data-page="${v}"`)), k); }
   for (const t of [...Object.values(PARTS), ...Object.values(CHOICES)]) if (/^(app|timeline|graph|view|nodes|code):/.test(t)) check("description refers to a command", COMMAND_HINTS[t], t);
   check("tabs in the order of the work", [...html.matchAll(/data-page="(\w+)"/g)].map(m => m[1]).join() === "fractal,code,bake,scene,shading,render,config");
+  // Short enough to read while hovering: 25 words, and a little room.
+  const long = t => typeof t === "string" && t.split(/\s+/).length > 27;
+  for (const [k, t] of [HINTS, PANEL_HINTS, COMMAND_HINTS, PARTS, CHOICES, NODE_HINTS].flatMap(Object.entries)) check("description is short", !long(t), k);
+  for (const f of files) for (const m of fs.readFileSync(path.join(ui, f), "utf8").matchAll(/\bhint: "([^"]+)"/g)) check("description is short", !long(m[1]), `${m[1].slice(0, 40)}… in ${f}`);
   check("node descriptions", Object.keys(NODE_HINTS).length > 8);
 }
 // ---- the edit overlay: what an edit changed, in words

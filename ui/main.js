@@ -56,10 +56,10 @@ function buildPanels() {
   const s = selected(), place = S.config ? "config" : S.page, key = [place, S.selection, s && s.kind, s && s.o.kind, S.project].join();
   if (key === shape) return;
   shape = key;
-  for (const p of allPanels(panels)) opened[S.lastPage + p.title] = p.el.open;
+  for (const p of allPanels(panels)) opened[S.lastPage + (p.as || p.title)] = p.el.open;
   S.lastPage = place;
   panels = MAKERS[place]();
-  for (const p of allPanels(panels)) if (opened[place + p.title] !== undefined) p.el.open = opened[place + p.title];
+  for (const p of allPanels(panels)) { const o = opened[place + (p.as || p.title)]; if (o !== undefined) p.el.open = o; }
   $("panels").replaceChildren(...panels.map(p => p.el));
   for (const b of $("tabs").children) {
     const on = b.dataset.page === place;

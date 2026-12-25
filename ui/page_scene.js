@@ -155,6 +155,6 @@ export function scenePanels() {
     ]));
   }
   if (s && s.kind !== "camera") out.push(new Panel("Edit", [buttons([{ label: "Duplicate", do: duplicateObject }, { label: "Delete", do: removeObject }])], { open: false }));
-  out.push(cameraPanel({ open: S.selection === "camera" }));
+  out.push(Object.assign(cameraPanel({ open: S.selection === "camera" }), { as: S.selection === "camera" ? "Selected camera" : "Camera" }));  // opens by itself when the camera is selected
   return out;
 }

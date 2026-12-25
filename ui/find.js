@@ -24,7 +24,7 @@ function collect() {
     for (const p of allPanels(panels)) {
       const rows = [...p.rows, ...(p.now ? p.now.rows() : [])].flatMap(r => r.list ? r.list.map(([, b]) => ({ label: b.label, about: HINTS[b.label] || "" })) : [r]);
       for (const r of [{ label: p.title, about: PANEL_HINTS[p.title] || "", heading: true }, ...rows]) {
-        const label = typeof r.label === "string" ? r.label : "", id = [page, p.title, label].join("|");
+        const label = typeof r.label === "string" ? r.label : "", id = [p.title, label].join("|");  // the camera is on two pages
         if (!label || seen.has(id)) continue;
         seen.add(id);
         const about = r.hint || HINTS[`${p.title}/${label}`] || HINTS[r.names] || HINTS[label] || r.about || "";

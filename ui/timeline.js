@@ -190,7 +190,7 @@ function drawStart() {
   const s = selected(), key = [S.project, s?.o.name, S.selection].join();
   if (start === key) return;
   start = key;
-  $("tl_start").replaceChildren(h("b", {}, "Nothing moves yet"), h("p", { class: "note" }, "Everything that moves gets a row here, with a diamond for each keyframe. A keyframe remembers a value at one frame; between two of them it changes by itself."),
+  $("tl_start").replaceChildren(h("b", {}, "Nothing moves yet"), h("p", { class: "note" }, "Everything that moves gets a row here, with a diamond for each keyframe: a value at one frame. Between two of them it changes by itself."),
     h("div", { class: "line" }, h("button", { type: "button", class: "primary", title: "Opens the graph editor, where you choose a setting and its first and last value", onclick: () => { emit("page", "fractal"); showEditor("graph", "fractal"); } }, "Make the fractal move"),
       s && h("button", { type: "button", title: "Remembers where it is at this frame. Go to another frame and move it to get a second keyframe.", onclick: () => { edit(null, () => { s.o.keys.push({ frame: S.frame, transform: structuredClone(s.o.transform), value: (s.value && s.o[s.value]) || 0 }); if (T().end <= T().start) T().end = T().start + 119; }, true); toast("Now go to another frame and move it: that makes the next keyframe."); } }, `Keyframe “${s.o.name || "Camera"}” here`)));
 }

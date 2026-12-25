@@ -280,7 +280,7 @@ function drawStart() {
   };
   for (const i of [from, to]) i.onkeydown = e => { if (e.key === "Enter") go(); };
   box.replaceChildren(h("b", {}, "Make a setting move"), h("div", { class: "line" }, which, "from", from, "to", to, CHANNELS[key].unit || "", h("button", { type: "button", class: "primary", title: "Adds a keyframe with each value, at the first and at the last frame", onclick: go }, "Make it move")),
-    h("p", { class: "note" }, "This draws a curve over all frames, which you can then bend and extend. Or press the ◇ beside any setting to add a keyframe yourself."));
+    h("p", { class: "note" }, "This draws a curve over all frames that you can bend. Or press the ◇ beside any setting to add a keyframe yourself."));
 }
 
 // ---------- picking and transforms ----------
