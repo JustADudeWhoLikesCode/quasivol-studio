@@ -1,6 +1,6 @@
 // Help > Search settings: finds any setting or command by its name or its
 // description, then opens the right page and panel and points at it.
-import { S, h, on, toast, dialog, complain } from "./core.js";
+import { S, h, on, toast, dialog, complain, refresh } from "./core.js";
 import { allPanels } from "./controls.js";
 import { HINTS, PANEL_HINTS } from "./hints.js";
 import { SHORTCUTS, run, hintFor } from "./shortcuts.js";
@@ -43,28 +43,40 @@ function collect() {
   return list;
 }
 
-// Opens the place of a setting and makes it blink.
+// Opens the place of a setting and makes it blink. The panels may be built anew meanwhile, such as when the first
+// picture of a volume arrives, so the setting is looked up again after every drawing until the blinking is over.
+let stopShowing = () => {};
 function show(page, panel, label, select) {
+  stopShowing();
   if (select !== undefined && select !== S.selection) S.selection = select;
   app.open(page);
-  const stop = on("drawn", () => {
-    stop();
+  let marked = null, frames = 0, timer = 0;
+  const stop = () => { off(); clearTimeout(timer); marked?.classList.remove("found"); marked = null; };
+  const place = () => {
     const all = app.shown(), p = allPanels(all).find(x => x.title === panel);
     if (!p) return;
-    // Panels can be inside others.
-    const open = l => l.some(x => { const here = x === p || open(x.inside); if (here) x.el.open = true; return here; });
-    open(all);
     const r = label === panel ? null : p.rows.find(x => x.label === label || x.list?.some(([, b]) => b.label === label));
-    if (r?.adv && r.el.classList.contains("hidden") && p.tick && !p.tick.checked) { p.tick.checked = true; p.tick.onchange(); }
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const el = r ? r.el : p.head;
+    if (frames < 3) {
+      // Panels can be inside others.
+      const open = l => l.some(x => { const here = x === p || open(x.inside); if (here) x.el.open = true; return here; });
+      open(all);
+      if (r?.adv && r.el.classList.contains("hidden") && p.tick && !p.tick.checked) { p.tick.checked = true; p.tick.onchange(); }
+    }
+    if (++frames < 3) { refresh(); return; }  // opened panels need a moment until they can be scrolled to
+    const el = r ? r.el : p.head, at = el.offsetParent ? el : p.head;
+    if (at === marked) return;
+    at.classList.add("found");
+    if (!marked) {
       if (r && !el.offsetParent) toast(`“${label}” isn't shown now, because another setting here makes it unnecessary.`);
-      const at = el.offsetParent ? el : p.head;
       at.scrollIntoView({ block: "center" });
-      at.classList.add("found"); setTimeout(() => at.classList.remove("found"), 2200);
       el.querySelector?.("input:not([type=checkbox]), select, button")?.focus({ preventScroll: true });
-    }));
-  });
+      // Counted from when it can be seen, which takes a while on a slow computer.
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (marked) timer = setTimeout(stop, 2200); }));
+    }
+    marked = at;
+  };
+  const off = on("drawn", place);
+  stopShowing = stop;
 }
 
 // Every word has to be there; a hit in the name counts more than one in the description.

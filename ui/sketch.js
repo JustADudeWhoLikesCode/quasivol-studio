@@ -4,7 +4,7 @@ import { pref } from "./prefs.js";
 import { S, $, emit } from "./core.js";
 import { CHANS, CHANNELS, get, valueAt, errorOf } from "./channels.js";
 
-const V = { yaw: 0.64, pitch: 0.42, half: 1.45, scale: 1, ok: false, queued: false, moving: false };
+const V = { yaw: 0.64, pitch: 0.42, half: 1.45, scale: 1, still: 1, times: 0, drawn: "", ok: false, queued: false, moving: false };
 const VIEWS = { angle: [0.64, 0.42], front: [0, 0], side: [Math.PI / 2, 0], top: [0, Math.PI / 2] };
 const PV_FS = `precision highp float;
 uniform vec2 res; uniform float hw, P, M, B, TH, PH, MX; uniform vec3 J, R, U, F; uniform int IT; uniform bool LAT; uniform float ED;
@@ -115,7 +115,8 @@ export function drawSketch(moving) {
   V.queued = true;
   requestAnimationFrame(() => { V.queued = false; render(); emit("sketched"); });
 }
-// Draws the sketch at the current frame.
+// Draws the sketch at the current frame, if anything about it has changed. Without a graphics card one picture can
+// take seconds, so slow computers get a coarser one.
 function render() {
   const cv = $("sketch"), box = cv.parentElement;
   if (!V.ok || !box.clientWidth || !S.doc) return;
@@ -125,7 +126,10 @@ function render() {
   message(m);
   if (m) return;
   const gl = V.gl, [most, wide] = { fast: [1, 480], standard: [1.5, 900], sharp: [2, 1600] }[pref("sketch")] || [1.5, 900], dpr = Math.min(window.devicePixelRatio || 1, most), side = Math.min(box.clientWidth, box.clientHeight);
-  const k = Math.min(1, wide / (side * dpr)) * dpr * (V.moving ? V.scale : 1), W = Math.max(96, Math.round(box.clientWidth * k)), H = Math.max(96, Math.round(box.clientHeight * k));
+  const k = Math.min(1, wide / (side * dpr)) * dpr * (V.moving ? Math.min(V.scale, V.still) : V.still), W = Math.max(96, Math.round(box.clientWidth * k)), H = Math.max(96, Math.round(box.clientHeight * k));
+  const key = [W, H, V.yaw, V.pitch, V.half, get("formula"), softEdge(), ...Object.values(v)].join();
+  if (key === V.drawn) return;
+  V.drawn = key;
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const cy = Math.cos(V.yaw), sy = Math.sin(V.yaw), cp = Math.cos(V.pitch), sp = Math.sin(V.pitch), u = V.u;
   const turn = unrotate(v.rotation_x, v.rotation_y, v.rotation_z);  // turning the fractal = turning the camera the other way
@@ -141,12 +145,19 @@ function render() {
   gl.uniform1f(u.ED, softEdge());
   const t0 = performance.now(), share = solidShare();
   $("sk_film").textContent = share === null ? "Nothing here: this frame would be empty." : share < 0.03 ? "Only a thin film, nothing solid: this would render almost empty. Try fewer iterations or smaller Julia values."
-    : share < 0.35 ? "Pink parts are only a thin film and will hardly show in a render." : "";
+    : share < 0.35 ? "See-through parts are only a thin film and will hardly show in a render." : "";
   gl.viewport(0, 0, W, H); gl.uniform2f(u.res, W, H);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
-  if (!V.moving && !pref("editOverlay")) return;
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));  // wait for the card, to pick a size that moves smoothly
-  if (!V.moving) return;
   const ms = performance.now() - t0;
+  if (++V.times === 1) {  // the first one includes preparing the shader, so it is judged by a second
+    if (ms > 150) { V.still = 0.4; drawSketch(V.moving); }
+    return;
+  }
+  if (!V.moving) {
+    if (ms > 150) V.still = Math.max(0.25, V.still * Math.sqrt(150 / ms));
+    else if (ms < 40 && V.still < 1) { V.still = Math.min(1, V.still * 1.5); drawSketch(); }  // there is time for a finer one
+    return;
+  }
   V.scale = Math.min(1, Math.max(0.25, V.scale * (ms > 30 ? 0.85 : ms < 14 ? 1.06 : 1)));
 }

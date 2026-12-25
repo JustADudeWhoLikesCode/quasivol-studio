@@ -498,6 +498,8 @@ def check_settings_search():
         page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
         page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
         got = page.js("""const f = await import('/find.js'), core = await import('/core.js'), out = {}, rest = ms => rested(ms);
+            // The panels are built anew all the time, as when a volume's first picture arrives. The mark has to survive that.
+            const again = setInterval(() => core.refresh(true), 15);
             for (const [words, name] of [['bailout', 'Escape distance'], ['resolution', 'Resolution'], ['depth of field', ''], ['hdri', ''], ['frames per second', 'Frames per second'], ['lightning branches', ''], ['undo cache', ''], ['pack meshes', 'Meshes'], ['qqqq', '']]) {
               f.openFind(); const i = document.querySelector('.find input'), n = +(document.querySelector('.find .note')?.textContent.match(/\\d+/) || [0])[0]; i.value = words; i.dispatchEvent(new Event('input'));
               const hits = [...document.querySelectorAll('.hit')], b = hits.find(h => h.querySelector('b').textContent === name) || hits[0];
@@ -507,7 +509,7 @@ def check_settings_search():
               for (let k = 0; k < 200 && !document.querySelector('dialog.settings, .found'); k++) await rest(50);
               const d = document.querySelector('dialog.settings'), at = document.querySelector('.found'); r.push(d ? 'settings' : core.S.config ? 'config' : core.S.page, d ? 'found' : at ? 'found' : 'lost'); if (d) d.dispatchEvent(new Event('cancel')); await rest(100);
             }
-            return out;""")
+            clearInterval(again); return out;""")
         need(got["bailout"][0] > 250, f"only {got['bailout'][0]} settings are known")
         first = {"bailout": "Escape distance", "resolution": "Resolution", "frames per second": "Frames per second"}
         need(all(got[k][2] == v for k, v in first.items()), str(got))
