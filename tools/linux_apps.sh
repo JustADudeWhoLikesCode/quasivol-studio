@@ -46,7 +46,7 @@ cat > "$D/DEBIAN/control" <<C
 Package: quasivol-studio
 Version: $VERSION
 Architecture: $DEB
-Maintainer: The QuasiVol Studio project <quasivol-studio@users.noreply.github.com>
+Maintainer: JustADudeWhoLikesCode <JustADudeWhoLikesCode@users.noreply.github.com>
 Installed-Size: $(du -sk "$D/usr" | cut -f1)
 Depends: libc6 (>= $LIBC)
 Recommends: xdg-utils, zenity | kdialog
