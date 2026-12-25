@@ -7,20 +7,24 @@ namespace qv {
 
 std::string withReason(const std::string& message, const std::string& output) {
   if (message.find(" stopped before answering") == std::string::npos && message.find(" stopped while computing") == std::string::npos) return message;
-  std::string last;
+  std::string last, source;
   for (size_t at = 0; at < output.size();) {
     const size_t e = std::min(output.find('\n', at), output.size());
     if (e > at && output[at] != '@' && output[at] != ' ' && output.compare(at, 6, "error:") != 0) last = output.substr(at, e - at);
     at = e + 1;
   }
-  if (last.empty()) return message;
   // Python names the line in its own file; the last mention is the one that failed.
   std::string line;
   const size_t from = message.find("formula ");
   const std::string name = from == std::string::npos ? "" : message.substr(from + 8, message.find(" stopped") - from - 8);
   if (const size_t at = output.rfind(name + "\", line "); !name.empty() && at != std::string::npos)
     for (size_t i = at + name.size() + 8; i < output.size() && output[i] >= '0' && output[i] <= '9'; i++) line += output[i];
-  return message + (line.empty() ? " " : " Line " + line + ": ") + last;
+  // Without a line it said nothing about a mistake, and its last words can be anything.
+  if (line.empty()) return message;
+  const size_t at = output.find('\n', output.rfind(name + "\", line "));
+  if (at != std::string::npos) source = output.substr(at + 1, output.find('\n', at + 1) - at - 1);
+  source.erase(0, std::min(source.find_first_not_of(" \t"), source.size()));
+  return "The formula " + name + " has a mistake in line " + line + ": " + last + (source.empty() || source == last ? "" : "\n" + source);
 }
 
 

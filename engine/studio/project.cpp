@@ -18,12 +18,15 @@ namespace qv {
 
 namespace {
 const std::string kPacked = "packed:";
+}  // namespace
 
 std::string safeName(std::string s) {
   for (char& c : s)
     if (static_cast<unsigned char>(c) < 32 || std::string("/\\:*?\"<>|").find(c) != std::string::npos) c = '_';
   return s.empty() || s[0] == '.' ? "_" + s : s;
 }
+
+namespace {
 // Every place in a project that names a file of the scene.
 void eachPath(Json& doc, const std::function<void(Json& holder, const char* key, bool volume)>& fn) {
   if (!doc["scene"].isObject()) return;

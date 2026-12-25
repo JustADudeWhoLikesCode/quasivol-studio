@@ -91,6 +91,7 @@ class Process {
     bool pipeIn = false, pipeOut = false;
     bool mergeErr = false;  // stderr goes to the stdout pipe
     bool lowPriority = false;
+    bool tied = false;      // ends together with this program, however that ends
   };
   static std::unique_ptr<Process> start(const std::vector<std::string>& argv, const Options& o, std::string& err);
   ~Process();

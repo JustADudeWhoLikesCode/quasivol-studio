@@ -31,7 +31,7 @@ use `.\build.ps1 -Package` in place of `make app`. Your projects and settings st
 
 ## First steps
 
-The five pages at the top are the steps, from left to right.
+The five pages at the top are the steps, from left to right. (A sixth, for [your own code](#the-code-page), is hidden until you ask for it.)
 
 1. **Fractal**: the app starts with a Mandelbulb. Move **Power** and watch the sketch. **Volume** above the picture shows the
    real thing at low resolution, with light.
@@ -68,9 +68,32 @@ and **Render** (images). A check mark on **Bake** means that the file is up to d
 | **Twist, Fold** | twist the shape around its axis, or fold it from pole to pole (phi and theta); good for animation |
 
 *Calculated with* chooses the language of the formula: C++ (built in), Python or Lean 4, and lets you write
-[your own](KERNELS.md). Only the settings that a formula reads are shown.
+[your own](#the-code-page). Only the settings that a formula reads are shown.
 
 A Julia set can fall apart into dust. If it looks thin or full of holes, use fewer iterations, or other Julia numbers.
+
+## The Code page
+
+Here you write, import and run formulas of your own in Python, C++ or Lean 4. The page is hidden at first:
+**File > Run custom programming** (`Shift + Alt + C`) puts it between *Fractal* and *Bake*, where it stays until you choose
+**File > Hide the Code page**.
+
+![A formula in Python, and the fractal it makes](images/code.jpg)
+
+1. Press **New…** and start from an included formula, or **Import…** a `.py`, `.cpp` or `.lean` file. You can also drop a file on the page.
+2. Press **▶ Run** (`Ctrl + Enter`, on a Mac `Cmd + Enter`). The formula is saved and the picture on the right shows what it makes.
+3. Change something and run it again. *Values* in the side panel has the settings that the formula reads.
+4. When you like it, go on to **Bake**.
+
+* **A mistake** is marked at its line, with what went wrong below. **Stop** ends a formula that never finishes. What it prints is shown there too.
+* **Files**: a new formula is kept in the app's own folder; **Save as…** in the side panel puts it where you like. An imported file is
+  edited where it is. The included formulas never change: typing in one makes a copy of your own. Text that isn't saved is still there after a restart.
+* **Safety**: a formula is a program with your permissions. One that wasn't written here is only run after you say yes, and
+  you are asked again when another program has changed it. Read it first.
+* *Editor* in the side panel sets the text size, and *Run by itself after a pause*.
+* Find and replace, comments, moving lines and more have [shortcuts](SHORTCUTS.md).
+
+What a formula gets and answers is in [Your own formulas](KERNELS.md).
 
 ## Fractalize a mesh
 

@@ -562,6 +562,11 @@ class Studio {
   }
   // A quick low-resolution volume of one frame. A newer request replaces an older one.
   Json draft(const Json& in) {
+    if (in["stop"].boolean()) {
+      ++previewWanted_;
+      if (const auto p = previewProcess_.lock()) p->kill();
+      return Json::object();
+    }
     Json s = in["settings"];
     if (const Json ask = permission(s); !ask.isNull()) return ask;
     const uint64_t mine = ++previewWanted_;
@@ -578,6 +583,7 @@ class Studio {
     s.set("resolution", std::clamp(size, 24, 512)).set("report", false).set("preflight", false).set("output", file);
     if (s["bounds"].string("auto").empty()) s.set("bounds", "auto");
     auto a = bakeArgs(s, "draft");
+    a.push_back("--quiet");
     if (!s["mesh"].string("").empty()) a.push_back("--own-box");  // a mesh can move far, and the draft would be coarse
     if (in.has("frame")) a.push_back("--frame"), a.push_back(std::to_string(in["frame"].integer()));
     std::string err;
@@ -589,17 +595,24 @@ class Studio {
     const double t = now();
     std::string text;
     char buf[4096];
-    for (long n; (n = p->readSome(buf, sizeof buf)) > 0;) text.append(buf, size_t(n));
+    for (long n; (n = p->readSome(buf, sizeof buf)) > 0;) {
+      text.append(buf, size_t(n));
+      if (text.size() > 8'000'000) text.erase(2'000'000, text.find('\n', 4'000'000) - 2'000'000);  // a formula that prints for every point
+    }
     const int code = p->wait();
     previewProcess_.reset();
     if (mine != previewWanted_) throw Cancelled();
-    std::string path = file, message;
+    std::string path = file, message, said;
+    size_t lines = 0;
+    bool finished = false;
     for (size_t at = 0; at < text.size();) {
       const size_t e = std::min(text.find('\n', at), text.size());
       Json j;
       if (text[at] == '@' && Json::parse(text.substr(at + 1, e - at - 1), j, err)) {
         if (j["event"].string("") == "error") message = j["message"].string("");
-        if (j["event"].string("") == "frame") path = j["path"].string(file);
+        if (j["event"].string("") == "frame") path = j["path"].string(file), finished = true;
+      } else if (!finished && e > at && text.compare(at, 7, "error: ") != 0 && ++lines <= 200) {
+        said += text.substr(at, std::min<size_t>(e - at, 400)) + "\n";  // what the formula printed
       }
       at = e + 1;
     }
@@ -607,22 +620,53 @@ class Studio {
     if (code != 0) throw Error(message.empty() ? "The draft failed." : withReason(message, text));
     if (!isAbsolute(path)) path = absolutePath(path);
     if (!exists(path)) throw Error("This frame is empty: nothing of the fractal is left at these settings.");
-    return Json::object().set("path", path).set("seconds", now() - t);
+    if (lines > 200) said += "… and " + std::to_string(lines - 200) + " more lines\n";
+    return Json::object().set("path", path).set("seconds", now() - t).set("said", said);
   }
 
+  static void onlyCode(const std::string& path) {
+    const std::string e = fileExt(path);
+    if (e != "py" && e != "cpp" && e != "cc" && e != "cxx" && e != "lean") throw Error(fileName(path) + " isn't a Python, C++ or Lean file.");
+  }
   Json kernel(const Json& in) {
-    const std::string act = in["do"].string("read"), path = in["path"].string("");
+    const std::string act = in["do"].string("read"), kept = joinPath(dataDir(), "open-code.json");
+    std::string path = in["path"].string("");
     if (act == "read") {
+      onlyCode(path);
+      if (fileSize(path) > 2'000'000) throw Error(fileName(path) + " is too large for a formula.");
       bool ok = false;
       const std::string t = readText(path, &ok);
       if (!ok) throw Error("The file " + fileName(path) + " can't be opened.");
-      return Json::object().set("text", t).set("path", path).set("bundled", isInside(path, resource("kernels")));
+      if (t.find('\0') != std::string::npos) throw Error(fileName(path) + " isn't a text file.");
+      return Json::object().set("text", t).set("path", path).set("bundled", isInside(path, resource("kernels"))).set("trusted", trusted(path, t));
     }
     if (act == "save") {
+      const std::string text = in["text"].string("");
+      if (path.empty()) {
+        // Without a place of its own yet: the app's folder, under a name that is free.
+        const std::string dir = joinPath(dataDir(), "formulas"), name = safeName(in["name"].string("formula.py"));
+        path = joinPath(dir, name);
+        for (int i = 2; exists(path); i++) path = joinPath(dir, fileStem(name) + "_" + std::to_string(i) + "." + fileExt(name));
+      }
+      onlyCode(path);
+      if (!isAbsolute(path)) throw Error("Choose where to save the formula.");
       if (isInside(path, resource("kernels"))) throw Error("This is one of the included formulas. Save your version under another name.");
-      if (!makeDirs(parentPath(path)) || !writeText(path, in["text"].string())) throw Error("Can't write " + path);
-      trust(in["text"].string());  // typed by the user in the app
-      return Json::object().set("path", path);
+      // Another editor may have changed the file since it was read here.
+      if (in.has("before") && exists(path))
+        if (const std::string now = readText(path); now != in["before"].string("") && now != text) return Json::object().set("changed", true).set("text", now).set("trusted", trusted(path, now));
+      if (!makeDirs(parentPath(path)) || !writeText(path, text)) throw Error("Can't write " + path);
+      if (in["trust"].boolean()) trust(text);
+      return Json::object().set("path", path).set("trusted", trusted(path, text));
+    }
+    // The files that are open on the Code page, with changes that aren't saved yet.
+    if (act == "keep") {
+      if (!writeText(kept, Json::object().set("files", in["files"]).set("active", in["active"]).dump())) throw Error("Can't write to " + dataDir());
+      return Json::object();
+    }
+    if (act == "kept") {
+      Json k;
+      std::string err;
+      return Json::parse(readText(kept), k, err) && k.isObject() ? k : Json::object();
     }
     if (act == "trust") {
       bool ok = false;

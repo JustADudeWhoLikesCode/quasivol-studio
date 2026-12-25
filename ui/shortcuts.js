@@ -5,7 +5,7 @@ import { pref } from "./prefs.js";
 import { COMMAND_HINTS } from "./hints.js";
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
-export const AREAS = [["app", "Everywhere"], ["timeline", "Timeline"], ["graph", "Graph editor"], ["view", "Scene view"], ["nodes", "Material nodes"]];
+export const AREAS = [["app", "Everywhere"], ["timeline", "Timeline"], ["graph", "Graph editor"], ["view", "Scene view"], ["nodes", "Material nodes"], ["code", "Code"]];
 // area, id, label, keys. "Mod" is Command on a Mac and Ctrl elsewhere.
 const TABLE = [
   ["app", "file.new", "New project", "Alt+N", "Mod+N"],
@@ -16,6 +16,7 @@ const TABLE = [
   ["app", "file.mesh", "Fractalize a mesh…", "Alt+I"],
   ["app", "file.volume", "Add a volume file…", "Alt+V"],
   ["app", "file.cube", "Read a cube from Blender or Maya…", "Alt+C"],
+  ["app", "file.code", "Run custom programming", "Shift+Alt+C"],
   ["app", "file.blender", "Open in Blender…", "Alt+B"],
   ["app", "file.maya", "Script for Maya…", "Alt+M"],
   ["app", "edit.undo", "Undo", "Mod+Z"],
@@ -26,6 +27,7 @@ const TABLE = [
   ["app", "page.scene", "Scene page", "Alt+3", "Mod+3"],
   ["app", "page.shading", "Shading page", "Alt+4", "Mod+4"],
   ["app", "page.render", "Render page", "Alt+5", "Mod+5"],
+  ["app", "page.code", "Code page", "Alt+6", "Mod+6"],
   ["app", "view.preview", "Switch between sketch and volume", "P"],
   ["app", "view.side", "Show or hide the side panel", "Mod+\\"],
   ["app", "view.config", "Scene Config", "Alt+S"],
@@ -146,6 +148,24 @@ const TABLE = [
   ["nodes", "all", "Select all or nothing", "A"],
   ["nodes", "mute", "Turn a node off or on", "M"],
   ["nodes", "fit", "Show everything", "Home"],
+
+  ["code", "run", "Run the formula", "Mod+Enter", "F5"],
+  ["code", "stop", "Stop it", "Shift+F5"],
+  ["code", "new", "New formula…", "Alt+Mod+N"],
+  ["code", "open", "Import a file…", "Shift+Mod+O"],
+  ["code", "save", "Save the file", "Mod+S"],
+  ["code", "saveAs", "Save the file as…", "Shift+Mod+S"],
+  ["code", "find", "Find", "Mod+F"],
+  ["code", "replace", "Find and replace", "Alt+Mod+F"],
+  ["code", "next", "Find the next one", "Mod+G", "F3"],
+  ["code", "previous", "Find the one before", "Shift+Mod+G", "Shift+F3"],
+  ["code", "line", "Go to a line…", "Mod+L"],
+  ["code", "comment", "Turn lines into comments and back", "Mod+/"],
+  ["code", "indent", "Move lines in", "Mod+]"],
+  ["code", "outdent", "Move lines out", "Mod+["],
+  ["code", "up", "Move lines up", "Alt+Up"],
+  ["code", "down", "Move lines down", "Alt+Down"],
+  ["code", "duplicate", "Duplicate lines", "Shift+Mod+D"],
 ].map(([area, id, label, ...keys]) => ({ area, id, label, keys, name: area + ":" + id }));
 export const SHORTCUTS = TABLE;
 const byName = new Map(TABLE.map(c => [c.name, c]));

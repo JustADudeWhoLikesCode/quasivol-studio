@@ -48,20 +48,20 @@ for (const f of files) {
 }
 
 // ---- shortcuts: none twice in the same place, and each has its command
-const table = [...fs.readFileSync(path.join(ui, "shortcuts.js"), "utf8").matchAll(/^ {2}\["(app|timeline|graph|view|nodes)", "([\w.]+)", "([^"]*)"((?:, "(?:[^"\\]|\\.)*")*)\],$/gm)].map(m => ({ area: m[1], id: m[2], label: m[3], keys: [...m[4].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(k => k[1]) }));
+const table = [...fs.readFileSync(path.join(ui, "shortcuts.js"), "utf8").matchAll(/^ {2}\["(app|timeline|graph|view|nodes|code)", "([\w.]+)", "([^"]*)"((?:, "(?:[^"\\]|\\.)*")*)\],$/gm)].map(m => ({ area: m[1], id: m[2], label: m[3], keys: [...m[4].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(k => k[1]) }));
 check("shortcut table", table.length > 90, String(table.length));
 // ---- the list of shortcuts in the documents is made from the table: node tests/ui.mjs shortcuts > docs/SHORTCUTS.md
 {
-  const AREAS = [["app", "Everywhere"], ["timeline", "Timeline"], ["graph", "Graph editor"], ["view", "Scene view"], ["nodes", "Material nodes"]];
+  const AREAS = [["app", "Everywhere"], ["timeline", "Timeline"], ["graph", "Graph editor"], ["view", "Scene view"], ["nodes", "Material nodes"], ["code", "Code"]];
   const show = k => "`" + k.replace("Mod", "Ctrl/⌘").replace("Alt", "Alt/⌥").replace("\\\\", "\\").replace(/\+(?=.)/g, " + ") + "`";
-  const text = "# Keyboard shortcuts\n\nAll of them can be changed under Edit > Settings > Keyboard. The lists for the timeline, the graph editor, the scene\nview and the material nodes work while the pointer is over that part of the window. `Ctrl/⌘` is Command on a Mac and Ctrl\nelsewhere; `Alt/⌥` is Option on a Mac.\n"
+  const text = "# Keyboard shortcuts\n\nAll of them can be changed under Edit > Settings > Keyboard. The lists for the timeline, the graph editor, the scene\nview, the material nodes and the code work while the pointer is over that part of the window. `Ctrl/⌘` is Command on a Mac and Ctrl\nelsewhere; `Alt/⌥` is Option on a Mac.\n"
     + AREAS.map(([id, name]) => `\n## ${name}\n\n| Keys | What it does |\n| --- | --- |\n` + table.filter(c => c.area === id).map(c => `| ${c.keys.map(show).join(" or ").replaceAll("|", "\\|")} | ${c.label.replace("…", "")} |\n`).join("")).join("");
   if (process.argv[2] === "shortcuts") { process.stdout.write(text); process.exit(0); }
   const file = path.join(ui, "../docs/SHORTCUTS.md");
   check("docs/SHORTCUTS.md is current", fs.existsSync(file) && fs.readFileSync(file, "utf8").replaceAll("\r", "") === text, "make it with: node tests/ui.mjs shortcuts > docs/SHORTCUTS.md");
 }
 const all = files.map(f => fs.readFileSync(path.join(ui, f), "utf8")).join("\n");
-for (const a of ["app", "timeline", "graph", "view", "nodes"]) {
+for (const a of ["app", "timeline", "graph", "view", "nodes", "code"]) {
   const seen = new Map();
   for (const c of table.filter(c => c.area === a)) for (const k of c.keys) { check("shortcut used twice", !seen.has(k), `${a} ${k}: ${seen.get(k)}, ${c.id}`); seen.set(k, c.id); }
 }
@@ -75,8 +75,8 @@ for (const a of ["app", "timeline", "graph", "view", "nodes"]) {
   for (const k of Object.keys(COMMAND_HINTS)) check("description without its command", table.some(c => `${c.area}:${c.id}` === k), k);
   for (const k of Object.keys(PARTS)) check("description of a part that is gone", html.includes(`id="${k}"`), k);
   for (const k of Object.keys(CHOICES)) { const [id, v] = k.split("/"); check("description of a choice that is gone", html.includes(`id="${id}"`) && (html.includes(`data-v="${v}"`) || html.includes(`data-page="${v}"`)), k); }
-  for (const t of [...Object.values(PARTS), ...Object.values(CHOICES)]) if (/^(app|timeline|graph|view|nodes):/.test(t)) check("description refers to a command", COMMAND_HINTS[t], t);
-  check("tabs in the order of the work", [...html.matchAll(/data-page="(\w+)"/g)].map(m => m[1]).join() === "fractal,bake,scene,shading,render");
+  for (const t of [...Object.values(PARTS), ...Object.values(CHOICES)]) if (/^(app|timeline|graph|view|nodes|code):/.test(t)) check("description refers to a command", COMMAND_HINTS[t], t);
+  check("tabs in the order of the work", [...html.matchAll(/data-page="(\w+)"/g)].map(m => m[1]).join() === "fractal,code,bake,scene,shading,render");
   check("node descriptions", Object.keys(NODE_HINTS).length > 8);
 }
 // ---- the edit overlay: what an edit changed, in words

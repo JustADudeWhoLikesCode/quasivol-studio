@@ -1,7 +1,7 @@
 # Keyboard shortcuts
 
 All of them can be changed under Edit > Settings > Keyboard. The lists for the timeline, the graph editor, the scene
-view and the material nodes work while the pointer is over that part of the window. `Ctrl/⌘` is Command on a Mac and Ctrl
+view, the material nodes and the code work while the pointer is over that part of the window. `Ctrl/⌘` is Command on a Mac and Ctrl
 elsewhere; `Alt/⌥` is Option on a Mac.
 
 ## Everywhere
@@ -16,6 +16,7 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `Alt/⌥ + I` | Fractalize a mesh |
 | `Alt/⌥ + V` | Add a volume file |
 | `Alt/⌥ + C` | Read a cube from Blender or Maya |
+| `Shift + Alt/⌥ + C` | Run custom programming |
 | `Alt/⌥ + B` | Open in Blender |
 | `Alt/⌥ + M` | Script for Maya |
 | `Ctrl/⌘ + Z` | Undo |
@@ -26,6 +27,7 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `Alt/⌥ + 3` or `Ctrl/⌘ + 3` | Scene page |
 | `Alt/⌥ + 4` or `Ctrl/⌘ + 4` | Shading page |
 | `Alt/⌥ + 5` or `Ctrl/⌘ + 5` | Render page |
+| `Alt/⌥ + 6` or `Ctrl/⌘ + 6` | Code page |
 | `P` | Switch between sketch and volume |
 | `Ctrl/⌘ + \` | Show or hide the side panel |
 | `Alt/⌥ + S` | Scene Config |
@@ -162,3 +164,25 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `A` | Select all or nothing |
 | `M` | Turn a node off or on |
 | `Home` | Show everything |
+
+## Code
+
+| Keys | What it does |
+| --- | --- |
+| `Ctrl/⌘ + Enter` or `F5` | Run the formula |
+| `Shift + F5` | Stop it |
+| `Alt/⌥ + Ctrl/⌘ + N` | New formula |
+| `Shift + Ctrl/⌘ + O` | Import a file |
+| `Ctrl/⌘ + S` | Save the file |
+| `Shift + Ctrl/⌘ + S` | Save the file as |
+| `Ctrl/⌘ + F` | Find |
+| `Alt/⌥ + Ctrl/⌘ + F` | Find and replace |
+| `Ctrl/⌘ + G` or `F3` | Find the next one |
+| `Shift + Ctrl/⌘ + G` or `Shift + F3` | Find the one before |
+| `Ctrl/⌘ + L` | Go to a line |
+| `Ctrl/⌘ + /` | Turn lines into comments and back |
+| `Ctrl/⌘ + ]` | Move lines in |
+| `Ctrl/⌘ + [` | Move lines out |
+| `Alt/⌥ + Up` | Move lines up |
+| `Alt/⌥ + Down` | Move lines down |
+| `Shift + Ctrl/⌘ + D` | Duplicate lines |

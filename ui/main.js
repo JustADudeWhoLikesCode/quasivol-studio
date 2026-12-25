@@ -1,5 +1,5 @@
 // Starts the page and ties its parts together.
-import { S, $, h, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast } from "./core.js";
+import { S, $, h, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast, saveState } from "./core.js";
 import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves, put } from "./channels.js";
 import { initGraph, refreshGraph, fitView, graphModal, graphReady } from "./graph.js";
 import { initSketch, drawSketch, lookFrom } from "./sketch.js";
@@ -12,11 +12,13 @@ import { initTimeline, drawTimeline, timelineModal } from "./timeline.js";
 import { setRange, setRate, rate, timecode, seconds } from "./time.js";
 import { scenePanels, removeObject, duplicateObject } from "./page_scene.js";
 import { renderPanels, shadingPanels, render } from "./page_render.js";
+import { codePanels } from "./page_code.js";
+import { initCode, enterCode, editUsed, codeShown } from "./code.js";
 import { drawJobs } from "./jobs.js";
 import { initFiles, newProject, open, offerRestore, mayLeave } from "./files.js";
 import { openSettings } from "./settings.js";
 import { initLayout, paintSliders, toggle, hidden, fullScreen, resetLayout, editorOf, switchEditor, toggleEditor } from "./layout.js";
-import { provide, press, run, comboOf } from "./shortcuts.js";
+import { provide, press, run, comboOf, keysOf, command } from "./shortcuts.js";
 import { pref, setPref, applyPrefs } from "./prefs.js";
 import { initTips } from "./tips.js";
 import { initOverlay } from "./overlay.js";
@@ -25,19 +27,26 @@ let panels = [], shape = "", playing = false, preview = "sketch";
 const customFormula = () => (F().settings.engine || "cpp") !== "cpp" || !!F().settings.kernel || !!F().settings.mesh;  // the sketch only knows the built-in formula
 const showsSketch = () => S.page === "fractal" && preview === "sketch" && !customFormula();
 // On these pages the picture is only for looking: there is nothing to select or move.
-const onShape = () => S.page === "fractal" || S.page === "bake";
+const onShape = () => ["fractal", "code", "bake"].includes(S.page);
 const opened = {};
 
 let borrowed = false;  // the camera's view was only switched on for the Render page
 function setPage(p) {
   if (p === "render" && S.page !== "render" && !View.camera && S.doc) View.camera = borrowed = true;
   else if (p !== "render" && borrowed) { if (View.camera) View.camera = false; borrowed = false; }
+  if (p === "code" && !codeShown()) { S.settings.layout = { ...S.settings.layout, codeTab: true }; saveState({}); }
   S.page = p; S.config = false;
   for (const b of $("tabs").children) { b.setAttribute("aria-selected", b.dataset.page === p); b.tabIndex = b.dataset.page === p ? 0 : -1; }
   shape = "";
   refresh(true);
   if (editorOf() === "nodes") requestAnimationFrame(() => requestAnimationFrame(fitNodes));
+  if (p === "code") enterCode().catch(complain);
 }
+function hideCode() {
+  S.settings.layout = { ...S.settings.layout, codeTab: false }; saveState({});
+  if (S.page === "code") setPage("fractal"); else refresh();
+}
+on("hide-code", hideCode); on("edit-formula", () => editUsed().catch(complain));
 on("loaded", () => { borrowed = S.page === "render"; if (borrowed) View.camera = true; });
 function buildPanels() {
   const s = selected(), place = S.config ? "config" : S.page, key = [place, S.selection, s && s.kind, s && s.o.kind, S.project].join();
@@ -45,7 +54,7 @@ function buildPanels() {
   shape = key;
   for (const p of panels) opened[S.lastPage + p.title] = p.el.open;
   S.lastPage = place;
-  panels = { fractal: fractalPanels, bake: bakePanels, scene: scenePanels, shading: shadingPanels, render: renderPanels, config: configPanels }[place]();
+  panels = { fractal: fractalPanels, code: codePanels, bake: bakePanels, scene: scenePanels, shading: shadingPanels, render: renderPanels, config: configPanels }[place]();
   for (const p of panels) if (opened[place + p.title] !== undefined) p.el.open = opened[place + p.title];
   $("panels").replaceChildren(...panels.map(p => p.el));
   $("st_page").textContent = `${S.page[0].toUpperCase()}${S.page.slice(1)} settings`;
@@ -106,7 +115,7 @@ function liveText() {
   const problem = l.error || (S.draft.error && !S.draft.busy && !isBaked() ? S.draft.error : "") || (S.draft.ask && !isBaked() ? "This formula hasn't been allowed to run." : "");
   const waiting = l.paused ? "Paused while the final render runs" : "";
   // The first part of a long message says it; the rest is what a compiler wrote.
-  const say = (problem || waiting).split("\n\n")[0], fix = (F().settings.engine !== undefined || F().settings.kernel) && (/^The formula /.test(say) ? ["Edit the formula", "Opens the formula at the line with the mistake.", () => emit("edit-formula")] : /isn't installed/.test(say) ? ["Use C++ instead", "Calculates with the built-in C++ formula, which needs nothing else.", () => edit(null, () => { put("engine", "cpp"); put("kernel", ""); put("kernel_tool", ""); })] : null);
+  const say = (problem || waiting).split("\n\n")[0], fix = (F().settings.engine !== undefined || F().settings.kernel) && (/^The formula /.test(say) ? ["Edit the formula", "Opens the formula on the Code page, at the line with the mistake.", () => emit("edit-formula")] : /isn't installed/.test(say) ? ["Use C++ instead", "Calculates with the built-in C++ formula, which needs nothing else.", () => edit(null, () => { put("engine", "cpp"); put("kernel", ""); put("kernel_tool", ""); })] : null);
   if (m.dataset.say !== say + !!fix) {
     m.dataset.say = say + !!fix;
     const [first, ...rest] = say.split("\n");
@@ -163,7 +172,7 @@ on("prefs", () => refresh());
 
 // ---------- keyboard ----------
 let over = "";
-const PAGES = ["fractal", "bake", "scene", "shading", "render"];  // in the order of the work
+const PAGES = ["fractal", "code", "bake", "scene", "shading", "render"];  // in the order of the work
 provide("app", {
   ...Object.fromEntries(PAGES.map(p => ["page." + p, () => setPage(p)])),
   "view.preview": () => { if (S.page !== "fractal") setPage("fractal"); preview = preview === "sketch" ? "volume" : "sketch"; refresh(); },
@@ -183,12 +192,16 @@ function onKey(e) {
   if (el?.closest?.(".menu, .popup, #menu")) return;
   const combo = comboOf(e);
   if (!combo) return;
+  // Inside the code, its own commands come first; other keys only write.
+  const code = S.page === "code" && el?.closest?.("#codebox");
+  if (code && (!typing || /Mod\+|^(Shift\+)?F\d+$|^Alt\+(Up|Down)$/.test(combo)) && press("code", combo)) return e.preventDefault();
+  if (S.page === "code" && !code && keysOf(command("code", "run")).includes(combo)) { press("code", combo); return e.preventDefault(); }
   if (!typing && (graphModal(e) || viewModal(e) || timelineModal(e))) return e.preventDefault();
   if (typing) { if (!(/Mod\+/.test(combo) && !TEXT_KEYS.test(combo)) && !/^F\d+$/.test(combo)) return; }
   // Keys that the focused control needs itself.
   else if ((combo === "Space" || combo === "Enter") && (["BUTTON", "SUMMARY"].includes(el?.tagName) || el?.type === "checkbox" || el?.getAttribute?.("role") === "option")) return;
   else if (/^(Shift\+)?(Left|Right|Up|Down)$/.test(combo) && (el?.type === "range" || el?.getAttribute?.("role") === "separator")) return;
-  const shown = { timeline: "tldock", graph: "graphdock", nodes: "nodes", view: "view" }[over], here = shown && !$(shown).classList.contains("hidden") ? over : "";
+  const shown = { timeline: "tldock", graph: "graphdock", nodes: "nodes", view: "view", code: "codebox" }[over], here = shown && !$(shown).classList.contains("hidden") ? over : "";
   if ((here && !typing && press(here, combo, inReach)) || press("app", combo)) e.preventDefault();
 }
 
@@ -197,9 +210,9 @@ async function start() {
   S.settings = S.hello.settings; S.saved = S.hello.saved;
   applyPrefs(); preview = pref("startPreview");
   initSpecs(S.hello.params); initCatalog(S.hello.nodes);
-  initFiles(); initSketch(); initGraph(); initViewport(); initNodes(); initTimeline();
+  initFiles(); initSketch(); initGraph(); initViewport(); initNodes(); initTimeline(); initCode();
   for (const b of $("tabs").children) b.onclick = () => setPage(b.dataset.page);
-  $("tabs").onkeydown = e => { const l = [...$("tabs").children], i = l.indexOf(document.activeElement), n = e.key === "ArrowRight" ? l[(i + 1) % l.length] : e.key === "ArrowLeft" ? l[(i + l.length - 1) % l.length] : null; if (n) { n.focus(); n.click(); e.stopPropagation(); e.preventDefault(); } };
+  $("tabs").onkeydown = e => { const l = [...$("tabs").children].filter(b => b.offsetParent), i = l.indexOf(document.activeElement), n = e.key === "ArrowRight" ? l[(i + 1) % l.length] : e.key === "ArrowLeft" ? l[(i + l.length - 1) % l.length] : null; if (n) { n.focus(); n.click(); e.stopPropagation(); e.preventDefault(); } };
   for (const b of $("seg_preview").children) b.onclick = () => { preview = b.dataset.v; refresh(); };
   for (const b of $("seg_tool").children) b.onclick = () => { View.tool = b.dataset.v; refresh(); };
   $("sk_view").onchange = e => lookFrom(e.target.value);
@@ -217,7 +230,7 @@ async function start() {
   $("job_chip").onclick = e => { if (e.currentTarget.dataset.page) setPage(e.currentTarget.dataset.page); if (hidden("hideSide")) toggle("hideSide"); $("side").scrollTop = 0; };
   $("savemark").onclick = () => run("app", "file.save");
   initLayout(); initTips(); initOverlay();
-  for (const [id, name] of [["view", "view"], ["graphdock", "graph"], ["nodes", "nodes"], ["tldock", "timeline"]]) { $(id).addEventListener("pointerenter", () => { over = name; }); $(id).addEventListener("pointerleave", () => { if (over === name) over = ""; }); $(id).addEventListener("focusin", () => { over = name; }); }
+  for (const [id, name] of [["view", "view"], ["graphdock", "graph"], ["nodes", "nodes"], ["tldock", "timeline"], ["codebox", "code"]]) { $(id).addEventListener("pointerenter", () => { over = name; }); $(id).addEventListener("pointerleave", () => { if (over === name) over = ""; }); $(id).addEventListener("focusin", () => { over = name; }); }
   document.addEventListener("keydown", onKey);
   document.addEventListener("pointerdown", e => { const m = $("menu"); if (m && !m.contains(e.target) && e.target !== $("gc")) m.remove(); });
   window.addEventListener("resize", () => { refresh(); overlay(); });

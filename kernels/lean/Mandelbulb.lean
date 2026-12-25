@@ -3,7 +3,7 @@ The Mandelbulb and its Julia sets in Lean 4. Gives the same volume as the built-
 
 QuasiVol Studio compiles this file with your Lean toolchain the first time it is used.
 To make your own formula, copy the file, change `next`, and choose the copy under
-Fractal > Advanced > Formula file. See docs/KERNELS.md.
+Calculated with > Formula on the Fractal page. See docs/KERNELS.md.
 -/
 
 /-- Larger than any distance. Numbers like this one need a name of their own: written inside

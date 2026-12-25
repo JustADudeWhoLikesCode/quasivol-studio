@@ -20,6 +20,7 @@
   </div>
   <nav id="tabs" role="tablist" aria-label="Pages">
     <button type="button" role="tab" data-page="fractal">Fractal</button>
+    <button type="button" role="tab" data-page="code" class="hidden">Code</button>
     <button type="button" role="tab" data-page="bake">Bake</button>
     <button type="button" role="tab" data-page="scene">Scene</button>
     <button type="button" role="tab" data-page="shading">Shading</button>
@@ -34,6 +35,24 @@
 
 <main>
   <section id="work" aria-label="Preview">
+    <div id="top">
+    <div id="codebox" class="hidden" role="group" aria-label="Code">
+      <div class="dockbar" id="code_bar">
+        <button type="button" id="cb_run" class="primary">▶ Run</button>
+        <button type="button" id="cb_new">New…</button><button type="button" id="cb_open">Import…</button><button type="button" id="cb_save">Save</button><button type="button" id="cb_find">Find</button>
+      </div>
+      <div id="code_tabs" role="tablist" aria-label="Open files"></div>
+      <div id="code_find" class="hidden" role="search">
+        <div><input type="text" id="cf_find" placeholder="Find" aria-label="Find" spellcheck="false"><button type="button" id="cf_case" aria-pressed="false">Aa</button><button type="button" id="cf_prev" aria-label="Previous">↑</button><button type="button" id="cf_next" aria-label="Next">↓</button><span class="note" id="cf_count" role="status"></span><span class="grow"></span><button type="button" id="cf_close" aria-label="Close">✕</button></div>
+        <div id="cf_more"><input type="text" id="cf_with" placeholder="Replace with" aria-label="Replace with" spellcheck="false"><button type="button" id="cf_one">Replace</button><button type="button" id="cf_all">All</button></div>
+      </div>
+      <div id="code_files">
+        <div id="code_start" class="startbox"><b>Write your own fractal</b><p class="note">A formula is a short program in Python, C++ or Lean. Start from an included one, or import a file you already have. You can also drop a file here.</p><div class="line"><button type="button" id="cs_new" class="primary">New formula…</button><button type="button" id="cs_open">Import a file…</button></div><p class="note">Or look at an included one:</p><div class="line" id="cs_list"></div></div>
+      </div>
+      <details id="code_out" class="hidden" open><summary></summary><pre id="code_said" tabindex="0"></pre></details>
+      <div id="code_foot"><div id="code_say" role="status"><span id="code_text"></span></div><button type="button" id="cb_line" class="hidden"></button><button type="button" id="cb_stop" class="hidden">Stop</button><span class="grow"></span><span id="code_place" class="note"></span></div>
+    </div>
+    <div id="code_split" class="split hidden" role="separator" aria-orientation="vertical" aria-label="Resize the code" tabindex="0"></div>
     <div id="stage">
       <div id="viewbar">
         <div class="seg" id="seg_preview" role="group" aria-label="Preview">
@@ -56,6 +75,7 @@
       <div id="sketchbox"><canvas id="sketch"></canvas><p class="msg hidden" id="sk_msg"></p><p id="sk_film"></p></div>
       <div id="edits" class="hidden" role="status"></div>
       <div id="view" tabindex="0" aria-label="Scene view"><canvas id="pic"></canvas><canvas id="over"></canvas><p class="msg hidden" id="view_msg"></p></div>
+    </div>
     </div>
     <div id="time">
       <button type="button" id="t_start" aria-label="First frame">⏮</button>

@@ -11,6 +11,8 @@ namespace qv {
 
 constexpr int kProjectFormat = 1;
 
+std::string safeName(std::string s);  // a file name without characters that some system forbids
+
 struct OpenedProject {
   Json doc;                        // paths are absolute; packed ones look like "file.quasi::volumes/1/"
   std::vector<std::string> notes;  // things to tell the user

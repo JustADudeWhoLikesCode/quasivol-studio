@@ -252,6 +252,83 @@ def check_first_start():
         s.close()
 
 
+def check_code_page():
+    """Writes, imports, runs, breaks and stops formulas on the Code page."""
+    if not browser.find():
+        raise Skip("needs Chrome, Chromium or Edge")
+    s, page, d = Server(), None, folder("code")
+    try:
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        js = page.js
+        page.wait(lambda: js("return document.body.classList.contains('ready')"), 30, "the page didn't get ready")
+        js("""Object.assign(window, { core: await import('/core.js'), code: await import('/code.js'), v: await import('/viewport.js'), rest: (t = 150) => new Promise(f => setTimeout(f, t)) });
+            window.S = core.S; window.press = (t, all = document) => { const b = [...all.querySelectorAll('button')].find(b => b.offsetParent && b.textContent.trim().startsWith(t)); if (!b) throw Error('no button ' + t); b.click(); return rest(300); };
+            window.like = n => S.hello.kernels.find(k => k.name.toLowerCase().startsWith(n)).path;
+            window.become = t => { const e = code.file().ed; e.put(0, e.text.length, t); };""")
+
+        def ends(how, seconds=30):
+            js("await rest(300)")
+            page.wait(lambda: js("return document.querySelector('#code_say').dataset.how") != "busy", seconds, "the formula didn't finish")
+            js("await rest()")
+            got, said = js("return [document.querySelector('#code_say').dataset.how, document.querySelector('#code_text').textContent]")
+            need(got == how, f"{got} instead of {how}: {said[:300]}")
+            return said
+
+        hidden = "return !document.querySelector('[data-page=code]').offsetParent"
+        need(js(hidden), "the Code page isn't hidden at first")
+        js("document.querySelector('#m_file').click(); await rest(); await press('Run custom programming')")
+        need(js("return S.page") == "code" and not js(hidden), "File > Run custom programming doesn't open the page")
+        js("await code.newCode('python', ''); code.file().ed.box.focus()")
+        for c in "if a:\nb":
+            special = dict(key="Enter", code="Enter", windowsVirtualKeyCode=13, text="\r") if c == "\n" else dict(key=c, text=c)
+            page.call("Input.dispatchKeyEvent", type="keyDown", **special)
+            page.call("Input.dispatchKeyEvent", type="keyUp", key=special["key"])
+        need(js("return code.file().ed.text") == "if a:\n    b", "typing doesn't indent")
+        js("await code.newCode('python', like('mandelbulb.py')); await press('▶ Run')")
+        ends("good")
+        js("become(code.file().ed.text.replace('import math', 'import math\\nx = = 1'))")
+        need(js("await rest(); return document.querySelector('#code_say').dataset.how") == "changed", "a change isn't noticed")
+        js("await press('▶ Run')")
+        need("line 4" in ends("bad") and js("return code.file().ed.mark") == 4, "the mistake isn't shown at its line")
+        js("become(code.file().ed.text.replace('x = = 1', 'print(\"<b>7</b>\")')); await press('▶ Run')")
+        ends("good")
+        need("<b>7</b>" in js("return document.querySelector('#code_said').textContent"), "what a formula prints isn't shown")
+        js("become('from quasivol_kernel import run\\ndef iterate(p, x, y, z):\\n    while True: pass\\nrun(iterate)'); await press('▶ Run'); await rest(1200); await press('Stop')")
+        need("Stopped" in ends("bad"), "an endless formula can't be stopped")
+        # An included formula stays as it is, and a file from elsewhere runs only after a yes.
+        js("await code.openCode(like('burning_ship')); code.file().ed.insert('# mine\\n')")
+        need(js("return [code.file().name, code.file().path]") == ["burning_ship_mine.py", ""], "changing an included formula doesn't make a copy")
+        foreign, proof = os.path.join(d, "from elsewhere.py"), os.path.join(d, "it ran")
+        with open(os.path.join(ROOT, "kernels/python/mandelbulb.py"), encoding="utf8") as f, open(foreign, "w", encoding="utf8") as g:
+            g.write(f"open({proof!r}, 'w').close()\n" + f.read())
+        js(f"await code.openCode({json.dumps(foreign)}); await press('▶ Run'); await press(\"Don't run\"); await rest(500)")
+        need(not os.path.exists(proof), "a file from elsewhere ran without a yes")
+        js("await press('▶ Run'); await press('I trust it')")
+        ends("good")
+        need(os.path.exists(proof), "the file didn't run after the yes")
+        r = js(f"return await core.api('kernel', {{ do: 'save', path: {json.dumps(foreign)}, text: code.file().ed.text + '# other\\n' }})")
+        need(r["trusted"] is False, "a change made elsewhere is still trusted")
+        for bad in ("notes.txt", "p.quasi"):
+            open(os.path.join(d, bad), "w").close()
+            need(js(f"return await core.api('kernel', {{ do: 'read', path: {json.dumps(os.path.join(d, bad))} }}).then(() => 0, () => 1)"), f"{bad} opens as a formula")
+        # Every language that is here.
+        for language in ("cpp", "lean"):
+            if js(f"return !!S.hello.tools.{language}"):
+                js(f"await code.newCode('{language}', S.hello.kernels.find(k => k.language === '{language}').path); await press('▶ Run')")
+                ends("good", 150)
+        kept = js("await rest(900); return (await core.api('kernel', { do: 'kept' })).files.length")
+        need(kept >= 4, f"open files aren't remembered: {kept}")
+        bare = js("return [...document.querySelectorAll('button, input, select, .row, [role=option]')].filter(e => e.offsetParent && !e.closest('[data-tip], [title], #sketchbox, #view')).map(e => e.id || e.textContent)")
+        need(not bare, f"no description: {bare[:8]}")
+        js("core.emit('hide-code'); await rest()")
+        need(js(hidden) and js("return S.page") == "fractal", "the page can't be hidden again")
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
+        s.close()
+
+
 def check_timeline():
     """Uses the timeline and Scene Config with the mouse and the keyboard."""
     if not browser.find():

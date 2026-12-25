@@ -1,7 +1,7 @@
 // The path-traced live picture, its camera, and the handles drawn over it.
 import { pref } from "./prefs.js";
 import { provide } from "./shortcuts.js";
-import { S, $, api, raw, edit, remember, touch, refresh, emit, on, num, clamp, complain } from "./core.js";
+import { S, $, api, raw, edit, remember, touch, refresh, emit, on, num, clamp, complain, baseName, fingerprint } from "./core.js";
 import { F, T, isAnim, anyMoves, CHANNELS, get } from "./channels.js";
 import { add, sub, mul, dot, cross, unit, len, rotation, apply, transpose, times, column, angles, evaluate, corners, placed, extent, Projection } from "./scene_math.js";
 
@@ -59,9 +59,13 @@ export function fractalSettings() {
   if (isAnim()) { s.frames = `${T().start}-${Math.max(T().start, T().end)}`; s.fps = T().fps; }
   return s;
 }
+// The text of a formula written on the Code page: the same file can calculate something else now.
+const codeKey = () => { const r = F().kernelRev; return Array.isArray(r) && r[0] === baseName(get("kernel")) ? [["formula text", r[1]]] : []; };
+// Projects are shared, so the key names files without the folders they are in.
+const hidePaths = list => JSON.stringify(list.map(([k, v]) => (k === "kernel" || k === "mesh") && /[\\/]/.test(v) ? [k, `${baseName(v)} ${fingerprint(v)}`] : [k, v]));
 export function contentKey() {
   const s = Object.entries(fractalSettings()).filter(([k]) => !NOT_CONTENT.has(k)).sort();
-  return JSON.stringify(s);
+  return hidePaths([...s, ...codeKey()]);
 }
 // The frame range matters only to formulas that use it. Otherwise a shorter
 // range is still baked, as long as its frames are there.
@@ -73,16 +77,18 @@ function withoutRange(key) {
 export function isBaked() {
   const b = F().baked;
   if (!b || !b.path || !b.key) return false;
+  let was = "";
+  try { was = hidePaths(JSON.parse(b.key)); } catch { return false; }
   const now = contentKey();
-  if (b.key === now) return true;
-  if (!!b.animated !== isAnim() || withoutRange(b.key) !== withoutRange(now)) return false;
+  if (was === now) return true;
+  if (!!b.animated !== isAnim() || withoutRange(was) !== withoutRange(now)) return false;
   return !isAnim() || (b.first <= T().start && Math.max(T().start, T().end) <= b.last);
 }
 const draftSize = () => pref("draft");
 function draftKey() {
   const s = Object.entries(fractalSettings()).filter(([k]) => !NOT_CONTENT.has(k) && !["resolution", "voxel_size", "frames", "fps"].includes(k)).sort();
   const moves = isAnim() && anyMoves();
-  return JSON.stringify([s, draftSize(), moves ? [S.frame, T().start, T().end, T().fps] : 0]);
+  return JSON.stringify([[...s, ...codeKey()], draftSize(), moves ? [S.frame, T().start, T().end, T().fps] : 0]);
 }
 let draftTimer = 0;
 function needDraft() {
@@ -103,7 +109,7 @@ async function makeDraft(key) {
     const r = await api("draft", { settings: fractalSettings(), resolution: draftSize(), ...(anim ? { frame: clamp(S.frame, a, Math.max(a, b)) } : {}) });
     if (r.stopped) return;
     if (r.ask) { S.draft.ask = r; S.draft.error = ""; emit("ask-kernel", r); return; }
-    Object.assign(S.draft, { path: r.path, key, error: "", ask: null, took: performance.now() - began });
+    Object.assign(S.draft, { path: r.path, key, error: "", ask: null, said: r.said, took: performance.now() - began });
   } catch (e) {
     if (S.draft.wanted === key) Object.assign(S.draft, { key, path: "", error: e.message, ask: null });
   } finally {
@@ -115,6 +121,13 @@ async function makeDraft(key) {
 export async function ensureDraft() {
   while (needDraft() && S.draft.key !== draftKey()) await new Promise(f => setTimeout(f, 100));
   if (!isBaked() && S.draft.error) throw new Error(S.draft.error);
+}
+export function stopDraft() {
+  if (!S.draft.wanted) return;
+  clearTimeout(draftTimer);
+  Object.assign(S.draft, { key: S.draft.wanted, wanted: "", busy: false, path: "", ask: null, error: "Stopped before it was finished." });
+  refresh();
+  return api("draft", { stop: true });
 }
 export function retryDraft() { S.draft.key = S.draft.wanted = ""; refresh(); }
 

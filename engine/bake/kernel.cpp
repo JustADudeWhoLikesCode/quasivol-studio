@@ -1,16 +1,26 @@
 #include "kernel.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <initializer_list>
 #include <map>
 #include <mutex>
 #include <sstream>
+#include <thread>
 #include <utility>
 #include <vector>
+
+#ifdef _WIN32
+#include <process.h>
+#define getpid _getpid
+#else
+#include <unistd.h>
+#endif
 
 #include "../platform/platform.h"
 #include "common.h"
@@ -22,10 +32,34 @@ namespace {
 std::mutex gMutex;
 std::vector<std::string> gCommand;                  // how to start the kernel; empty: built in
 std::vector<std::unique_ptr<qv::Process>> gIdle;    // started and waiting
+std::string gName;                                  // its file, for messages
 std::string gError;
+
+// A formula with an endless loop never answers, so a stopped bake would wait for it
+// forever. This ends the formulas that are still busy a moment after the stop.
+struct Watch {
+  std::mutex m;
+  std::vector<qv::Process*> all;
+};
+Watch& watch() {
+  static Watch* w = [] {
+    auto* n = new Watch;  // never deleted: its thread runs until the program ends
+    std::thread([n] {
+      for (int since = 0;; std::this_thread::sleep_for(std::chrono::milliseconds(100))) {
+        since = g_interrupted.load() ? since + 1 : 0;
+        if (since < 15) continue;
+        std::lock_guard<std::mutex> l(n->m);
+        for (qv::Process* p : n->all) p->kill();
+      }
+    }).detach();
+    return n;
+  }();
+  return *w;
+}
 
 void failKernel(const std::string& what) {
   std::lock_guard<std::mutex> l(gMutex);
+  if (g_interrupted.load()) return;  // stopped by the person, or another copy has failed already
   if (gError.empty()) gError = what;
   g_interrupted = true;  // stops the bake; the caller reports gError
 }
@@ -46,19 +80,35 @@ std::string firstOf(const std::string& chosen, const char* envName, std::initial
 
 // Compiled kernels are kept, named after their source and compiler.
 // " has a mistake in line 32: expected ';'" and the line itself, from what the compiler said.
-std::string firstMistake(const std::string& said, const std::string& source) {
-  const size_t at = said.find(": error: ");
+std::string firstMistake(const std::string& said, const std::string& source, const std::string& name) {
+  size_t at = said.find(": error: "), skip = 9;
+  if (const size_t f = said.find(": fatal error: "); f < at) at = f, skip = 15;
   if (at == std::string::npos) return " didn't compile:";
-  const std::string what = said.substr(at + 9, said.find_first_of("\r\n", at) - at - 9);
+  const std::string what = said.substr(at + skip, said.find_first_of("\r\n", at) - at - skip);
   // before it: FILE:LINE:COLUMN
   const size_t c = said.rfind(':', at - 1), l = c == std::string::npos || c == 0 ? c : said.rfind(':', c - 1);
   const int line = l == std::string::npos ? 0 : std::atoi(said.c_str() + l + 1);
-  if (line < 1) return " didn't compile: " + what;
+  // The mistake may be in a file that this one includes.
+  const size_t begin = l == std::string::npos ? 0 : said.find_last_of("\r\n", l) + 1;
+  if (line < 1 || said.substr(begin, l - begin).find(name) == std::string::npos) return " didn't compile: " + what;
   size_t from = 0;
   for (int i = 1; i < line && from != std::string::npos; i++) from = source.find('\n', from) == std::string::npos ? std::string::npos : source.find('\n', from) + 1;
   std::string text = from == std::string::npos ? "" : source.substr(from, source.find_first_of("\r\n", from) - from);
   text.erase(0, std::min(text.find_first_not_of(" \t"), text.size()));
   return " has a mistake in line " + std::to_string(line) + ": " + what + (text.empty() ? "" : "\n" + text);
+}
+
+// Every change of a formula leaves a program behind, so only the newest are kept.
+void forgetOldest(const std::string& folder, size_t most) {
+  namespace fs = std::filesystem;
+  std::error_code e;
+  std::vector<std::pair<fs::file_time_type, fs::path>> all;
+  for (fs::directory_iterator i(fs::path(reinterpret_cast<const char8_t*>(folder.c_str())), e), end; !e && i != end; i.increment(e)) {
+    std::error_code skip;
+    if (i->is_directory(skip)) all.emplace_back(i->last_write_time(skip), i->path());
+  }
+  std::sort(all.begin(), all.end());
+  for (size_t i = 0; i + most < all.size(); i++) fs::remove_all(all[i].second, e);
 }
 
 bool compile(const KernelChoice& c, const std::string& source, std::string& exe, std::string& err) {
@@ -71,8 +121,8 @@ bool compile(const KernelChoice& c, const std::string& source, std::string& exe,
   const bool lean = c.language == "lean";
   const std::string tool = lean ? firstOf(c.tool, "QUASIVOL_LEAN", {"lean"}) : firstOf(c.tool, "CXX", {"clang++", "c++", "g++"});
   if (tool.empty()) {
-    err = lean ? "Lean isn't installed, or can't be found. Install it from https://lean-lang.org/install, or set its path under Fractal > Advanced."
-               : "No C++ compiler was found for the custom kernel. Install clang or g++, or set its path under Fractal > Advanced.";
+    err = lean ? "Lean isn't installed, or can't be found. Install it from https://lean-lang.org/install, or set its path under Edit > Settings > Programs."
+               : "A C++ compiler isn't installed, or can't be found. Install clang or g++, or set its path under Edit > Settings > Programs.";
     return false;
   }
   const std::string header = lean ? "" : qv::readText(qv::resource("kernels/cpp/quasivol_kernel.h"));
@@ -82,7 +132,8 @@ bool compile(const KernelChoice& c, const std::string& source, std::string& exe,
   qv::makeDirs(dir);
   std::string out;
   int code;
-  const std::string built = exe + ".new";
+  const std::string built = exe + sfmt(".%d.new", int(getpid()));
+  forgetOldest(qv::parentPath(dir), 60);
   if (lean) {
     const std::string mid = qv::joinPath(dir, "kernel.c");
     // Lean refuses files outside its root, which is the current folder unless told otherwise.
@@ -95,7 +146,7 @@ bool compile(const KernelChoice& c, const std::string& source, std::string& exe,
     code = qv::runCommand({tool, "-std=c++17", "-O3", "-ffast-math", "-I", qv::resource("kernels/cpp"), "-o", built, source}, out);
   }
   if (code != 0 || !qv::replaceFile(built, exe)) {
-    err = "The formula " + qv::fileName(source) + firstMistake(out, text) + "\n\n" + (out.size() > 4000 ? out.substr(0, 4000) + "\n..." : out);
+    err = "The formula " + qv::fileName(source) + firstMistake(out, text, qv::fileName(source)) + "\n\n" + (out.size() > 4000 ? out.substr(0, 4000) + "\n..." : out);
     return false;
   }
   return true;
@@ -111,6 +162,7 @@ bool prepareKernel(const KernelChoice& c, std::string& description, std::string&
   if (c.builtIn()) return true;
   const char* shipped = c.language == "python" ? "kernels/python/mandelbulb.py" : c.language == "lean" ? "kernels/lean/Mandelbulb.lean" : "kernels/cpp/mandelbulb.cpp";
   const std::string file = c.file.empty() ? qv::resource(shipped) : qv::absolutePath(qv::expandHome(c.file));
+  gName = qv::fileName(file);
   if (!qv::exists(file)) {
     err = "The formula " + file + " doesn't exist.";
     return false;
@@ -118,14 +170,15 @@ bool prepareKernel(const KernelChoice& c, std::string& description, std::string&
   if (c.language == "python") {
     const std::string py = firstOf(c.tool, "QUASIVOL_PYTHON", {"python3", "python", "py"});
     if (py.empty()) {
-      err = "Python isn't installed, or can't be found. Install it from https://www.python.org, or set its path under Fractal > Advanced.";
+      err = "Python isn't installed, or can't be found. Install it from https://www.python.org, or set its path under Edit > Settings > Programs.";
       return false;
     }
     // The helper module is found from any folder, and nothing is written next to it.
     const std::string old = qv::env("PYTHONPATH");
     qv::setEnv("PYTHONPATH", qv::resource("kernels/python") + (old.empty() ? "" : std::string(1, qv::kPathListSeparator) + old));
     qv::setEnv("PYTHONDONTWRITEBYTECODE", "1");
-    gCommand = {py, "-u", file};
+    // The helper comes first, so that a print() before the formula's own import can't get into its answers either.
+    gCommand = {py, "-u", "-c", "import sys, os, runpy; f = sys.argv[1]; sys.argv = [f]; sys.path[0] = os.path.dirname(f); import quasivol_kernel; runpy.run_path(f, run_name='__main__')", file};
     description = "Python, " + qv::fileName(file);
   } else {
     std::string exe;
@@ -146,6 +199,14 @@ struct KernelClient::Impl {
   std::unique_ptr<qv::Process> proc;
   std::vector<double> buf;
   bool bad = false;
+  void watched(bool yes) {
+    if (!proc) return;
+    std::lock_guard<std::mutex> l(watch().m);
+    auto& a = watch().all;
+    if (yes) a.push_back(proc.get());
+    else a.erase(std::remove(a.begin(), a.end(), proc.get()), a.end());
+  }
+  ~Impl() { watched(false); }
 };
 
 std::unique_ptr<KernelClient> KernelClient::connect(const FractalSetup& s, double& degree) {
@@ -161,7 +222,7 @@ std::unique_ptr<KernelClient> KernelClient::connect(const FractalSetup& s, doubl
   }
   if (!k->d_->proc) {
     qv::Process::Options o;
-    o.pipeIn = o.pipeOut = true;
+    o.pipeIn = o.pipeOut = o.tied = true;
     o.cwd = qv::parentPath(gCommand.back());
     std::string err;
     k->d_->proc = qv::Process::start(gCommand, o, err);
@@ -170,6 +231,7 @@ std::unique_ptr<KernelClient> KernelClient::connect(const FractalSetup& s, doubl
       return nullptr;
     }
   }
+  k->d_->watched(true);
   static const char* traps[] = {"origin", "x", "y", "z", "sphere"};
   const int maxIter = std::max(1, std::min(500, int(std::ceil(s.iterations - 1e-9))));
   std::string t = "protocol=1\n";
@@ -195,7 +257,7 @@ std::unique_ptr<KernelClient> KernelClient::connect(const FractalSetup& s, doubl
   std::string reply;
   if (!p.write(msg.data(), msg.size()) || !p.readExact(&n, 4) || n > (1u << 20) || (reply.resize(n), !p.readExact(reply.data(), n))) {
     k->d_->bad = true;
-    failKernel("The formula " + qv::fileName(gCommand.back()) + " stopped before answering.");
+    failKernel("The formula " + gName + " stopped before answering. A formula has to end with run(...), like the included ones.");
     return nullptr;
   }
   std::stringstream ss(reply);
@@ -216,6 +278,7 @@ std::unique_ptr<KernelClient> KernelClient::connect(const FractalSetup& s, doubl
 KernelClient::~KernelClient() {
   if (!d_ || !d_->proc || d_->bad) return;
   std::lock_guard<std::mutex> l(gMutex);
+  d_->watched(false);
   if (gError.empty() && !gCommand.empty()) gIdle.push_back(std::move(d_->proc));
 }
 
@@ -233,7 +296,7 @@ bool KernelClient::eval(const double* x, const double* y, const double* z, int n
   std::memcpy(&b[1 + 2 * c], z, c * 8);
   if (!d_->proc->write(head, 5 + c * 24) || !d_->proc->readExact(&b[1], c * 32)) {
     d_->bad = true;
-    failKernel("The formula " + qv::fileName(gCommand.back()) + " stopped while computing.");
+    failKernel("The formula " + gName + " stopped while computing.");
     return false;
   }
   std::memcpy(step, &b[1], c * 8);

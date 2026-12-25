@@ -8,9 +8,10 @@ const PARTS = {
   side: { bar: "side_split", low: 240, start: 340, up: false },
   dock: { bar: "splitter", low: 120, start: 300, up: true },
   key: { bar: "key_split", low: 150, start: 220, up: false },
+  code: { bar: "code_split", low: 260, start: 600, up: false, right: true },
   chan: { bar: "chan_split", low: 110, start: 190, up: false, right: true },
 };
-const boxOf = { side: "side", dock: "dock", key: "keypanel", chan: "chanlist" };
+const boxOf = { side: "side", dock: "dock", key: "keypanel", chan: "chanlist", code: "codebox" };
 const HIDE = { hideSide: "noside", hideKey: "nokey", hideChannels: "nochan" };
 const sizes = () => S.settings.layout ||= {};
 

@@ -38,7 +38,7 @@ A bare `project.json` with the extension `.quasi` is valid too. The examples are
 * **`scene`** is what is rendered. Z is up, angles are in degrees, colors are linear. The fractal is the volume with the id `fractal`.
 * **`scene.timeline`** has `start`, `end`, `step`, `current` and `fps`, which may be a number like 23.976. `playback` (`loop`, `once`,
   `bounce`), `speed` and `display` (`frames`, `seconds`, `timecode`) only change how the window plays and counts.
-* **A formula of your own** is in `fractal.kernelSource`, as text, so it travels with the project.
+* **A formula of your own** is in `fractal.kernelSource`, as text, so it travels with the project. `fractal.kernelRev` has its name and a check number of its text, to notice changes.
 * **The mesh of Fractalize** is `fractal.settings.mesh`. `fractal.mesh` says which file and object it was made from.
 * **Paths** are written relative to the project. `packed:NAME` is a file inside the archive. `####` stands for the frame number.
 * **Missing values** get their defaults, and **unknown ones** are ignored. So a short file made by a script is fine.

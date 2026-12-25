@@ -3,6 +3,7 @@
 import { S, h, api, clone, scoped, dialog, toast, complain, bytes, on, refresh, history } from "./core.js";
 import { Panel, number, select, check, path, note, buttons, custom } from "./controls.js";
 import { FACTORY, pref, setPref, unsaved, saveDefaults, revertPrefs, factoryPrefs } from "./prefs.js";
+import { codeOptions } from "./page_code.js";
 import { SHORTCUTS, AREAS, keysOf, setKeys, clashes, comboOf, pretty } from "./shortcuts.js";
 import { renderPanels } from "./page_render.js";
 import { fractalPanels } from "./page_fractal.js";
@@ -156,6 +157,7 @@ function sections() {
         note(() => S.hello.trusted ? `${S.hello.trusted} formula file${S.hello.trusted === 1 ? " is" : "s are"} allowed to run without asking.` : "No formula files besides the included ones are allowed to run without asking."),
         buttons([{ label: "Ask again for all of them", when: () => S.hello.trusted > 0, do: async () => { const r = await api("settings", { forget: ["trusted"] }); Object.assign(S.hello, r.found); redraw(); } }]),
       ]),
+      named("Code page", codeOptions()),
       named("Noise removal", [P("denoiser", path, { label: "Open Image Denoise library", placeholder: "Found automatically" }), found(() => S.hello.denoiser, "Open Image Denoise wasn't found, so noise can't be removed. The README explains how to add it."), note("A change here is used after the next start.")]),
     ]],
     ["Keyboard", "Click a shortcut and press other keys to change it.", [named("Shortcuts", [keyboard(), buttons([{ label: "All usual shortcuts again", when: () => Object.keys(pref("keys")).length > 0, do: () => setPref("keys", {}) }])])]],

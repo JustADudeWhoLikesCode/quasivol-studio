@@ -1,7 +1,13 @@
 # Changes
 
-## Not released yet
+## 0.1.2
 
+* **The Code page**: write, import and run formulas in Python, C++ and Lean 4 next to the fractal they make, with mistakes marked at
+  their line. It is hidden until you choose **File > Run custom programming**.
+* A formula that never ends can be stopped, and no longer goes on in the background after the app has closed.
+* `print` in a formula no longer breaks it, and its messages name the right file and line.
+* Fixed: a formula changed after a bake still counted as baked.
+* Fixed: projects noted the full path of a formula or mesh. Now they only note its name.
 * **Timeline**: the keyframes of everything that moves, in rows. Drag, copy and delete them, and drag the first and last frame.
 * **Scene Config**: a panel of its own for the frame rate, the range of frames, playback, the display of time and the picture size.
 * Frame rates such as 23.976 and 29.97, also in videos, Blender and Maya.

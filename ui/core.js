@@ -260,3 +260,5 @@ export async function listen() {
     }
   }
 }
+// A short number for a text: another text gives another one.
+export const fingerprint = t => { let a = 0x811c9dc5, b = 5381; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b, 33) + c | 0; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };

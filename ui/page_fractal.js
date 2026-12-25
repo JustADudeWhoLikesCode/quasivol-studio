@@ -54,7 +54,7 @@ function movingRow(key, more = {}) {
 }
 export const P = key => ({ names: "settings." + key, get: () => get(key), set: v => edit("p" + key, () => { put(key, v); syncCurves(); }), about: SPEC[key]?.help });
 const LANG = { cpp: "C++", python: "Python", lean: "Lean" };
-const custom_ = () => get("engine") !== "cpp" || !!get("kernel");
+export const custom_ = () => get("engine") !== "cpp" || !!get("kernel");
 
 // The same setting as a plain number, for the defaults of new projects.
 const still = (key, more = {}) => { const c = CHANNELS[key]; return number({ label: c.label, min: c.min, max: c.max, step: c.step, unit: c.unit, adv: c.adv, hint: c.hint, ...more, get: () => +get(key), set: v => edit(null, () => put(key, String(within(key, v)))) }); };
@@ -62,14 +62,15 @@ export const channelRow = defaults => (defaults ? still : movingRow);
 
 // ---------- formulas in files ----------
 // Values a formula looks good with, as long as nothing was changed by hand. Those of the one before go back.
-function suggest(path) {
-  const best = own().find(k => k.path === path)?.suggested || {}, before = S.suggested || {};
+export function suggest(path, best = own().find(k => k.path === path)?.suggested || {}) {
+  const before = S.suggested || {};
   for (const k of new Set([...Object.keys(before), ...Object.keys(best)])) if (SPEC[k] && !isMoving(k) && [SPEC[k].default, String(before[k])].includes(String(get(k)))) put(k, k in best ? String(best[k]) : "");
   S.suggested = best;
 }
 // Which settings a formula reads. They reach it by name, so its text tells.
 const texts = new Map();
-const kernelPath = () => get("kernel") || own().find(k => /^mandelbulb\./i.test(k.name))?.path;
+export const forgetText = path => texts.delete(path);
+export const kernelPath = () => get("kernel") || own().find(k => /^mandelbulb\./i.test(k.name))?.path;
 function kernelText() {
   const path = kernelPath();
   if (!path) return "";
@@ -78,7 +79,7 @@ function kernelText() {
 }
 const NAMED = { iterations: /iterations|max_?steps/i, julia_x: /julia_?x/i, julia_y: /julia_?y/i, julia_z: /julia_?z/i, julia_mix: /julia_?mix/i, power: /power/i, phi_phase: /phi_?phase/i, theta_phase: /theta_?phase/i, bailout: /bailout/i };
 const LOOP = ["iterations", "bailout", "julia_x", "julia_y", "julia_z", "julia_mix"];  // read by escape_time() in Python
-function reads(key) {
+export function reads(key) {
   const text = custom_() ? kernelText() : "";
   if (!text || !NAMED[key] || isMoving(key)) return true;
   const loop = get("engine") === "python" && /\bescape_time\(/.test(text), has = k => NAMED[k].test(text) || (loop && LOOP.includes(k));
@@ -88,34 +89,6 @@ function reads(key) {
 }
 const unread = () => ["power", "iterations", "phi_phase", "theta_phase", "bailout"].filter(k => !reads(k)).map(k => CHANNELS[k].label);
 const own = () => S.hello.kernels.filter(k => k.language === get("engine"));
-const editFormula = () => editKernel(get("kernel") || own().find(k => /^mandelbulb\./i.test(k.name)).path);
-on("edit-formula", editFormula);
-async function editKernel(path, fresh) {
-  try {
-    const k = await api("kernel", { do: "read", path }), lang = get("engine"), ext = { python: "py", cpp: "cpp", lean: "lean" }[lang];
-    const area = h("textarea", { class: "code", spellcheck: false, value: k.text, "aria-label": "Formula" });
-    area.onkeydown = e => { if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); area.setRangeText("    ", area.selectionStart, area.selectionEnd, "end"); } e.stopPropagation(); };
-    const say = k.bundled ? "This is one of the included formulas. Change it and save it as your own." : path;
-    // Opens at the mistake, if there is one.
-    const wrong = S.draft.error?.startsWith(`The formula ${baseName(path)}`) ? S.draft.error.split("\n")[0] : "", at = +(/ line (\d+)/i.exec(wrong)?.[1] || 0), lines = area.value.split("\n");
-    requestAnimationFrame(() => {
-      const from = lines.slice(0, Math.max(0, at - 1)).join("\n").length + (at > 1 ? 1 : 0);
-      if (at) area.focus();
-      area.setSelectionRange(from, at ? from + (lines[at - 1] || "").length : 0);
-      area.scrollTop = at ? (at - 4) * area.scrollHeight / lines.length : 0;
-    });
-    const go = await dialog(fresh ? "New formula" : baseName(path), [h("p", { class: "note" }, say, " ", h("br"), "It runs as a program on this computer, with your permissions. "), h("button", { type: "button", class: "link", title: "Opens the guide's page about formulas.", onclick: () => openGuide("KERNELS.md") }, "How a formula works"), wrong ? h("p", { class: "note bad" }, wrong) : null, area],
-      [["Cancel", undefined], ["Save as…", "as", k.bundled ? "primary" : ""], ...(k.bundled ? [] : [["Save", "save", "primary"]])], { wide: true });
-    if (!go) return;
-    let to = path;
-    if (go === "as") to = await pick({ mode: "save", title: "Save the formula", types: [ext], name: baseName(path).replace(/\.\w+$/, "") + (k.bundled ? "_mine." : "_copy.") + ext, start: S.path ? dirName(S.path) : home() });
-    if (!to) return;
-    if (!to.toLowerCase().endsWith("." + ext)) to += "." + ext;
-    const r = await api("kernel", { do: "save", path: to, text: area.value }); texts.delete(to);
-    edit(null, () => put("kernel", r.path));
-    retryDraft();
-  } catch (e) { complain(e); }
-}
 let asking = false;
 export async function askKernel(r) {
   if (asking) return false;
@@ -234,7 +207,8 @@ function applyMesh(d, file, object) {
 }
 const removeMesh = () => edit(null, () => { put("mesh", ""); delete F().mesh; syncCurves(); }, true);
 const used = () => !!S.scope || wraps();
-const style = () => get("mesh_style"), wraps = () => !hasMesh() || style() === "wrap";
+const style = () => get("mesh_style");
+export const wraps = () => !hasMesh() || style() === "wrap";
 function meshPanel(defaults) {
   const channel = channelRow(defaults), on_ = () => defaults || hasMesh(), wrap = () => on_() && style() === "wrap", other = () => on_() && style() !== "wrap";
   const about = () => { const m = F().mesh || {}; return [m.object || "", baseName(m.file || get("mesh")), m.frames > 1 ? `${m.frames} frames` : "", m.triangles ? `${m.triangles.toLocaleString()} triangles` : ""].filter(Boolean).join(" · "); };
@@ -264,6 +238,8 @@ function meshPanel(defaults) {
 }
 
 // defaults: for the settings panel, without the parts that need a project.
+// Which program calculates, or what is missing.
+export const toolNote = o => note(() => { const e = get("engine"), t = S.hello.tools[e]; return !custom_() ? "" : t ? `Uses ${t}. ${e === "python" ? "Python needs NumPy and is slower than C++." : e === "lean" ? "Compiled the first time, then reused." : "Compiled the first time, then reused."}` : { python: "Python 3 wasn't found. Install it from python.org, with NumPy.", cpp: "No C++ compiler was found. Install Clang or GCC.", lean: "Lean wasn't found. Install it with elan (see lean-lang.org)." }[e]; }, o);
 export function fractalPanels(defaults) {
   const channel = channelRow(defaults);
   const julia = () => get("julia") || (chanText("julia_mix") !== "0" && F().settings.julia_mix);
@@ -285,9 +261,9 @@ export function fractalPanels(defaults) {
       select({ label: "Formula", when: used, options: () => [...(get("engine") === "cpp" ? [["", "Built in"]] : []), ...own().map(k => [get("engine") !== "cpp" && /^mandelbulb\./i.test(k.name) ? "" : k.path, k.name.replace(/\.\w+$/, "").replace(/_/g, " ") + (get("engine") === "cpp" ? " (compiled from a file)" : "")]), ...(get("kernel") && !own().some(k => k.path === get("kernel")) ? [[get("kernel"), baseName(get("kernel"))]] : [])], get: () => get("kernel"), set: v => edit(null, () => {
         put("kernel", v); suggest(v);
       }) }),
-      !defaults && buttons([{ label: "Edit formula…", when: custom_, do: editFormula },
+      !defaults && buttons([{ label: "Edit the code…", when: custom_, do: () => emit("edit-formula") },
         { label: "Open a file…", do: async () => { const e = { python: "py", cpp: "cpp", lean: "lean" }[get("engine")], p = await pick({ title: "Choose a formula", types: [e], start: get("kernel") ? dirName(get("kernel")) : home() }); if (p) edit(null, () => put("kernel", p)); } }], { when: used }),
-      note(() => { const e = get("engine"), t = S.hello.tools[e]; return !custom_() ? "" : t ? `Uses ${t}. ${e === "python" ? "Python needs NumPy and is slower than C++." : e === "lean" ? "Compiled the first time, then reused." : "Compiled the first time, then reused."}` : { python: "Python 3 wasn't found. Install it from python.org, with NumPy.", cpp: "No C++ compiler was found. Install Clang or GCC.", lean: "Lean wasn't found. Install it with elan (see lean-lang.org)." }[e]; }, { when: () => custom_() && used() }),
+      toolNote({ when: () => custom_() && used() }),
       !defaults && path({ label: "Program to use", adv: true, when: () => custom_() && used(), placeholder: "Found automatically", ...P("kernel_tool") }),
     ]),
     !defaults && new Panel("Rotation and cube", [

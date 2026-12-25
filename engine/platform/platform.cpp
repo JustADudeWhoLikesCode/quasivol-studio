@@ -502,6 +502,17 @@ std::unique_ptr<Process> Process::start(const std::vector<std::string>& argv, co
     return nullptr;
   }
   CloseHandle(pi.hThread);
+  if (o.tied) {
+    // Windows closes the job with this program, and then ends what is in it.
+    static const HANDLE job = [] {
+      const HANDLE j = CreateJobObjectW(nullptr, nullptr);
+      JOBOBJECT_EXTENDED_LIMIT_INFORMATION l{};
+      l.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+      if (j) SetInformationJobObject(j, JobObjectExtendedLimitInformation, &l, sizeof l);
+      return j;
+    }();
+    if (job) AssignProcessToJobObject(job, pi.hProcess);
+  }
   auto p = std::unique_ptr<Process>(new Process);
   p->d_ = std::make_unique<Impl>();
   p->d_->proc = pi.hProcess, p->d_->pid = pi.dwProcessId, p->d_->in = inW, p->d_->out = outR;
@@ -592,7 +603,9 @@ std::unique_ptr<Process> Process::start(const std::vector<std::string>& argv, co
     if (!o.cwd.empty() && chdir(o.cwd.c_str()) != 0) _exit(127);
     if (o.lowPriority) (void)!nice(5);
     signal(SIGPIPE, SIG_DFL);
-    setpgid(0, 0);
+    // In the same group, kill() reaches it too. Ctrl-C is for the program that started it.
+    if (o.tied) signal(SIGINT, SIG_IGN);
+    else setpgid(0, 0);
     execvp(args[0], args.data());
     const int e = errno;
     (void)!::write(fail[1], &e, sizeof e);

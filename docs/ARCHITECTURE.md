@@ -19,7 +19,8 @@ serves to this computer only. On a Mac a small Swift app wraps that page; elsewh
 | `tests` | `run.py` checks everything from the outside, `ui.mjs` the page's code, `test_maya.py` the Maya script |
 
 * **Bakes and final renders** run as separate `quasivol` processes, so stopping one can't harm the window.
-* **Kernels** are child processes that only iterate the formula; the engine makes the volume from their answers.
+* **Kernels** are child processes that only iterate the formula; the engine makes the volume from their answers. They end with the program that started them.
+* **The Code page** (`ui/code.js`, `ui/editor.js`, `ui/highlight.js`) is a plain text field below colored text, without any library.
 * **Fractalize** (`engine/mesh`) works in the mesh's starting pose. For every point of a moving frame it looks up the distance to the
   surface and the place it had at the start, so the pattern stays on the surface. The surface never moves farther than the
   freedom allows. Blender's formats are first turned into one `.qvmesh` file by `integrations/blender/read_mesh.py`.

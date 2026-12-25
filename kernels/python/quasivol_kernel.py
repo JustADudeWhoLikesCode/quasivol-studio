@@ -15,12 +15,18 @@ import os
 import struct
 import sys
 
+# The answers go through a copy of standard output. The usual one now leads to the
+# messages, so a print() anywhere in a formula can't get between the numbers.
+_sink = os.fdopen(os.dup(1), "wb")
+os.dup2(2, 1)
+
 try:
     import numpy as np
 except ImportError:
     # Answer the engine's first message, so that the app can show what is wrong.
     text = "error=Python kernels need NumPy. Install it with: %s -m pip install numpy\n" % sys.executable
-    sys.stdout.buffer.write(struct.pack("<I", len(text.encode())) + text.encode())
+    _sink.write(struct.pack("<I", len(text.encode())) + text.encode())
+    _sink.flush()
     sys.exit(1)
 
 
@@ -67,8 +73,7 @@ def run(iterate, name="kernel", degree=None, check=None):
     degree: how fast orbits grow (2 for z^2). Leave it out to use the Power setting.
     check:  optional function; return a message to refuse settings the kernel can't do.
     """
-    source, sink = sys.stdin.buffer, os.fdopen(os.dup(1), "wb")
-    os.dup2(2, 1)  # print() goes to the log instead of the data stream
+    source, sink = sys.stdin.buffer, _sink
     p = Settings()
     np.seterr(all="ignore")
     try:
@@ -86,6 +91,8 @@ def run(iterate, name="kernel", degree=None, check=None):
             elif kind == b"E":
                 points = np.frombuffer(_read(source, n * 24), "<f8").reshape(3, n)
                 result = iterate(p, points[0], points[1], points[2])
+                if not isinstance(result, (tuple, list, np.ndarray)) or len(result) != 4 or any(np.shape(a) != (n,) for a in result):
+                    raise ValueError("iterate() has to return four arrays with a number for every point: step, radius, derivative, trap")
                 sink.write(np.stack([np.asarray(a, "<f8") for a in result]).tobytes())
             else:
                 break

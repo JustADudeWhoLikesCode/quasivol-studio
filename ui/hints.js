@@ -9,7 +9,13 @@ export const HINTS = {
   "Language": "The language the formula is calculated in. C++ is built in and by far the fastest. Python and Lean run formulas from files.",
   "Calculated with/Formula": "The formula to calculate. Your own files can be opened below and then appear here too.",
   "Program to use": "The Python, Lean or C++ program that runs the formula. Leave it empty to use the one that is found by itself. It isn't kept in the project, because a project from someone else could start any program that way; to keep it, set it under Edit > Settings > Programs.",
-  "Edit formula…": "Read and change the formula's program code, or save it as your own.",
+  "Edit the code…": "Opens the formula on the Code page, where you can read, change and run it.",
+  // Code
+  "Text size": "How large the code is shown.",
+  "Run by itself after a pause": "Saves and runs the formula a moment after you stop typing. Only while the fractal uses it, and once you have run it yourself.",
+  "Show the file": "Shows the file in its folder.", "Show the formula in use": "Goes to the formula that the fractal is calculated with.",
+  "How a formula works": "The page of the guide about formulas: what they get and what they answer.",
+  "Formula/Save as…": "Saves the text under another name or in another folder.",
   "Open a file…": "Use a formula from a file of yours.",
   "Read a cube from Blender or Maya…": "Takes the rotation, position and scale of a cube in a .blend, .ma or .config file. Only the rotation is baked.",
   // Fractal: a mesh as the shape
@@ -309,6 +315,8 @@ export const HINTS = {
 // Commands in menus, buttons and the list of shortcuts, by "area:name".
 // The headings of the panels.
 export const PANEL_HINTS = {
+  "Formula": "The open file, and which formula the fractal uses.", "Values": "The settings that this formula reads. They are the same as on the Fractal page.",
+  "Names you can use": "What a formula can read from the settings.", "Included formulas": "Formulas that come with the app, to read and to start from.", "Editor": "How the code looks and runs.", "Code page": "How the code looks and runs on the Code page.",
   "Shape": "Which fractal it is, and the numbers that form it.",
   "Fractalize a mesh": "Turns a mesh of yours into a fractal that keeps its form, also when it is animated.",
   "Calculated with": "The programming language and the formula that calculate the fractal. C++ is built in; Python and Lean read a file that you can change.",
@@ -358,6 +366,8 @@ export const COMMAND_HINTS = {
   "app:file.unpack": "Copies the packed volumes into a folder, so that other programs can read them.",
   "app:file.volume": "Puts a .vdb file, or a sequence of them, into the scene.",
   "app:file.mesh": "Turns a mesh from a .blend, OBJ, FBX or other file into a fractal that keeps its form and movement.",
+  "app:file.code": "Opens the Code page, where you write, import and run formulas in Python, C++ or Lean.",
+  "app:page.code": "Your own formulas: write, import and run code in Python, C++ or Lean.",
   "app:file.cube": "Takes the rotation, position and scale of a cube in a .blend, .ma or .config file.",
   "app:file.blender": "Makes a .blend file with the volumes, material, lights and camera, and opens it.",
   "app:help.blender": "Saves an add-on that opens QuasiVol projects inside Blender, and writes a cube for this app.",
@@ -488,10 +498,19 @@ export const COMMAND_HINTS = {
   "nodes:all": "Selects all nodes, or none if all are selected.",
   "nodes:mute": "The node is skipped, as if it weren't there.",
   "nodes:fit": "Fits all nodes into view.",
+  "code:run": "Saves the formula and calculates the fractal with it.", "code:stop": "Ends the calculation, for example when a loop never ends.",
+  "code:new": "Begins a formula from an included one or from nothing.", "code:open": "Opens a .py, .cpp or .lean file. It is edited where it is.",
+  "code:save": "Writes the text to its file.", "code:saveAs": "Saves the text under another name or in another folder.",
+  "code:find": "Finds a text in this file.", "code:replace": "Finds a text and puts another in its place.", "code:next": "Goes to the next place with the text.", "code:previous": "Goes to the place before with the text.", "code:line": "Goes to a line by its number.",
+  "code:comment": "Turns the selected lines off or on again.", "code:indent": "Moves the selected lines to the right. Tab does the same.", "code:outdent": "Moves the selected lines to the left. Shift + Tab does the same.",
+  "code:up": "Moves the selected lines above the line before.", "code:down": "Moves the selected lines below the next line.", "code:duplicate": "Puts a copy of the selected lines below them.",
 };
 
 // Fixed parts of the window, by id: a command, or a text.
 export const PARTS = {
+  cb_run: "code:run", cb_new: "code:new", cb_open: "code:open", cb_save: "code:save", cb_find: "code:replace", cb_stop: "code:stop", cb_line: "Shows the line with the mistake.",
+  cs_new: "code:new", cs_open: "code:open", cf_find: "What to find. Enter goes to the next one, Shift + Enter to the one before.", cf_with: "What to put in its place. Enter replaces one.",
+  cf_case: "Tell apart capital and small letters.", cf_prev: "code:previous", cf_next: "code:next", cf_one: "Replaces the one that is selected and goes to the next.", cf_all: "Replaces all of them.", cf_close: "Closes the search. Esc does the same.",
   m_file: "New, open and save. Also Blender and Maya.", m_edit: "Undo, redo and the app's settings.", m_view: "Editors, panels and pages.", m_examples: "Finished projects to play with. They open as copies.", m_help: "The guide and all shortcuts.",
   job_chip: "What is running. Click to see more or to stop it.",
   sk_view: "The side you see the fractal from.",
@@ -511,7 +530,7 @@ export const PARTS = {
 export const CHOICES = {
   "seg_preview/sketch": "An instant drawing of the shape, for working on it.", "seg_preview/volume": "The real volume with light, at low resolution.",
   "seg_tool/select": "Click an object in the picture to select it.", "seg_tool/move": "view:move", "seg_tool/rotate": "view:rotate", "seg_tool/scale": "view:scale",
-  "tabs/fractal": "app:page.fractal", "tabs/bake": "app:page.bake", "tabs/scene": "app:page.scene", "tabs/shading": "app:page.shading", "tabs/render": "app:page.render",
+  "tabs/fractal": "app:page.fractal", "tabs/code": "app:page.code", "tabs/bake": "app:page.bake", "tabs/scene": "app:page.scene", "tabs/shading": "app:page.shading", "tabs/render": "app:page.render",
   "editors/timeline": "app:view.timeline", "editors/graph": "app:view.graph", "editors/nodes": "app:view.nodes",
 };
 

@@ -10,7 +10,7 @@ const HOST = "[data-tip], [title]";
 
 // A text such as "view:camera" stands for a command: its description, with the keys that are set right now.
 function content(el) {
-  const t = el.dataset.tip || "", [, area, id] = /^(app|timeline|graph|view|nodes):([\w.]+)$/.exec(t) || [];
+  const t = el.dataset.tip || "", [, area, id] = /^(app|timeline|graph|view|nodes|code):([\w.]+)$/.exec(t) || [];
   return { name: el.dataset.name || "", text: COMMAND_HINTS[t] || t, more: el.dataset.more || "", keys: id ? hintFor(area, id) : "" };
 }
 function show(el) {

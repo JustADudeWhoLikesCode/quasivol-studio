@@ -10,8 +10,9 @@ Kernels can be written in **Python**, **C++** or **Lean 4**.
 
 ## Begin
 
-On the **Fractal** page, under *Calculated with*, choose a language and press **Edit formula…**. It opens the example of that
-language; save it under a name of your own. The examples are in `kernels/`:
+Choose **File > Run custom programming**. On the [Code page](GUIDE.md#the-code-page), press **New…**, pick a language and an
+included formula to start from, and press **▶ Run**. You can also import a file, or write it in an editor of your own: the
+app reads it again when you come back. The included formulas are in `kernels/`:
 
 | File | What it is |
 | --- | --- |
@@ -21,6 +22,9 @@ language; save it under a name of your own. The examples are in `kernels/`:
 
 Python needs NumPy. C++ and Lean are compiled the first time and kept, so later bakes start at once. If a tool isn't found,
 set its path under **Edit > Settings > Programs**.
+
+A line such as `suggested: power=2, iterations=9` in a comment gives values that suit the formula. They are set when it is first used.
+`print` and `std::cout` are safe: what they write is shown below the code.
 
 **On a mesh.** With *Fractalize a mesh* and the style *Fractal skin*, your formula is wrapped around the mesh.
 

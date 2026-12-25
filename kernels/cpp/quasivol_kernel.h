@@ -19,6 +19,8 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#else
+#include <unistd.h>
 #endif
 
 namespace quasivol {
@@ -48,14 +50,34 @@ struct Orbit {
   double trap = 0;
 };
 
+// The answers go through a copy of standard output. The usual one leads to the
+// messages, so printf and std::cout in a formula can't get between the numbers.
+inline std::FILE* answers() {
+#ifdef _WIN32
+  static std::FILE* f = [] {
+    std::FILE* c = _fdopen(_dup(1), "wb");
+    _dup2(2, 1);
+    return c;
+  }();
+#else
+  static std::FILE* f = [] {
+    std::FILE* c = fdopen(dup(1), "wb");
+    dup2(2, 1);
+    return c;
+  }();
+#endif
+  return f;
+}
+inline std::FILE* const answersReady = answers();  // before main() begins
+
 using Iterate = Orbit (*)(const Settings&, double x, double y, double z);
 
 // degree: how fast orbits grow (2 for z^2). 0 uses the Power setting.
 inline int run(const char* name, Iterate iterate, double degree = 0) {
 #ifdef _WIN32
   _setmode(0, _O_BINARY);
-  _setmode(1, _O_BINARY);
 #endif
+  std::FILE* sink = answers();
   Settings p;
   std::vector<double> in, out;
   auto read = [](void* d, size_t n) { return std::fread(d, 1, n, stdin) == n; };
@@ -89,8 +111,8 @@ inline int run(const char* name, Iterate iterate, double degree = 0) {
       std::string r = std::string("ok=1\nname=") + name + "\n";
       if (degree > 0) r += "degree=" + std::to_string(degree) + "\n";
       const uint32_t m = uint32_t(r.size());
-      std::fwrite(&m, 4, 1, stdout);
-      std::fwrite(r.data(), 1, m, stdout);
+      std::fwrite(&m, 4, 1, sink);
+      std::fwrite(r.data(), 1, m, sink);
     } else if (kind == 'E') {
       in.resize(size_t(n) * 3);
       out.resize(size_t(n) * 4);
@@ -102,11 +124,11 @@ inline int run(const char* name, Iterate iterate, double degree = 0) {
         out[2 * size_t(n) + i] = o.derivative;
         out[3 * size_t(n) + i] = o.trap;
       }
-      std::fwrite(out.data(), 8, out.size(), stdout);
+      std::fwrite(out.data(), 8, out.size(), sink);
     } else {
       break;
     }
-    std::fflush(stdout);
+    std::fflush(sink);
   }
   return 0;
 }

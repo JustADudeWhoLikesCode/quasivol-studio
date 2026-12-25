@@ -11,6 +11,7 @@ import { addFractal, addVolume } from "./page_scene.js";
 import { importCube, applyCube, importMesh } from "./page_fractal.js";
 import { SPEC, A } from "./channels.js";
 import { cleanRate } from "./time.js";
+import { codeShown } from "./code.js";
 
 let session = 0;
 // Fills in what an older or hand-written project leaves out.
@@ -225,16 +226,16 @@ provide("app", {
   "file.new": async () => { if (await mayLeave()) await newProject(); }, "file.open": () => open(), "file.save": () => save(), "file.saveAs": () => save(true),
   "file.unpack": () => packedOnes().length ? unpack() : toast("This project has no packed volumes."),
   "file.volume": () => { emit("page", "scene"); return addVolume(); }, "file.cube": () => { emit("page", "fractal"); return importCube(); }, "file.mesh": () => { emit("page", "fractal"); return importMesh(); },
-  "file.blender": toBlender, "file.maya": toMaya, "edit.undo": undo, "edit.redo": redo, "edit.settings": () => openSettings(), "help.guide": () => openGuide(), "help.keys": keysHelp, "help.blender": () => getTools("blender"), "help.maya": () => getTools("maya"),
+  "file.code": () => emit("page", "code"), "file.blender": toBlender, "file.maya": toMaya, "edit.undo": undo, "edit.redo": redo, "edit.settings": () => openSettings(), "help.guide": () => openGuide(), "help.keys": keysHelp, "help.blender": () => getTools("blender"), "help.maya": () => getTools("maya"),
 });
 const e = (id, more) => entry("app", id, more);
 export function initFiles() {
   menu("m_file", () => [e("file.new"), e("file.open"), "-", e("file.save"), e("file.saveAs"), packedOnes().length ? e("file.unpack") : null, "-",
-    e("file.mesh"), e("file.volume"), e("file.cube"), "-", e("file.blender"), e("file.maya"),
+    e("file.mesh"), e("file.volume"), e("file.cube"), "-", e("file.code"), codeShown() ? { label: "Hide the Code page", hint: "Takes the Code page out of the row at the top. Open files and their text are kept.", do: () => emit("hide-code") } : null, "-", e("file.blender"), e("file.maya"),
     ...(S.settings.recent?.length ? ["-", { title: "Recent" }, ...S.settings.recent.slice(0, 6).map(p => ({ label: baseName(p), hint: p, do: () => open(p) }))] : [])]);
   menu("m_edit", () => [e("edit.undo", { off: !canUndo() }), e("edit.redo", { off: !canRedo() }), "-", e("edit.settings")]);
   menu("m_view", () => [e("view.config", { on: !!S.config }), "-", e("view.timeline", { on: editorOf() === "timeline" }), e("view.graph", { on: editorOf() === "graph" }), e("view.nodes", { on: editorOf() === "nodes" }), e("view.edits", { on: pref("editOverlay") }), "-", e("view.side", { label: hidden("hideSide") ? "Show the side panel" : "Hide the side panel" }), e("view.dock", { label: editorOf() ? "Hide the bottom editor" : "Show the bottom editor" }), e("view.advanced", { label: pref("allAdvanced") ? "Show advanced settings only where ticked" : "Show every advanced setting" }), "-",
-    e("view.preview"), document.fullscreenEnabled ? e("view.full", { label: document.fullscreenElement ? "Leave full screen" : "Full screen" }) : null, e("view.reset"), "-", ...["fractal", "bake", "scene", "shading", "render"].map(p => e("page." + p))]);
+    e("view.preview"), document.fullscreenEnabled ? e("view.full", { label: document.fullscreenElement ? "Leave full screen" : "Full screen" }) : null, e("view.reset"), "-", ...["fractal", codeShown() && "code", "bake", "scene", "shading", "render"].filter(Boolean).map(p => e("page." + p))]);
   menu("m_examples", () => [...S.hello.examples.map(x => ({ label: x.title, hint: x.about, do: () => open(x.path) }))]);
   menu("m_help", () => [e("help.guide"), e("help.keys"), "-", e("help.blender"), e("help.maya"), "-", { label: `About QuasiVol Studio ${S.hello.version}`, hint: "Version, license and what the app found on this computer.", do: about }]);
   document.addEventListener("pointerdown", e => { if (!e.target.closest(".menu, .menubutton")) closeMenus(); });
