@@ -31,6 +31,7 @@ struct Key {
   int frame = 1;
   Transform transform;
   float value = 0;  // focal length or light power
+  float focus = 0, fStop = 0;  // of the camera; 0: this keyframe leaves them as they are
 };
 
 struct RampStop {

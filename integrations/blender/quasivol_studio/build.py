@@ -68,12 +68,15 @@ def place(obj, data, mode):
                 setattr(obj, path, rows[0])
 
 
-def animate_value(id_block, path, data, mode, factor=1.0):
+def animate_value(id_block, path, data, mode, name="value", usual=0):
+    """Keyframes for one number of an object. usual: what counts where a keyframe doesn't have it."""
     keys = data.get("keys") or []
-    if len({k["value"] for k in keys}) > 1:
-        animate(id_block, path, [k["frame"] for k in keys], [k["value"] * factor for k in keys], mode)
+    values = [k.get(name) or usual for k in keys]
+    if len(set(values)) > 1:
+        animate(id_block, path, [k["frame"] for k in keys], values, mode)
     elif keys:
-        setattr(id_block, path, keys[0]["value"] * factor)
+        owner, _, last = path.rpartition(".")
+        setattr(getattr(id_block, owner) if owner else id_block, last, values[0])
 
 
 # ---------------------------------------------------------------- materials
@@ -335,6 +338,8 @@ def add_camera(scene, collection, c, mode):
     collection.objects.link(obj)
     place(obj, c, mode)
     animate_value(data, "lens", c, mode)
+    animate_value(data, "dof.focus_distance", c, mode, "focus", c["focusDistance"])
+    animate_value(data, "dof.aperture_fstop", c, mode, "fStop", c["fStop"])
     scene.camera = obj
 
 

@@ -10,6 +10,9 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include "params.h"
 
@@ -32,6 +35,7 @@ struct FractalSetup {
   Formula formula = Formula::Standard;
   TrapMode trap = TrapMode::Origin;
   double trapRadius = 0.5;
+  std::vector<std::pair<std::string, double>> inputs;  // of a formula file
   double edgeWidth = 0;      // fractal units
   double glowRadius = 0.05;  // fractal units
   bool rotated = false;

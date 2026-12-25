@@ -19,7 +19,7 @@ function complete(d) {
   const f = d.fractal ||= {};
   f.settings ||= {}; f.curves ||= {}; f.animated ||= false;
   if (renewMesh(f)) setTimeout(() => toast("This project was made with an older Fractalize. Its mesh now uses the closest of the new reliefs."), 400);
-  for (const k of Object.keys(f.settings)) if (!SPEC[k]) delete f.settings[k];
+  for (const k of Object.keys(f.settings)) if (!SPEC[k] && !k.startsWith("in_")) delete f.settings[k];
   d.scene ||= structuredClone(S.hello.defaults.scene);
   return d;
 }
@@ -71,12 +71,12 @@ async function importConfig(path) {
   await newProject(true);
   S.name = baseName(path).replace(/\.\w+$/, "");
   const st = d.settings || {}, f = S.doc.fractal;
-  for (const [k, v] of Object.entries(st)) if (SPEC[k] && v !== "" && !["output", "config", "frames", "fps"].includes(k)) f.settings[k] = v;
+  for (const [k, v] of Object.entries(st)) if ((SPEC[k] || k.startsWith("in_")) && v !== "" && !["output", "config", "frames", "fps"].includes(k)) f.settings[k] = v;
   if (st._mode === "anim") {
     const m = /(-?\d+)\D+(-?\d+)/.exec(st.frames || "") || [0, 1, 120], t = S.doc.scene.timeline;
     f.animated = true; t.start = +m[1]; t.end = +m[2]; t.fps = cleanRate(+st.fps);
   }
-  for (const [k, c] of Object.entries(d.editor?.curves || {})) if (SPEC[k]) f.curves[k] = c;
+  for (const [k, c] of Object.entries(d.editor?.curves || {})) if (SPEC[k] || k.startsWith("in_")) f.curves[k] = c;
   emit("loaded");
   if (d.placement) applyPlacement(d.placement, !!d.settings);
   if (d.volume?.path) f.output = d.volume.path;
@@ -180,7 +180,7 @@ function putPaths(doc, to) {
 }
 
 // The rotation a volume was baked with is in the volume, where the other programs' scripts can't see it.
-const placed = () => { const s = liveScene(); for (const v of s.volumes) v.bakedRotation = S.bounds[v.id]?.baked || [0, 0, 0]; return s; };
+const placed = () => { const s = liveScene(true); for (const v of s.volumes) v.bakedRotation = S.bounds[v.id]?.baked || [0, 0, 0]; return s; };
 async function toBlender() {
   if (!(await unpack("Blender can only read volumes that are files of their own. Copy them out of the project first?"))) return;
   const p = await pick({ mode: "save", title: "Save as a Blender file", types: ["blend"], name: S.name + ".blend", start: S.path ? dirName(S.path) : home() });

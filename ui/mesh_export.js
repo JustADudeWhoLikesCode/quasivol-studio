@@ -36,10 +36,10 @@ export async function exportMesh(bake) {
     if (!path) return;
     if (!ends.test(path)) path += "." + ending;
     edit(null, () => { (F().mesh_export ||= {}).path = path; });
-    await api("export-mesh", { scene: liveScene(), volume: v.id, settings: settings(), path, title: "Exporting " + baseName(path), info: { path } });
+    await api("export-mesh", { scene: liveScene(true), volume: v.id, settings: settings(), path, title: "Exporting " + baseName(path), info: { path } });
   } catch (e) { complain(e); }
 }
-export const estimateMesh = () => api("export-mesh", { estimate: true, scene: liveScene(), volume: chosen().id, settings: settings(), title: "Estimating the mesh", info: { project: S.project, of: settingsKey() } }).catch(complain);
+export const estimateMesh = () => api("export-mesh", { estimate: true, scene: liveScene(true), volume: chosen().id, settings: settings(), title: "Estimating the mesh", info: { project: S.project, of: settingsKey() } }).catch(complain);
 on("job-end", j => {
   if (j.kind === "export-estimate" && j.state === "done") {
     S.meshEstimate = { ...j.info, data: j.result.estimate };

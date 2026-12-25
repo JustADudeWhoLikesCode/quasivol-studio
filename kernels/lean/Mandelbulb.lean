@@ -3,7 +3,8 @@ The Mandelbulb and its Julia sets in Lean 4. Gives the same volume as the built-
 
 QuasiVol Studio compiles this file with your Lean toolchain the first time it is used.
 To make your own formula, copy the file, change `next`, and choose the copy under
-Calculated with > Formula on the Fractal page. See docs/KERNELS.md.
+Source > File on the Fractal page. A line such as `input: float scale = 2 [1, 3] What it does`
+in a comment gives it a setting in the app, which `s.input "scale"` reads. See docs/KERNELS.md.
 -/
 
 /-- Larger than any distance. Numbers like this one need a name of their own: written inside
@@ -23,6 +24,10 @@ structure Settings where
   standard : Bool := true
   trap : String := "origin"
   trapRadius : Float := 0.5
+  inputs : List (String × Float) := []  -- what the file declares with "input:"
+
+/-- An input by its name, such as `s.input "scale"`. 0 if it isn't declared. -/
+def Settings.input (s : Settings) (name : String) : Float := (s.inputs.lookup name).getD 0
 
 structure Point where
   x : Float
@@ -130,7 +135,7 @@ def parse (text : String) : Settings :=
       | "formula" => { s with standard := value == "standard" }
       | "trap" => { s with trap := value }
       | "trap_radius" => { s with trapRadius := toNumber value }
-      | _ => s
+      | _ => { s with inputs := (key, toNumber value) :: s.inputs }
     | _ => s
 
 partial def serve (input output : IO.FS.Stream) (s : Settings) : IO Unit := do

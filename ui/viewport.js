@@ -21,27 +21,29 @@ export const transformOf = (s, frame = S.frame) => evaluate(s.o, frame, s.value)
 const looseKey = s => "o:" + (s.o.id || "camera");
 // How an object stands at this frame, as keyState() says it for a setting.
 export const objectState = s => !s ? "" : loose(looseKey(s)) ? "loose" : s.o.keys.some(k => k.frame === S.frame) ? "key" : s.o.keys.length ? "moves" : "";
-export const valueOf = s => s.o.keys.length ? evaluate(s.o, S.frame, s.value).value : s.o[s.value];
+export const valueOf = s => evaluate(s.o, S.frame, s.value).value;
 // Changing something that moves counts for this frame only, until it gets a keyframe.
-export function setTransform(s, change, value) {
-  const { o } = s, now = structuredClone(evaluate(o, S.frame, s.value)), t = Object.assign(now.transform, change);
-  if (value === undefined) value = now.value || 0;
-  if (o.keys.length) {
-    if (pref("autoKey")) keyObject(s, t, value); else setLoose(looseKey(s), { transform: t, value });
-  } else {
-    o.transform = t;
-    if (s.value) o[s.value] = value;
-  }
+// change: parts of the transform. more: value (brightness or focal length), and focus and fStop of the camera.
+export function setTransform(s, change, more = {}) {
+  const now = structuredClone(evaluate(s.o, S.frame, s.value));
+  Object.assign(now.transform, change); Object.assign(now, more);
+  if (!s.o.keys.length) put_(s, now); else if (pref("autoKey")) keyObject(s, now); else setLoose(looseKey(s), now);
+}
+// What an object is without keyframes.
+function put_({ o, value }, now) {
+  o.transform = now.transform;
+  if (value) o[value] = now.value;
+  if (now.focus) { o.focusDistance = now.focus; o.fStop = now.fStop; }
 }
 // Without its last keyframe, an object stays where it is now.
 export function dropKeys(s, test) {
   const now = structuredClone(evaluate(s.o, S.frame, s.value)), gone = s.o.keys.filter(test);
   s.o.keys = s.o.keys.filter(k => !gone.includes(k));
-  if (gone.length && !s.o.keys.length) { s.o.transform = now.transform; if (s.value) s.o[s.value] = now.value; }
+  if (gone.length && !s.o.keys.length) put_(s, now);
 }
-// A keyframe at this frame, with where the object is now or the given place.
-export function keyObject(s, transform, value) {
-  const { o } = s, now = structuredClone(evaluate(o, S.frame, s.value)), k = o.keys.find(x => x.frame === S.frame), put = { frame: S.frame, transform: transform || now.transform, value: value ?? now.value ?? 0 };
+// A keyframe at this frame, with how the object is now or the given state.
+export function keyObject(s, state) {
+  const { o } = s, k = o.keys.find(x => x.frame === S.frame), put = { frame: S.frame, ...structuredClone(state || evaluate(o, S.frame, s.value)) };
   dropLoose(looseKey(s));
   if (k) return Object.assign(k, put);
   o.keys.push(put); o.keys.sort((a, b) => a.frame - b.frame);
@@ -143,10 +145,14 @@ export function retryDraft() { S.draft.key = S.draft.wanted = ""; refresh(); }
 
 // ================================================================ camera of the view
 const forward = a => mul(column(rotation(a), 2), -1);
+// The scene's camera as it is at this frame.
+export function cameraNow() {
+  const c = scene().camera, now = evaluate(c, S.frame, "focalLength");
+  return { ...c, transform: now.transform, focalLength: now.value, focusDistance: now.focus, fStop: now.fStop, keys: [] };
+}
 function activeCamera() {
   if (View.camera) {
-    const c = scene().camera, now = evaluate(c, S.frame, "focalLength");
-    return { ...c, transform: now.transform, focalLength: c.keys.length ? now.value : c.focalLength, keys: [] };
+    return cameraNow();
   }
   const box = $("view"), a = box.clientWidth / Math.max(box.clientHeight, 1);
   return { transform: { position: sub(View.target, mul(forward(View.angles), View.distance)), rotation: View.angles, scale: [1, 1, 1] }, keys: [], focalLength: View.focal,
@@ -185,11 +191,11 @@ export function look(x, z) { if (View.camera) leaveCamera(); View.angles = [x, 0
 export function toggleCamera() { if (View.camera) leaveCamera(); else View.camera = true; refresh(true); }
 // Moves the scene's camera back or closer, without turning it, until all volumes are in the picture.
 export function fitCamera() {
-  const s = selected("camera"), c = scene().camera, now = evaluate(c, S.frame, "focalLength"), o = scene().output;
+  const s = selected("camera"), now = cameraNow(), o = scene().output;
   // A volume that moves has to fit all the time.
   const { start, end } = T(), p = boxes(null, end > start ? [...Array(25).keys()].map(i => start + (end - start) * i / 24) : undefined);
   if (!p.length) return;
-  const fit = fitting(p, now.transform.rotation, extent({ ...c, focalLength: c.keys.length ? now.value : c.focalLength }, o.width, o.height), 0.86);
+  const fit = fitting(p, now.transform.rotation, extent(now, o.width, o.height), 0.86);
   edit(null, () => setTransform(s, { position: sub(fit.target, mul(forward(now.transform.rotation), fit.distance)) }), true);
 }
 // Where to look at, and from how far, so that all points are inside the picture.
@@ -209,12 +215,12 @@ function fitting(points, angles, e, room) {
 export function cameraToView() {
   if (View.camera) return;
   const c = activeCamera();
-  edit(null, () => setTransform(selected("camera"), c.transform, View.focal), true);
+  edit(null, () => setTransform(selected("camera"), c.transform, { value: View.focal }), true);
   View.camera = true;
 }
 // How far from the camera a volume's front is, or the front of the nearest one.
 export function focusDepth(id) {
-  const c = scene().camera, p = new Projection({ ...c, transform: evaluate(c, S.frame, "focalLength").transform }, { x: 0, y: 0, w: 1, h: 1 });
+  const p = new Projection(cameraNow(), { x: 0, y: 0, w: 1, h: 1 });
   const fronts = scene().volumes.filter(v => (id ? v.id === id : v.visible)).map(v => boxes(v).map(q => p.depth(q)).filter(d => d > 0.01)).filter(d => d.length).map(d => { const a = Math.min(...d), b = Math.max(...d); return a + (b - a) * 0.15; });
   return fronts.length ? +Math.min(...fronts).toFixed(2) : null;
 }
@@ -272,14 +278,16 @@ on("bounds", () => {
 
 // ================================================================ the picture
 let last = "", sending = false, again = false;
-export function liveScene() {
+// final: for renders and other programs, which leave out changes without a keyframe.
+export function liveScene(final) {
   const s = structuredClone(scene());
-  for (const v of s.volumes) if (v.id === "fractal") v.path = showsBaked() ? F().baked.path : S.draft.path;
+  for (const v of s.volumes) if (v.id === "fractal") v.path = (final ? isBaked() : showsBaked()) ? F().baked.path : S.draft.path;
   s.volumes = s.volumes.filter(v => v.path);
+  if (final) return s;
   // The program finds a moved object by a keyframe at this frame.
   for (const o of [...s.volumes, ...s.lights, s.camera]) {
     const l = loose("o:" + (o.id || "camera"));
-    if (l) o.keys = [...o.keys.filter(k => k.frame !== S.frame), { frame: S.frame, transform: l.transform, value: l.value }].sort((a, b) => a.frame - b.frame);
+    if (l) o.keys = [...o.keys.filter(k => k.frame !== S.frame), { frame: S.frame, ...l }].sort((a, b) => a.frame - b.frame);
   }
   return s;
 }
@@ -378,6 +386,37 @@ function navPoints(q) {
   const [x, y] = navAt(), inv = transpose(q.m);
   return [...Array(6).keys()].map(i => { const c = apply(inv, mul(AXES[i % 3], i < 3 ? 1 : -1)); return { i, p: [x + c[0] * 28, y - c[1] * 28], z: c[2] }; }).sort((a, b) => a.z - b.z);
 }
+// The little menu beside the camera: over the camera itself, or over its frame while looking through it.
+let cameraMenu = null, cameraGone = 0;
+function overCamera(p, q) {
+  if (!View.overlays || !S.doc || S.page === "fractal" || S.page === "bake" || S.page === "code") return null;
+  if (View.camera) { const r = q.r, d = Math.max(r.x - p[0], p[0] - r.x - r.w, r.y - p[1], p[1] - r.y - r.h); return Math.abs(d) < 9 ? [clamp(p[0], r.x, r.x + r.w - 150), r.y + (p[1] > r.y + r.h / 2 ? r.h - 40 : 8)] : null; }
+  const s = q.point(cameraNow().transform.position);
+  return s && Math.hypot(s[0] - p[0], s[1] - p[1]) < 34 ? [s[0] + 12, s[1] + 12] : null;
+}
+function showCameraMenu(at) {
+  const m = $("cam_menu");
+  clearTimeout(cameraGone);
+  if (at) {
+    if (!cameraMenu) {
+      const b = $("view"), key = objectState(selected("camera"));
+      $("cam_here").classList.toggle("hidden", View.camera); $("cam_look").textContent = View.camera ? "Leave the camera" : "Look through it";
+      $("cam_lock").classList.toggle("hidden", !View.camera); $("cam_lock").setAttribute("aria-pressed", View.lock);
+      $("cam_key").textContent = key === "key" ? "◆ Remove keyframe" : "◇ Keyframe here";
+      m.classList.remove("hidden");
+      Object.assign(m.style, { left: clamp(at[0], 4, Math.max(4, b.clientWidth - m.offsetWidth - 4)) + "px", top: clamp(at[1], 4, Math.max(4, b.clientHeight - m.offsetHeight - 4)) + "px" });
+    }
+    cameraMenu = at;
+  } else if (cameraMenu) cameraGone = setTimeout(() => { cameraMenu = null; m.classList.add("hidden"); }, 350);
+}
+function initCameraMenu() {
+  const m = $("cam_menu"), done = fn => () => { fn(); cameraMenu = null; m.classList.add("hidden"); };
+  m.onpointerenter = () => clearTimeout(cameraGone);
+  m.onpointerleave = () => showCameraMenu(null);
+  $("cam_here").onclick = done(cameraToView); $("cam_look").onclick = done(toggleCamera);
+  $("cam_lock").onclick = done(() => { View.lock = !View.lock; refresh(); });
+  $("cam_key").onclick = done(() => toggleObjectKey(selected("camera")));
+}
 function pickObject(p, q) {
   let best = null, bd = 16;
   if (View.overlays) {
@@ -470,7 +509,7 @@ export function overlay() {
     stroke(on ? "rgba(125,255,90,.85)" : "rgba(225,225,225,.4)");
   }
   function drawCamera(on) {
-    const c = scene().camera, now = evaluate(c, S.frame, "focalLength"), t = now.transform, m = rotation(t.rotation), e = extent({ ...c, focalLength: c.keys.length ? now.value : c.focalLength }, scene().output.width, scene().output.height);
+    const c = cameraNow(), t = c.transform, m = rotation(t.rotation), e = extent(c, scene().output.width, scene().output.height);
     const d = Math.min(1, q.unit(t.position) * 70) / Math.max(...e), at = (x, y) => add(t.position, apply(m, [x * e[0] * d, y * e[1] * d, -d])), k = [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)];
     k.forEach((p, i) => { line(t.position, p); line(p, k[(i + 1) % 4]); });
     line(at(-0.4, 1.12), at(0.4, 1.12)); line(at(0.4, 1.12), at(0, 1.5)); line(at(0, 1.5), at(-0.4, 1.12));
@@ -587,7 +626,7 @@ export function initViewport() {
   cv.onpointermove = e => {
     at(e);
     if (act) return apply2();
-    if (!drag) { const h = handleAt(mouse, project()); if (h !== hovered) { hovered = h; overlay(); } return; }
+    if (!drag) { const q = project(), h = handleAt(mouse, q); showCameraMenu(h === null ? overCamera(mouse, q) : null); if (h !== hovered) { hovered = h; overlay(); } return; }
     if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 3) return;
     drag.moved = true;
     (drag.pan ? pan : orbit)(e.clientX - drag.x, e.clientY - drag.y);
@@ -599,6 +638,8 @@ export function initViewport() {
     if (drag && !drag.moved && drag.button === 0) { const id = pickObject(mouse, project()); if (id !== S.selection) { S.selection = id || ""; emit("select"); refresh(true); } }
     drag = null;
   };
+  cv.onpointerleave = () => showCameraMenu(null);
+  initCameraMenu();
   cv.onpointercancel = () => { drag = null; if (act) end(false); };
   cv.addEventListener("wheel", e => { e.preventDefault(); if (e.shiftKey) pan(-e.deltaX - e.deltaY * (e.deltaX ? 0 : 1), 0); else zoom(Math.exp(clamp(e.deltaY, -80, 80) * (e.ctrlKey ? 0.01 : 0.002) * pref("zoomSpeed") / 100)); }, { passive: false });
   new ResizeObserver(() => { last = ""; update(); }).observe($("view"));

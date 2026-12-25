@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <sstream>
 #include <utility>
 
@@ -367,8 +369,20 @@ static bool retired(const std::string& rawName) {
   return std::any_of(std::begin(names), std::end(names), [&](const char* n) { return name == n; });
 }
 
+// The settings of a formula's inputs are made when they are first named.
+static const ParamSpec* inputSpec(const std::string& name) {
+  if (name.size() > 48 || !std::all_of(name.begin(), name.end(), [](unsigned char c) { return std::isalnum(c) || c == '_'; })) return nullptr;
+  static std::mutex m;
+  static std::map<std::string, ParamSpec> made;  // its entries stay where they are
+  std::lock_guard<std::mutex> l(m);
+  const auto [i, fresh] = made.try_emplace(name, ParamSpec{});
+  if (fresh) i->second = {i->first.c_str(), "", PType::Number, true, "0", "", "Inputs", "An input of the formula file."};
+  return &i->second;
+}
+
 const ParamSpec* ParamSet::findSpec(const std::string& rawName) {
   const std::string name = normalizeKey(rawName);
+  if (name.size() > kInputPrefix.size() && name.rfind(kInputPrefix, 0) == 0) return inputSpec(name);
   for (const auto& s : kSpecs) {
     if (name == s.name) return &s;
     for (const auto& a : splitList(s.aliases, " "))
@@ -404,6 +418,7 @@ bool ParamSet::set(const std::string& rawName, const std::string& rawValue, Sour
   }
   const std::string value = unquote(rawValue);
   State& st = states_[spec->name];
+  st.spec = spec;
   switch (spec->type) {
     case PType::Number:
     case PType::Integer: {
@@ -486,6 +501,7 @@ bool ParamSet::addKey(double frame, const std::string& rawName, const std::strin
     return false;
   }
   State& st = states_[spec->name];
+  st.spec = spec;
   if (st.source == kCommandLine) return true;  // command line wins over the config file
   auto it = std::find_if(st.keys.begin(), st.keys.end(), [&](const Keyframe& k) { return k.frame == frame; });
   if (it != st.keys.end()) *it = Keyframe{frame, e, ip};
@@ -654,6 +670,8 @@ FrameParams ParamSet::evaluate(int frame) const {
            : trap == "sphere" ? TrapMode::Sphere
                               : TrapMode::Origin;
   p.trapRadius = number("trap_radius", ctx);
+  for (auto i = states_.lower_bound(kInputPrefix); i != states_.end() && i->first.rfind(kInputPrefix, 0) == 0; ++i)
+    p.inputs.emplace_back(i->first.substr(kInputPrefix.size()), number(i->first, ctx));
 
   p.mesh.path = text("mesh");
   if (!p.mesh.path.empty()) {
@@ -752,6 +770,8 @@ bool ParamSet::finalize(std::string& err) {
       return bad("julia values must be finite");
     if (!finite(p.rotX) || !finite(p.rotY) || !finite(p.rotZ)) return bad("rotation values must be finite");
     if (!finite(p.trapRadius)) return bad("trap_radius must be finite");
+    for (const auto& [name, v] : p.inputs)
+      if (!finite(v)) return bad(("the input " + name + " must be finite").c_str());
     if (!p.mesh.path.empty()) {
       if (!finite(p.freedom) || p.freedom < 0 || p.freedom > 1) return bad("freedom must be in [0, 1]");
       if (!finite(p.meshLimit) || p.meshLimit < 0 || p.meshLimit > 50) return bad("mesh_limit must be in [0, 50] %");

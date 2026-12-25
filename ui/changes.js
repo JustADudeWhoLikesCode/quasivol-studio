@@ -35,7 +35,7 @@ export function learn(o) {
 // The sliders of the Shading page change these values of the nodes.
 export const QUICK = { "principled.color": "Color", "principled.anisotropy": "Direction of scattering", "principled.strength": "Own light", "principled.emission": "Own light color", "principled.absorption": "Color of thick parts", "math.b": "Density" };
 
-const SHAPE = /^(engine|kernel|kernel_tool|power|iterations|bailout|formula|theta_phase|phi_phase|julia.*|rotation_.|mesh.*|freedom|relief.*|hole.*|protect_thin)$/;
+const SHAPE = /^(in_.*|engine|kernel|kernel_tool|power|iterations|bailout|formula|theta_phase|phi_phase|julia.*|rotation_.|mesh.*|freedom|relief.*|hole.*|protect_thin)$/;
 const LOOK = /^(view|exposure|contrast|saturation|gamma)$/;
 const LIVE = /^viewport/;
 const PLACES = { camera: "Camera", environment: "Surroundings", render: "Quality", bloom: "Look", output: "Render", timeline: "Scene Config" };

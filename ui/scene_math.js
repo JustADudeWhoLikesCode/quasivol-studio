@@ -27,29 +27,30 @@ export function angles(m, near = [0, 0, 0]) {
   return far(a) <= far(b) ? a : b;
 }
 
-// Position, rotation and scale at a frame, like Scene::at in the engine.
+// Position, rotation and scale at a frame, like Scene::at in the engine; for the camera also what it focuses on.
 export function evaluate(o, frame, value) {
-  const keys = o.keys || [], now = { transform: o.transform, value: value ? o[value] : 0 };
-  if (!keys.length) return now;
+  const keys = o.keys || [], lens = o.focusDistance !== undefined, full = k => ({ transform: k.transform, value: k.value, ...(lens ? { focus: k.focus || o.focusDistance, fStop: k.fStop || o.fStop } : {}) });
+  if (!keys.length) return full({ transform: o.transform, value: value ? o[value] : 0 });
   const l = loose("o:" + (o.id || "camera"), frame);  // changed here, but without a keyframe so far
   if (l) return l;
   const mode = S.doc.scene.timeline.interpolation, first = keys[0], last = keys[keys.length - 1];
-  if (frame <= first.frame) return first;
-  if (frame >= last.frame) return last;
+  if (frame <= first.frame) return full(first);
+  if (frame >= last.frame) return full(last);
   let i = 0;
   while (i + 1 < keys.length && keys[i + 1].frame <= frame) i++;
   const a = keys[i], b = keys[i + 1];
-  if (mode === "constant") return a;
+  if (mode === "constant") return full(a);
   const span = b.frame - a.frame, t = (frame - a.frame) / span, p = keys[i - 1], n = keys[i + 2];
-  const f = (y0, y1, y2, y3) => {
+  const f = get => {
+    const y1 = get(a), y2 = get(b);
     if (mode === "linear") return y1 + (y2 - y1) * t;
     const d = (y2 - y1) / span, tan = (u, v, su, sv) => u * v <= 0 ? 0 : (su + sv) * 3 / ((2 * sv + su) / u + (sv + 2 * su) / v);
     const s0 = p ? a.frame - p.frame : 1, s1 = n ? n.frame - b.frame : 1;
-    const m1 = p ? tan((y1 - y0) / s0, d, s0, span) : 0, m2 = n ? tan(d, (y3 - y2) / s1, span, s1) : 0, t2 = t * t, t3 = t2 * t;
+    const m1 = p ? tan((y1 - get(p)) / s0, d, s0, span) : 0, m2 = n ? tan(d, (get(n) - y2) / s1, span, s1) : 0, t2 = t * t, t3 = t2 * t;
     return y1 * (2 * t3 - 3 * t2 + 1) + m1 * span * (t3 - 2 * t2 + t) + y2 * (3 * t2 - 2 * t3) + m2 * span * (t3 - t2);
   };
-  const P = p || a, N = n || b, v = k => [0, 1, 2].map(c => f(P.transform[k][c], a.transform[k][c], b.transform[k][c], N.transform[k][c]));
-  return { transform: { position: v("position"), rotation: v("rotation"), scale: v("scale") }, value: f(P.value, a.value, b.value, N.value) };
+  const v = k => [0, 1, 2].map(c => f(q => q.transform[k][c]));
+  return { transform: { position: v("position"), rotation: v("rotation"), scale: v("scale") }, value: f(q => q.value), ...(lens ? { focus: f(q => q.focus || o.focusDistance), fStop: f(q => q.fStop || o.fStop) } : {}) };
 }
 // Points of a volume's own space, placed in the scene.
 export function placed(v, bound, frame, points) {

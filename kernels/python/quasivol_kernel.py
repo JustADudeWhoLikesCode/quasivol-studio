@@ -31,9 +31,15 @@ except ImportError:
 
 
 class Settings(dict):
-    """The fractal's settings: p.power, p.iterations, p.max_steps, p.bailout, ..."""
+    """The fractal's settings: p.power, p.iterations, p.max_steps, p.bailout, ...
 
-    __getattr__ = dict.__getitem__
+    What the file declares with "input:" is here too, by the name it was given.
+    """
+
+    def __getattr__(self, name):
+        if name in self:
+            return self[name]
+        raise AttributeError("There is no input called %s. Declare it in a comment: # input: float %s = 1" % (name, name))
 
 
 def _read(f, n):

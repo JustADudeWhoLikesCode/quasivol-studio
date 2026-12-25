@@ -21,14 +21,12 @@ const hintOf = (panel, o) => o.hint || HINTS[`${panel}/${o.label}`] || HINTS[o.l
 
 export class Panel {
   // toggle: { get, set } puts a checkbox into the heading that switches the whole panel.
-  constructor(title, rows, { open = true, help, id, key = title, when, toggle } = {}) {
+  // now: { key, rows } adds rows that are made anew whenever key() gives something else.
+  constructor(title, rows, { open = true, help, id, key = title, when, toggle, now } = {}) {
     this.title = title; this.when = when; this.key = key; this.toggle = toggle && bind(toggle);
     this.rows = rows.filter(Boolean);
-    for (const r of this.rows) {
-      if (r.label) tip(r.el, hintOf(title, r), r.label);
-      learn(r);
-      for (const [el, b] of r.list || []) tip(el, hintOf(title, b));
-    }
+    this.now = now; this.fixed = this.rows;
+    this.explain(this.rows);
     this.body = h("div", { class: "rows" }, this.rows.map(r => r.el));
     const hasAdv = this.rows.some(r => r.adv);
     this.tick = hasAdv ? h("input", { type: "checkbox", checked: advanced(key), onchange: () => { saveState({ advanced: { ...S.settings.advanced, [key]: this.tick.checked } }); refresh(); } }) : null;
@@ -38,7 +36,21 @@ export class Panel {
       help ? h("p", { class: "note" }, help) : null, this.body);
     tip(this.head, PANEL_HINTS[title]);
   }
+  explain(rows) {
+    for (const r of rows) {
+      if (r.label) tip(r.el, hintOf(this.title, r), r.label);
+      learn(r);
+      for (const [el, b] of r.list || []) tip(el, hintOf(this.title, b));
+    }
+  }
   refresh() {
+    if (this.now && this.shown !== this.now.key()) {
+      this.shown = this.now.key();
+      const more = this.now.rows();
+      this.explain(more);
+      this.rows = [...this.fixed, ...more];
+      this.body.replaceChildren(...this.rows.map(r => r.el));
+    }
     if (this.when) this.el.classList.toggle("hidden", !this.when());
     const all = this.tick ? this.tick.checked = advanced(this.key) : true;
     if (this.tick) this.tick.disabled = pref("allAdvanced");
@@ -182,7 +194,7 @@ export function color(o) {
   };
   return row(o, h("div", { class: "colorrow" }, b, t), () => { b.value = toHex(o.get()); if (idle(t)) t.value = o.get().every(x => x <= 1) ? b.value : o.get().map(x => num(x, 2)).join(" "); });
 }
-export const note = (t, o = {}) => { ({ t, ...o } = bind({ t, ...o })); const el = h("p", { class: "note" }); return { ...o, el, refresh: () => { el.textContent = typeof t === "function" ? t() : t; } }; };
+export const note = (t, o = {}) => { ({ t, ...o } = bind({ t, ...o })); const el = h("p", { class: "note" + (o.how ? " " + o.how : "") }); return { ...o, el, refresh: () => { el.textContent = typeof t === "function" ? t() : t; } }; };
 export const custom = (el, refresh, o = {}) => ({ ...bind({ ...o, refresh }), el });
 export const buttons = (list, o = {}) => {
   list = list.map(bind); o = bind(o);

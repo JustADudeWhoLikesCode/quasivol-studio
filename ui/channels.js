@@ -51,6 +51,7 @@ export const CHANNELS = {
 // What the grids of a file hold. Their names in the file stay as other programs know them.
 export const GRIDS = { density: "density", trap: "color pattern (trap)", iteration: "steps (iteration)", glow: "halo (glow)" };
 // What the engine accepts, which can be more than the slider shows.
+// It is filled in further by the inputs of a formula file.
 const LIMITS = { power: [1, 32], iterations: [1, 500], bailout: [1.05, 1000], edge: [0, 64], density_scale: [0, Infinity], glow_radius: [0.0001, Infinity], freedom: [0, 1], mesh_limit: [0, 50],
   relief_number: [0, 2000], relief_size: [0.05, 10], relief_vary: [0, 0.95], relief_power: [0, 32], relief_julia_x: [-10, 10], relief_julia_y: [-10, 10], relief_width: [0.002, 5], relief_steps: [1, 100], relief_iterations: [1, 5000], relief_zoom: [0.01, 1e9], relief_x: [-100, 100], relief_y: [-100, 100], relief_seam: [0, 50],
   hole_levels: [0, 10], hole_size: [0, 1], hole_depth: [0.1, 50] };
@@ -68,6 +69,29 @@ export function leavesLimits(key) {
   return null;
 }
 export const CHANS = Object.keys(CHANNELS);
+
+// ---------- the inputs of a formula file ----------
+// Each becomes a setting called in_NAME, with keyframes and formulas like the others.
+const COLORS = ["#7fd6ff", "#ffbf80", "#c9a0ff", "#a5e07a", "#ff7f66", "#f0d264", "#5fd0c5", "#e879c6", "#9db2ff", "#d7b98e"];
+const FIXED = CHANS.length;
+export const Inputs = { list: [], key: "[]" };  // key: changes when the file declares something else
+export const inputLabel = n => n.replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+export function setInputs(list) {
+  const key = JSON.stringify(list);
+  if (key === Inputs.key) return;
+  for (const k of CHANS.splice(FIXED)) { delete CHANNELS[k]; delete SPEC[k]; delete LIMITS[k]; delete synced[k]; }
+  Object.assign(Inputs, { list, key });
+  for (const i of list) i.names.forEach((name, n) => {
+    const k = "in_" + name, d = i.value[n], ranged = i.low !== undefined, whole = i.type === "int" || i.type === "bool" || i.type === "choice", wide = i.type === "angle" ? 360 : Math.max(1, Math.abs(d) * 2);
+    const min = ranged ? i.low : d - wide, max = ranged ? i.high : d + wide, about = { float: "A number", int: "A whole number", angle: "An angle", vector: "One of three numbers", bool: "On or off", choice: "A choice" }[i.type];
+    CHANNELS[k] = { label: inputLabel(name), unit: i.type === "angle" ? "°" : "", color: COLORS[(CHANS.length - FIXED) % COLORS.length], min, max, step: whole ? 1 : +(10 ** Math.floor(Math.log10((max - min) / 100))).toPrecision(1), hint: `${i.help ? i.help.replace(/([^.!?])$/, "$1.") : "The formula file asks for this."} ${about}${ranged && i.type !== "bool" && i.type !== "choice" ? ` from ${i.low} to ${i.high}` : ""}.`, input: true };
+    SPEC[k] = { name: k, type: "number", default: String(d), animatable: true };
+    if (ranged) LIMITS[k] = [i.low, i.high];
+    CHANS.push(k);
+  });
+  if (!CHANNELS[A.ch]) A.ch = "power";
+  if (S.doc) { syncCurves(); refresh(); }
+}
 export const A = { ch: "power", hidden: new Set(), locked: new Set() };  // the active channel; hidden and locked curves
 
 export const get = key => {

@@ -5,7 +5,8 @@ import { S, h, api, edit, touch, refresh, toast, complain, pick, num, bytes, dur
 import { Panel, number, select, check, text, path, note, buttons, custom } from "./controls.js";
 import { F, T, GRIDS, get, put, isAnim, isMoving, CHANS, anyMoves, meshMoves, setAnimated } from "./channels.js";
 import { fractalSettings, contentKey, isBaked, retryDraft } from "./viewport.js";
-import { P, channelRow, askKernel } from "./page_fractal.js";
+import { P, channelRow } from "./page_fractal.js";
+import { askKernel } from "./formula.js";
 import { jobBoxes } from "./jobs.js";
 import { meshExportPanel, exportMesh } from "./mesh_export.js";
 

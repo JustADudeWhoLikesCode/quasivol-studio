@@ -5,10 +5,12 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../mesh/fractalize.h"
 #include "expr.h"
+#include "inputs.h"
 
 namespace mb {
 
@@ -34,6 +36,7 @@ struct FrameParams {
   Formula formula = Formula::Standard;
   TrapMode trap = TrapMode::Origin;
   double trapRadius = 0.5;
+  std::vector<std::pair<std::string, double>> inputs;  // values for what a formula file declares, as far as they are set
 
   // Fractalize: used instead of the formula when mesh.path isn't empty
   MeshSettings mesh;
@@ -136,6 +139,7 @@ class ParamSet {
   std::string describe(const std::string& name) const;
 
   static const std::vector<ParamSpec>& specs();
+  // Also knows the inputs of formula files, which can have any name after "in_".
   static const ParamSpec* findSpec(const std::string& name);
   static void printHelp(bool full);
 

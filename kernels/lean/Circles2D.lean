@@ -5,6 +5,7 @@ With Fractalize a mesh, a formula is asked in the plane z = 0, and its lines bec
 Every step folds the plane into one square and turns it inside out at a circle. Power sets how
 strongly: try 2 to 3. The trap can be used as the height too (Height follows: The color pattern).
 
+input: float line_width = 0.004 [0, 0.05] How wide the lines are.
 suggested: power=2.4, iterations=9
 -/
 
@@ -25,6 +26,10 @@ structure Settings where
   standard : Bool := true
   trap : String := "origin"
   trapRadius : Float := 0.5
+  inputs : List (String × Float) := []  -- what the file declares with "input:"
+
+/-- An input by its name, such as `s.input "scale"`. 0 if it isn't declared. -/
+def Settings.input (s : Settings) (name : String) : Float := (s.inputs.lookup name).getD 0
 
 structure Orbit where
   step : Float        -- when the point escaped; -1 = never
@@ -50,7 +55,7 @@ def euler : Float := 2.718281828459045
 `near` is the smallest squared distance to the middle so far. -/
 def follow (s : Settings) : Nat → Float → Float → Float → Float → Orbit
   | 0, x, y, size, near =>
-    fromDistance s (least x.abs y.abs / size / 2 - 0.004) (least near.sqrt 1)
+    fromDistance s (least x.abs y.abs / size / 2 - s.input "line_width") (least near.sqrt 1)
   | left + 1, x, y, size, near =>
     let x := fold x
     let y := fold y
@@ -60,7 +65,8 @@ def follow (s : Settings) : Nat → Float → Float → Float → Float → Orbi
 
 /-- Without a mesh it is a plate. -/
 def iterate (s : Settings) (x y z : Float) : Orbit :=
-  if z.abs > 0.104 then fromDistance s (z.abs - 0.104) 1 else follow s s.maxSteps x y 1 huge
+  let plate := 0.1 + s.input "line_width"
+  if z.abs > plate then fromDistance s (z.abs - plate) 1 else follow s s.maxSteps x y 1 huge
 
 /-! The rest talks to QuasiVol Studio. -/
 
@@ -118,7 +124,7 @@ def parse (text : String) : Settings :=
       | "formula" => { s with standard := value == "standard" }
       | "trap" => { s with trap := value }
       | "trap_radius" => { s with trapRadius := toNumber value }
-      | _ => s
+      | _ => { s with inputs := (key, toNumber value) :: s.inputs }
     | _ => s
 
 partial def serve (input output : IO.FS.Stream) (s : Settings) : IO Unit := do

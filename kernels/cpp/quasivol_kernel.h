@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 #ifdef _WIN32
 #include <fcntl.h>
@@ -32,6 +33,15 @@ struct Settings {
   double julia_mix = 0, julia_x = 0, julia_y = 0, julia_z = 0;
   std::string formula = "standard", trap = "origin";
   double trap_radius = 0.5;
+  std::vector<std::pair<std::string, double>> inputs;  // what the file declares with "input:"
+
+  // An input by its name, such as p["scale"].
+  double operator[](const char* name) const {
+    for (const auto& i : inputs)
+      if (i.first == name) return i.second;
+    std::fprintf(stderr, "There is no input called %s. Declare it in a comment: input: float %s = 1\n", name, name);
+    std::exit(1);
+  }
 
   // Distance that the orbit trap measures at this step.
   double trapValue(double x, double y, double z) const {
@@ -84,7 +94,8 @@ inline std::FILE* const answersReady = answers();  // before main() begins
 using Iterate = Orbit (*)(const Settings&, double x, double y, double z);
 
 // degree: how fast orbits grow (2 for z^2). 0 uses the Power setting.
-inline int run(const char* name, Iterate iterate, double degree = 0) {
+// prepare: called whenever the settings change, before any point: the place to read inputs once.
+inline int run(const char* name, Iterate iterate, double degree = 0, void (*prepare)(const Settings&) = nullptr) {
 #ifdef _WIN32
   _setmode(0, _O_BINARY);
 #endif
@@ -97,6 +108,7 @@ inline int run(const char* name, Iterate iterate, double degree = 0) {
   while (read(&kind, 1) && read(&n, 4)) {
     if (kind == 'S') {
       std::string t(n, '\0');
+      p.inputs.clear();
       if (!read(&t[0], n)) break;
       for (size_t a = 0; a < t.size();) {
         const size_t b = std::min(t.find('\n', a), t.size()), e = t.find('=', a);
@@ -116,9 +128,11 @@ inline int run(const char* name, Iterate iterate, double degree = 0) {
           else if (k == "trap_radius") p.trap_radius = x;
           else if (k == "formula") p.formula = v;
           else if (k == "trap") p.trap = v;
+          else p.inputs.emplace_back(k, x);
         }
         a = b + 1;
       }
+      if (prepare) prepare(p);
       std::string r = std::string("ok=1\nname=") + name + "\n";
       if (degree > 0) r += "degree=" + std::to_string(degree) + "\n";
       const uint32_t m = uint32_t(r.size());

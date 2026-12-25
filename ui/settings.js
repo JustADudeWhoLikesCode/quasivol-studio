@@ -155,7 +155,7 @@ function sections() {
         P("cpp", path, { label: "C++ compiler", placeholder: "Found automatically" }), found(() => S.hello.tools.cpp, "No C++ compiler was found. Install Clang or GCC."),
         P("lean", path, { label: "Lean 4", placeholder: "Found automatically" }), found(() => S.hello.tools.lean, "Lean wasn't found. Install it with elan (see lean-lang.org)."),
         note(() => S.hello.trusted ? `${S.hello.trusted} formula file${S.hello.trusted === 1 ? " is" : "s are"} allowed to run without asking.` : "No formula files besides the included ones are allowed to run without asking."),
-        buttons([{ label: "Ask again for all of them", when: () => S.hello.trusted > 0, do: async () => { const r = await api("settings", { forget: ["trusted"] }); Object.assign(S.hello, r.found); redraw(); } }]),
+        buttons([{ label: "Ask again for all of them", when: () => S.hello.trusted > 0, do: async () => { const r = await api("settings", { forget: ["trusted", "followed"] }); Object.assign(S.hello, r.found); redraw(); } }]),
       ]),
       named("Code page", codeOptions()),
       named("Noise removal", [P("denoiser", path, { label: "Open Image Denoise library", placeholder: "Found automatically" }), found(() => S.hello.denoiser, "Open Image Denoise wasn't found, so noise can't be removed. The README explains how to add it."), note("A change here is used after the next start.")]),

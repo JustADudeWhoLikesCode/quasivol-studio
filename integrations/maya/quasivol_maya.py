@@ -215,10 +215,18 @@ def move(node, data, mode, value_attr=None, value=lambda x: x):
             continue
         for f, r in rows:
             cmds.setKeyframe(node, attribute=name, time=f, value=r[name], inTangentType="linear" if kind == "step" else kind, outTangentType=kind)
-    if value_attr and len({k["value"] for k in keys}) > 1:
-        shape, attr = value_attr.split(".")
-        for k in keys:
-            cmds.setKeyframe(shape, attribute=attr, time=k["frame"], value=value(k["value"]), inTangentType="linear" if kind == "step" else kind, outTangentType=kind)
+    if value_attr:
+        key_number(value_attr, [(k["frame"], value(k["value"])) for k in keys], mode)
+
+
+def key_number(where, keys, mode):
+    """Keyframes for one attribute, or its value if it stays the same."""
+    kind = {"linear": "linear", "constant": "step"}.get(mode, "auto")
+    shape, attr = where.split(".")
+    if len({v for _, v in keys}) == 1:
+        cmds.setAttr(where, keys[0][1])
+    for f, v in keys if len({v for _, v in keys}) > 1 else []:
+        cmds.setKeyframe(shape, attribute=attr, time=f, value=v, inTangentType="linear" if kind == "step" else kind, outTangentType=kind)
 
 
 def set_frame_rate(fps):
@@ -292,6 +300,9 @@ def import_scene(scene, name="QuasiVol"):
     set_values(shape, {"focalLength": c["focalLength"], "horizontalFilmAperture": c["sensorWidth"] * inch, "verticalFilmAperture": c["sensorWidth"] * inch * scene["output"]["height"] / scene["output"]["width"],
                        "filmFit": 1, "nearClipPlane": 0.01, "aiEnableDOF": c["depthOfField"], "aiFocusDistance": c["focusDistance"], "aiApertureSize": c["focalLength"] / c["fStop"] / 2 / 1000})
     move(node, c, mode, shape + ".focalLength")
+    if c.get("keys") and cmds.attributeQuery("aiFocusDistance", node=shape, exists=True):
+        key_number(shape + ".aiFocusDistance", [(k["frame"], k.get("focus") or c["focusDistance"]) for k in c["keys"]], mode)
+        key_number(shape + ".aiApertureSize", [(k["frame"], k["value"] / (k.get("fStop") or c["fStop"]) / 2 / 1000) for k in c["keys"]], mode)
     if cmds.upAxis(query=True, axis=True) == "y":
         cmds.setAttr(top + ".rotateX", -90)
     t = scene["timeline"]

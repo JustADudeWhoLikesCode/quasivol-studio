@@ -2,7 +2,7 @@
 import { home } from "./prefs.js";
 import { S, h, api, edit, emit, on, refresh, toast, complain, pick, baseName, dirName } from "./core.js";
 import { Panel, number, vector, select, check, text, path, color, note, buttons, custom, field } from "./controls.js";
-import { selected, transformOf, valueOf, setTransform, toggleObjectKey, objectState, fractalVolume, frameSoon, isBaked, View, toggleCamera, cameraToView, lightPlace, besideOthers, everythingInView, focusDepth } from "./viewport.js";
+import { selected, transformOf, valueOf, setTransform, toggleObjectKey, objectState, fractalVolume, frameSoon, isBaked, View, toggleCamera, cameraToView, cameraNow, fitCamera, lightPlace, besideOthers, everythingInView, focusDepth } from "./viewport.js";
 import { T } from "./channels.js";
 import { cleanRate } from "./time.js";
 
@@ -78,9 +78,9 @@ function drawList() {
 }
 
 // The diamond of an object. One keyframe holds its place, turn, size and main value together.
-const KEYED = { keyState: () => objectState(selected()), keyClick: () => toggleObjectKey(selected()) };
+const keyedRow = s => ({ keyState: () => objectState(s()), keyClick: () => toggleObjectKey(s()) });
 function transformRows(kinds) {
-  const s = selected, set = (k, v) => edit("t" + S.selection + k, () => setTransform(s(), { [k]: v })), K = KEYED;
+  const s = () => selected(kinds === "camera" ? kinds : undefined), id = () => kinds === "camera" ? kinds : S.selection, set = (k, v) => edit("t" + id() + k, () => setTransform(s(), { [k]: v })), K = keyedRow(s);
   return [
     vector({ ...K, label: "Position", step: 0.1, get: () => transformOf(s()).position, set: v => set("position", v) }),
     vector({ ...K, label: "Rotation", step: 1, when: () => s()?.o.kind !== "point", get: () => transformOf(s()).rotation, set: v => set("rotation", v) }),
@@ -88,6 +88,26 @@ function transformRows(kinds) {
     kinds === "volume" ? number({ ...K, label: "Size", min: 0.05, max: 5, step: 0.01, get: () => transformOf(s()).scale[0], set: v => { const c = transformOf(s()).scale, k = v / (c[0] || 1); set("scale", c.map(x => +(x * k).toFixed(5))); } }) : null,
     buttons([{ label: "", hint: "Remembers or forgets where this object is at this frame. With two or more keyframes it moves.", text: () => ({ key: "◆ Remove keyframe", loose: "◆ Keep as keyframe" })[objectState(s())] || "◇ Keyframe here", do: () => toggleObjectKey(s()) }, { label: "Clear keyframes", when: () => s()?.o.keys.length > 0, do: () => edit(null, () => { const o = s().o, t = structuredClone(transformOf(s())); o.keys = []; o.transform = t; }, true) }]),
   ];
+}
+// The camera has its own panel, on the Scene page and on the Render page.
+export function cameraPanel(o) {
+  const cam = () => selected("camera"), c = () => scene().camera, K = keyedRow(cam), f = (key, make, o) => field(c, key, make, { names: "camera." + key, ...o }), lens = (k, v) => edit("camera" + k, () => setTransform(cam(), {}, { [k]: v }));
+  return new Panel("Camera", [
+    buttons([{ label: "", hint: "Switches between your own view and what the camera sees, which is what gets rendered.", text: () => View.camera ? "Leave the camera" : "Look through it", do: toggleCamera }, { label: "Camera to view", off: () => View.camera, do: cameraToView }, { label: "Fit the volume", do: fitCamera }]),
+    check({ label: "Moves with the view", off: () => !View.camera, get: () => View.lock, set: v => { View.lock = v; refresh(); } }),
+    ...transformRows("camera"),
+    number({ ...K, label: "Focal length", unit: "mm", min: 10, max: 200, step: 1, digits: 2, hardMin: 1, get: () => cameraNow().focalLength, set: v => lens("value", v) }),
+    check({ label: "Depth of field", get: () => c().depthOfField, set: v => edit(null, () => {
+      c().depthOfField = v;
+      const usual = S.hello.defaults.scene.camera, now = cameraNow(), d = v && now.focusDistance === usual.focusDistance && focusDepth();
+      // Sharp at the nearest volume, and an opening that shows at this distance: a real lens would hardly blur something this large.
+      if (d) setTransform(cam(), {}, { focus: d, ...(now.fStop === usual.fStop ? { fStop: Math.max(0.1, +(now.focalLength / 1000 / (0.025 * d)).toFixed(2)) } : {}) });
+    }, true) }),
+    select({ label: "Focus on", options: () => [["", "Choose a volume…"], ...scene().volumes.map(v => [v.id, v.name])], off: () => !c().depthOfField, when: () => scene().volumes.length > 0, get: () => "", set: id => { const d = id && focusDepth(id); if (d) lens("focus", d); } }),
+    number({ ...K, label: "Focus distance", min: 0.1, max: 30, hardMin: 0.01, off: () => !c().depthOfField, get: () => cameraNow().focusDistance, set: v => lens("focus", v) }),
+    number({ ...K, label: "Lens opening (f-stop)", min: 0.1, max: 22, step: 0.1, hardMin: 0.05, off: () => !c().depthOfField, get: () => cameraNow().fStop, set: v => lens("fStop", v) }),
+    f("sensorWidth", number, { label: "Sensor width", unit: "mm", min: 1, slider: false, step: 1, adv: true }),
+  ], o);
 }
 export function scenePanels() {
   const s = selected(), env = () => scene().environment, out = [], mode = m => () => env().mode === m;
@@ -126,31 +146,15 @@ export function scenePanels() {
     out.push(new Panel("Light", [
       f("name", text, { label: "Name", structure: true }),
       f("kind", select, { label: "Kind", options: [["point", "Point"], ["spot", "Spot"], ["sun", "Sun"]], structure: true }),
-      number({ ...KEYED, label: "Brightness", min: 0, max: s.o.kind === "sun" ? 20 : 1000, step: s.o.kind === "sun" ? 0.1 : 1, digits: 2, get: () => valueOf(selected()), set: v => edit("power" + S.selection, () => setTransform(selected(), {}, v)) }),
+      number({ ...keyedRow(selected), label: "Brightness", min: 0, max: s.o.kind === "sun" ? 20 : 1000, step: s.o.kind === "sun" ? 0.1 : 1, digits: 2, get: () => valueOf(selected()), set: v => edit("power" + S.selection, () => setTransform(selected(), {}, { value: v })) }),
       f("color", color, { label: "Color" }),
       f("radius", number, { label: "Radius", min: 0, max: 2, when: () => l()?.kind !== "sun" }),
       f("spotAngle", number, { label: "Cone", min: 1, max: 175, step: 1, unit: "°", when: kind("spot") }), f("spotBlend", number, { label: "Soft edge", min: 0, max: 1, when: kind("spot") }),
       f("sunAngle", number, { label: "Sun size", min: 0, max: 20, step: 0.1, unit: "°", adv: true, when: kind("sun") }),
       ...transformRows("light"),
     ]));
-  } else if (S.selection === "camera") {
-    const c = () => scene().camera, f = (key, make, o) => field(c, key, make, { names: "camera." + key, ...o });
-    out.push(new Panel("Camera", [
-      buttons([{ label: "", hint: "Switches between your own view and what the camera sees, which is what gets rendered.", text: () => View.camera ? "Leave the camera" : "Look through it", do: toggleCamera }, { label: "Put it where I'm looking from", when: () => !View.camera, do: cameraToView }]),
-      check({ label: "Moves with the view", when: () => View.camera, get: () => View.lock, set: v => { View.lock = v; refresh(); } }),
-      number({ ...KEYED, label: "Focal length", unit: "mm", min: 10, max: 200, step: 1, digits: 2, hardMin: 1, get: () => valueOf(selected("camera")), set: v => edit("focal", () => setTransform(selected("camera"), {}, v)) }),
-      check({ label: "Depth of field", get: () => c().depthOfField, set: v => edit(null, () => {
-        c().depthOfField = v;
-        const d = v && c().focusDistance === S.hello.defaults.scene.camera.focusDistance && focusDepth();
-        // Sharp at the nearest volume, and an opening that shows at this distance: a real lens would hardly blur something this large.
-        if (d) { c().focusDistance = d; if (c().fStop === S.hello.defaults.scene.camera.fStop) c().fStop = Math.max(0.1, +(c().focalLength / 1000 / (0.025 * d)).toFixed(2)); }
-      }, true) }),
-      select({ label: "Focus on", options: () => [["", "Choose a volume…"], ...scene().volumes.map(v => [v.id, v.name])], off: () => !c().depthOfField, when: () => scene().volumes.length > 0, get: () => "", set: id => { const d = id && focusDepth(id); if (d) edit(null, () => { c().focusDistance = d; }); } }),
-      f("focusDistance", number, { label: "Focus distance", min: 0.1, max: 30, off: () => !c().depthOfField }), f("fStop", number, { label: "Lens opening (f-stop)", min: 0.1, max: 22, step: 0.1, off: () => !c().depthOfField }),
-      f("sensorWidth", number, { label: "Sensor width", unit: "mm", min: 1, slider: false, step: 1, adv: true }),
-      ...transformRows("camera"),
-    ]));
   }
   if (s && s.kind !== "camera") out.push(new Panel("Edit", [buttons([{ label: "Duplicate", do: duplicateObject }, { label: "Delete", do: removeObject }])], { open: false }));
+  out.push(cameraPanel({ open: S.selection === "camera" }));
   return out;
 }

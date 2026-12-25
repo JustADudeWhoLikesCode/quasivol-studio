@@ -418,11 +418,76 @@ def check_keyframes_and_checkboxes():
             core.S.selection = 'camera'; await at(10); v.toggleObjectKey(v.selected('camera')); await at(50); const cam = v.selected('camera'), x = () => v.transformOf(cam).position[0], x0 = x();
             core.edit(null, () => v.setTransform(cam, { position: [9, 0, 0] })); await rest(); out.object = [x(), v.objectState(cam), cam.o.keys.length]; await at(51); await at(50); out.objectBack = [x() === x0, v.objectState(cam)];
             core.edit(null, () => v.setTransform(cam, { position: [9, 0, 0] })); v.toggleObjectKey(cam); await rest(); out.objectKept = [x(), v.objectState(cam), cam.o.keys.length];
+            // focus: 8 at frame 10, 4 at 50, and between them on the way
+            core.edit(null, () => v.setTransform(cam, {}, { focus: 4, fStop: 1 })); v.toggleObjectKey(cam); await at(30); core.S.doc.scene.timeline.interpolation = 'linear'; const n = v.cameraNow(); out.focus = [n.focusDistance, +n.fStop.toFixed(3), core.S.doc.scene.camera.focusDistance];
+            document.querySelector('[data-page=scene]').click(); await rest(); core.S.selection = ''; core.emit('select'); await rest(); out.panel = [...document.querySelectorAll('.panel')].some(p => p.querySelector('summary')?.textContent === 'Camera');
             return out;""")
         want = {"moves": [8, "moves", 2], "typed": [4, "loose", 2], "left": [8, "moves", 2], "back": [8, "moves", 2], "kept": [5, "key", 3], "over": [6, "loose", 3], "undone": [5, "key", 3], "changed": [6, "key", 3], "removed": [8, "moves", 2],
-                "auto": [3, "key", 3], "off": ["0", "40", True, False], "on": ["40", False], "object": [9, "loose", 1], "objectBack": [True, "moves"], "objectKept": [9, "key", 2]}
+                "auto": [3, "key", 3], "off": ["0", "40", True, False], "on": ["40", False], "object": [9, "loose", 1], "objectBack": [True, "moves"], "objectKept": [9, "key", 2], "focus": [6, 1.9, 8], "panel": True}
         wrong = {k: (got.get(k), x) for k, x in want.items() if got.get(k) != x}
         need(not wrong, f"(is, should be): {wrong}")
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
+        s.close()
+
+
+def check_formula_files():
+    """A file as the fractal's source: what it declares becomes settings, and it only runs again by itself if that is allowed."""
+    if not browser.find():
+        raise Skip("needs Chrome, Chromium or Edge")
+    if subprocess.run([sys.executable, "-c", "import numpy"], capture_output=True).returncode != 0:
+        raise Skip("needs NumPy")
+    d = folder("formula files")
+    mine = os.path.join(d, "mine.py")
+    code = """# input: float size = 1 [0.5, 1.2] How large it is.
+# input: int sides = 3 [1, 6]
+# input: bool hollow = false
+# input: angle tilt = 90
+# input: vector move = 0, 0.1, 0 [-1, 1] Where it is.
+# input: choice kind = ball [ball, cube]
+from quasivol_kernel import np, from_distance, run
+def iterate(p, x, y, z):
+    assert abs(p.tilt - np.pi / 2) < 1e-9 and p.sides == round(p.sides) and p.move_y == 0.1
+    d = np.sqrt(x * x + y * y + z * z) if p.kind == 0 else np.maximum(np.maximum(abs(x), abs(y)), abs(z))
+    return from_distance(p, d - p.size, d)
+run(iterate)
+"""
+    open(mine, "w", encoding="utf8").write(code)
+    s, page = Server(), None
+    try:
+        voxels = [float(bake(os.path.join(d, f"v{i}_#.vdb"), "-r", "40", "-f", "1-2", "--engine=python", "--kernel=" + mine, *o)[1]["active_voxels"]) for i, o in enumerate(([], ["--in_size=0.6"], ["--in_kind=1"], ["--in_size=0.1", "--in_sides=2.4"]))]
+        need(voxels[1] < voxels[0] and voxels[2] > voxels[0], f"the inputs change nothing: {voxels}")
+        wrong = os.path.join(d, "wrong.py")
+        for line, says in (("input: float a", "value to begin with"), ("input: int power = 3", "every formula has"), ("input: choice c = x [y, z]", "isn't one of its options"), ("input: float a = 5 [1, 2]", "outside its own range"), ("input: flaot a = 1", "not 'flaot'")):
+            open(wrong, "w", encoding="utf8").write("# one\n# " + line + "\n")
+            p = run(EXE, "bake", "--engine=python", "--kernel=" + wrong, "-r", "24", "-o", os.path.join(d, "w.vdb"), ok=False)
+            need(p.returncode != 0 and says in p.stdout + p.stderr and "in line 2" in p.stdout + p.stderr, f"{line}: {(p.stdout + p.stderr)[-300:]}")
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
+        page.js("""const c = await import('/channels.js'), core = await import('/core.js'), f = await import('/formula.js'), rest = (t = 120) => new Promise(r => setTimeout(r, t));
+            const until = async (t, what) => { for (let i = 0; i < 150; i++) { if (t()) return; await rest(100); } throw new Error('waited for ' + what); };
+            Object.assign(window, { c, core, f, rest, until, row: l => [...document.querySelectorAll('.row')].find(r => r.offsetParent && r.querySelector('label')?.textContent === l) });""")
+        got = page.js(f"""const path = {json.dumps(mine)}, r = await core.api('kernel', {{ do: 'read', path }}); await core.api('kernel', {{ do: 'trust', path, text: r.text }});
+            const out = {{ before: !!row('File') }}; const s = row('Fractal from').querySelector('select'); s.value = 'file'; s.dispatchEvent(new Event('change')); await rest(); out.source = [!!row('File'), f.fromFile()];
+            f.chooseFile(path); await until(() => c.Inputs.list.length === 6, 'the inputs'); await until(() => core.S.draft.path && !core.S.draft.busy && !core.S.draft.wanted, 'a draft'); await rest();
+            out.rows = ['Size', 'Sides', 'Hollow', 'Tilt', 'Move y', 'Kind'].map(l => !!row(l)); out.values = ['size', 'sides', 'tilt', 'move_y'].map(n => c.valueAt('in_' + n)); out.auto = [f.Watch.follows, row('Autoupdate').querySelector('input').checked];
+            row('Size').querySelector('.dia').click(); await rest(); c.setFrame(60); c.setValue('in_size', 0.7); await rest(); out.loose = c.keyState('in_size'); row('Size').querySelector('.dia').click(); await rest(); out.keyed = [c.keyState('in_size'), c.C().in_size.keys.length];
+            const k = row('Kind').querySelector('select'); k.value = '1'; k.dispatchEvent(new Event('change')); await rest(); out.kind = core.S.doc.fractal.settings.in_kind;
+            await f.look(); return out;""")
+        want = {"before": False, "source": [True, True], "rows": [True] * 6, "values": [1, 3, 90, 0.1], "auto": [False, False], "loose": "loose", "keyed": ["key", 2], "kind": "1"}
+        need(got == want, f"{got} instead of {want}")
+        time.sleep(0.05)
+        open(mine, "w", encoding="utf8").write(code.replace("# input: int sides", "# input: float extra = 2\n# input: int sides"))
+        page.js("await until(() => f.Watch.changed, 'the change to be noticed'); await rest();")
+        need(page.js("return !c.CHANNELS.in_extra && [...document.querySelectorAll('.note.warn')].some(n => n.offsetParent && /has changed/.test(n.textContent))"), "the file ran again without Autoupdate")
+        page.js("f.runAgain(); await until(() => c.CHANNELS.in_extra, 'the new input'); await until(() => document.querySelector('dialog[open]'), 'the question'); document.querySelector('dialog[open] .actions button:last-child').click(); await rest(300);")
+        page.js("await f.follow(true); await rest();")
+        open(mine, "w", encoding="utf8").write(code.replace("size = 1", "size = 0.8"))
+        page.js("await until(() => !c.CHANNELS.in_extra, 'Autoupdate'); await rest(); if (document.querySelector('dialog[open]')) throw new Error('Autoupdate asks');")
+        keeps = page.js(f"const path = {json.dumps(os.path.join(d, 'p.quasi'))}; await core.api('save', {{ path, doc: core.S.doc }}); const o = await core.api('open', {{ path }}); return [o.doc.fractal.settings.in_kind, o.doc.fractal.curves.in_size.keys.length]")
+        need(keeps == ["1", 2], f"not saved: {keeps}")
         need(not page.errors, "\n".join(map(str, page.errors))[:800])
     finally:
         if page:

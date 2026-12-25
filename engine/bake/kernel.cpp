@@ -25,6 +25,7 @@
 #include "../platform/platform.h"
 #include "common.h"
 #include "fractal.h"
+#include "inputs.h"
 
 namespace mb {
 
@@ -34,6 +35,7 @@ std::vector<std::string> gCommand;                  // how to start the kernel; 
 std::vector<std::unique_ptr<qv::Process>> gIdle;    // started and waiting
 std::string gName;                                  // its file, for messages
 std::string gError;
+std::vector<KernelInput> gInputs;                   // what the file declares
 
 // A formula with an endless loop never answers, so a stopped bake would wait for it
 // forever. This ends the formulas that are still busy a moment after the stop.
@@ -158,6 +160,7 @@ bool prepareKernel(const KernelChoice& c, std::string& description, std::string&
   gCommand.clear();
   gIdle.clear();
   gError.clear();
+  gInputs.clear();
   description = "C++ (built in)";
   if (c.builtIn()) return true;
   const char* shipped = c.language == "python" ? "kernels/python/mandelbulb.py" : c.language == "lean" ? "kernels/lean/Mandelbulb.lean" : "kernels/cpp/mandelbulb.cpp";
@@ -165,6 +168,10 @@ bool prepareKernel(const KernelChoice& c, std::string& description, std::string&
   gName = qv::fileName(file);
   if (!qv::exists(file)) {
     err = "The formula " + file + " doesn't exist.";
+    return false;
+  }
+  if (std::string wrong; !parseInputs(qv::readText(file), gInputs, wrong)) {
+    err = "The formula " + gName + " has a mistake " + wrong;
     return false;
   }
   if (c.language == "python") {
@@ -249,6 +256,13 @@ std::unique_ptr<KernelClient> KernelClient::connect(const FractalSetup& s, doubl
   t += std::string("formula=") + (s.formula == Formula::Standard ? "standard" : "latitude") + "\n";
   t += std::string("trap=") + traps[int(s.trap)] + "\n";
   add("trap_radius", s.trapRadius);
+  for (const KernelInput& in : gInputs) {
+    const auto names = in.parts();
+    for (size_t i = 0; i < names.size(); i++) {
+      const auto set = std::find_if(s.inputs.begin(), s.inputs.end(), [&](const auto& v) { return v.first == names[i]; });
+      add(names[i].c_str(), in.given(set == s.inputs.end() ? in.value[i] : set->second));
+    }
+  }
   std::string msg = "S";
   uint32_t n = uint32_t(t.size());
   msg.append(reinterpret_cast<const char*>(&n), 4);

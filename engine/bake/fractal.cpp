@@ -246,7 +246,7 @@ std::shared_ptr<const ReliefPicture> picture(const FrameParams& fp, ReliefPart p
   if (own) {
     key.power = fp.power, key.iterations = fp.iterations, key.bailout = fp.bailout, key.thetaPhase = fp.thetaPhase, key.phiPhase = fp.phiPhase;
     key.juliaMix = fp.juliaMix, key.juliaX = fp.juliaX, key.juliaY = fp.juliaY, key.juliaZ = fp.juliaZ;
-    key.formula = fp.formula, key.trap = fp.trap, key.trapRadius = fp.trapRadius;
+    key.formula = fp.formula, key.trap = fp.trap, key.trapRadius = fp.trapRadius, key.inputs = fp.inputs;
   }
   static std::mutex m;
   static std::vector<std::pair<FrameParams, std::shared_ptr<const ReliefPicture>>> kept;
@@ -321,6 +321,7 @@ FractalSetup FractalSetup::from(const FrameParams& fp, double voxelSize) {
   s.formula = fp.formula;
   s.trap = fp.trap;
   s.trapRadius = fp.trapRadius;
+  s.inputs = fp.inputs;
   s.edgeWidth = fp.edge * voxelSize;
   s.glowRadius = fp.glowRadius;
   if (!fp.mesh.path.empty()) s.mesh = fractalizer(fp, voxelSize);

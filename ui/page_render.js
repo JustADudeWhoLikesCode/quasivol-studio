@@ -6,6 +6,7 @@ import { T } from "./channels.js";
 import { liveScene, ensureDraft, isBaked, fractalVolume, View, frameSelected, cameraToView, toggleCamera, fitCamera } from "./viewport.js";
 import { bake } from "./page_bake.js";
 import { jobBoxes } from "./jobs.js";
+import { cameraPanel } from "./page_scene.js";
 import { materialOf } from "./materials.js";
 import { fitNodes, resetMaterial, useMaterial, materialChoices, addMenu, materialVolume } from "./nodes.js";
 
@@ -27,7 +28,7 @@ export async function render({ estimate } = {}) {
     }
     if (!(await folder())) return;
     await ensureDraft();
-    const s = liveScene(), o = s.output;
+    const s = liveScene(true), o = s.output;
     let again = false;
     if (!estimate) {
       // A stopped render goes on; pictures of something else are not taken for this one.
@@ -90,6 +91,7 @@ export function renderPanels(defaults) {
       o("saveRawEXR", check, { label: "Also save the image before denoising (EXR)", adv: true }), o("overwrite", check, { label: "Replace existing images", adv: true }), o("reuseIdentical", check, { label: "Copy frames that would look the same", adv: true }),
       o("checkpointSeconds", number, { label: "Save progress every", none: 0, some: 60, min: 0, slider: false, step: 10, whole: true, unit: "s", adv: true }),
     ]),
+    !defaults && cameraPanel({ open: false }),
     new Panel("Quality", [
       r("samples", number, { label: "Most samples", min: 16, max: 2048, step: 16, whole: true, hardMin: 1 }),
       r("noiseThreshold", number, { label: "Stop when noise is below", min: 0.001, max: 0.1, step: 0.001, isOn: () => R().adaptive, flip: v => edit(null, () => { R().adaptive = v; }) }),

@@ -157,7 +157,7 @@ class Studio {
   // What is in use, and what was kept as the defaults for the next start. The
   // app's own memory (recent files and so on) is always kept.
   Json settings_ = Json::object(), kept_ = Json::object();
-  static bool isMemory(const std::string& k) { return k == "recent" || k == "trusted" || k == "advanced" || k == "layout"; }
+  static bool isMemory(const std::string& k) { return k == "recent" || k == "trusted" || k == "followed" || k == "advanced" || k == "layout"; }
   static constexpr const char* kToolVariables[] = {"QUASIVOL_PYTHON", "CXX", "QUASIVOL_LEAN", "QUASIVOL_OIDN"};
   std::map<std::string, std::string> toolsBefore_;
   std::mutex previewLock_;
@@ -332,7 +332,7 @@ class Studio {
       {
         std::lock_guard<std::mutex> l(m_);
         for (const auto& [k, v] : in["change"].members()) {
-          if (k == "trusted" || k == "recent") continue;
+          if (k == "trusted" || k == "followed" || k == "recent") continue;
           if (v.isNull()) settings_.erase(k);
           else settings_.set(k, v);
         }
@@ -478,7 +478,7 @@ class Studio {
     for (const auto& p : s["recent"].items())
       if (exists(p.string())) recent.push(p);
     s.set("recent", recent);
-    s.erase("trusted");
+    s.erase("trusted"), s.erase("followed");
     j.set("settings", s);
     Json k = Json::object();
     for (const auto& [n, v] : kept_.members())
@@ -503,8 +503,16 @@ class Studio {
   }
 
   // ---- formulas in other languages are programs, so they need the user's word
+  // Files that the person lets run again whenever they change.
+  bool follows(const std::string& path) {
+    std::lock_guard<std::mutex> l(m_);
+    for (const auto& f : settings_["followed"].items())
+      if (f.string() == path) return true;
+    return false;
+  }
   bool trusted(const std::string& path, const std::string& text) {
     if (isInside(path, resource("kernels"))) return true;
+    if (follows(path)) return true;
     const std::string h = hashText(text);
     std::lock_guard<std::mutex> l(m_);
     for (const auto& t : settings_["trusted"].items())
@@ -630,6 +638,23 @@ class Studio {
     return Json::object().set("path", path).set("seconds", now() - t).set("said", said);
   }
 
+  // The settings that a formula declares, or what is wrong with them.
+  static Json inputsOf(const std::string& text) {
+    std::vector<mb::KernelInput> all;
+    std::string err;
+    Json out = Json::array();
+    if (!mb::parseInputs(text, all, err)) return Json::object().set("problem", err).set("list", out);
+    for (const mb::KernelInput& i : all) {
+      Json names = Json::array(), values = Json::array(), options = Json::array();
+      for (const auto& n : i.parts()) names.push(n);
+      for (const double v : i.value) values.push(v);
+      for (const auto& o : i.options) options.push(o);
+      Json j = Json::object().set("type", mb::inputTypeName(i.type)).set("name", i.name).set("names", names).set("value", values).set("options", options).set("help", i.help);
+      if (i.ranged) j.set("low", i.low).set("high", i.high);
+      out.push(j);
+    }
+    return Json::object().set("list", out);
+  }
   static void onlyCode(const std::string& path) {
     const std::string e = fileExt(path);
     if (e != "py" && e != "cpp" && e != "cc" && e != "cxx" && e != "lean") throw Error(fileName(path) + " isn't a Python, C++ or Lean file.");
@@ -644,7 +669,7 @@ class Studio {
       const std::string t = readText(path, &ok);
       if (!ok) throw Error("The file " + fileName(path) + " can't be opened.");
       if (t.find('\0') != std::string::npos) throw Error(fileName(path) + " isn't a text file.");
-      return Json::object().set("text", t).set("path", path).set("bundled", isInside(path, resource("kernels"))).set("trusted", trusted(path, t));
+      return Json::object().set("text", t).set("path", path).set("inputs", inputsOf(t)).set("bundled", isInside(path, resource("kernels"))).set("trusted", trusted(path, t));
     }
     if (act == "save") {
       const std::string text = in["text"].string("");
@@ -673,6 +698,20 @@ class Studio {
       Json k;
       std::string err;
       return Json::parse(readText(kept), k, err) && k.isObject() ? k : Json::object();
+    }
+    if (act == "stamp") return Json::object().set("stamp", stampOf(path)).set("missing", !exists(path)).set("follows", follows(path));
+    if (act == "follow") {
+      onlyCode(path);
+      const std::string text = readText(path);
+      if (in["on"].boolean() && !trusted(path, text)) return Json::object().set("ask", "kernel").set("engine", in["engine"].string("")).set("path", path).set("text", text);
+      std::lock_guard<std::mutex> l(m_);
+      Json kept = Json::array();
+      for (const auto& f : settings_["followed"].items())
+        if (f.string() != path && kept.size() < 200) kept.push(f);
+      if (in["on"].boolean()) kept.push(path);
+      settings_.set("followed", kept);
+      saveSettings();
+      return Json::object();
     }
     if (act == "trust") {
       bool ok = false;

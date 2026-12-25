@@ -92,6 +92,8 @@ main { flex: 1; display: flex; min-height: 0; }
 #pic { position: absolute; }
 #over { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 #view:focus-visible { outline-offset: -2px; }
+#cam_menu { position: absolute; z-index: 3; display: grid; gap: 1px; min-width: 150px; padding: 4px; background: var(--panel); border: 1px solid var(--accent); } #cam_menu.hidden { display: none; }
+#cam_menu b { padding: 2px 8px 4px; font-size: 11px; color: var(--muted); font-weight: 500; } #cam_menu button { text-align: left; border-color: transparent; background: none; } #cam_menu button:hover { background: var(--accent); color: var(--on-accent); } #cam_menu button[aria-pressed=true]::after { content: " ✓"; }
 .msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; padding: 10px 16px; background: rgba(15, 18, 14, .92); color: #eef2ee; max-width: min(520px, 90%); text-align: center; pointer-events: none; overflow-wrap: anywhere; }
 .msg code { display: block; margin-top: 6px; padding: 6px 8px; background: rgba(0, 0, 0, .35); text-align: left; white-space: pre-wrap; } .msg button { display: block; margin: 10px auto 0; pointer-events: auto; }
 #sk_film { position: absolute; left: 0; right: 0; bottom: 10px; margin: 0; text-align: center; color: #c8ffb8; pointer-events: none; }
@@ -177,6 +179,7 @@ dialog .rows > .row:not(:has(> .gate)):not(.check), dialog .content > .row:not(.
 .row.wide { grid-template-columns: 14px minmax(0, 1fr); } .row.wide > :nth-child(n + 3) { grid-column: 1 / -1; }
 .row.check { grid-template-columns: 14px minmax(0, 1fr); }
 .row .hint { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 12px; }
+.note.warn { color: var(--loose); }
 .note.bad, .hint.bad { color: var(--bad) !important; }
 .numrow { display: flex; gap: 6px; align-items: center; }
 .numrow input[type=range] { flex: 1; }

@@ -3,6 +3,14 @@
 
 // Settings, by their label. "Panel/Label" is for labels that mean different things in different panels.
 export const HINTS = {
+  "Fractal from": "The app's own formula, or a Python, C++ or Lean file that calculates the shape.",
+  "File": "The code that calculates the fractal. Included files stay as they are; open your own to change it.",
+  "Run it again": "Calculates the fractal with the file as it is now.",
+  "Autoupdate": "Runs your file again by itself whenever it changes. Only for files of your own that you trust.",
+  "Declare an input": "Writes a line that gives this file a setting in the app, with a type, a first value and a range.",
+  "Camera to view": "Puts the camera where you are looking from now, so the picture shows what you see.",
+  "Fit the volume": "Moves the camera closer or farther until all volumes are in the picture.",
+  "Moves with the view": "While you look through the camera, turning and zooming the view moves the camera itself.",
   "Compress the file": "Makes the volume file smaller without losing anything. Every program that reads VDB files can open it.",
   "Automatic keyframes": "While on, changing something that moves makes a keyframe by itself. Off, you click its diamond.",
   // Fractal: shape
@@ -346,6 +354,8 @@ export const HINTS = {
 // Commands in menus, buttons and the list of shortcuts, by "area:name".
 // The headings of the panels.
 export const PANEL_HINTS = {
+  "Source": "Where the fractal comes from: made in the app, or calculated by a code file.",
+  "Inputs of the file": "The settings that the code file asks for, each with its own type and range.",
   "Formula": "The open file, and which formula the fractal uses.", "Values": "The settings that this formula reads. They are the same as on the Fractal page.",
   "Names you can use": "What a formula can read from the settings.", "Included formulas": "Formulas that come with the app, to read and to start from.", "Editor": "How the code looks and runs.", "Code page": "How the code looks and runs on the Code page.",
   "Shape": "Which fractal it is, and the numbers that form it.",
@@ -541,6 +551,7 @@ export const COMMAND_HINTS = {
 
 // Fixed parts of the window, by id: a command, or a text.
 export const PARTS = {
+  cam_here: "Puts the camera where you are looking from now.", cam_look: "Switches between your own view and the camera's.", cam_lock: "Turning and zooming the view moves the camera itself.", cam_key: "Remembers the camera's place, turn and lens at this frame.",
   cb_run: "code:run", cb_new: "code:new", cb_open: "code:open", cb_save: "code:save", cb_find: "code:replace", cb_stop: "code:stop", cb_line: "Shows the line with the mistake.",
   cs_new: "code:new", cs_open: "code:open", cf_find: "What to find. Enter goes to the next one, Shift + Enter to the one before.", cf_with: "What to put in its place. Enter replaces one.",
   cf_case: "Tell apart capital and small letters.", cf_prev: "code:previous", cf_next: "code:next", cf_one: "Replaces the one that is selected and goes to the next.", cf_all: "Replaces all of them.", cf_close: "Closes the search. Esc does the same.",

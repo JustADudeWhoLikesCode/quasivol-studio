@@ -4,6 +4,8 @@
 // Every step folds the plane into one square and turns it inside out at a circle. Power sets how
 // strongly: try 2 to 3. The trap can be used as the height too (Height follows: The color pattern).
 //
+// input: float line_width = 0.004 [0, 0.05] How wide the lines are.
+//
 // suggested: power=2.4, iterations=9
 #include "quasivol_kernel.h"
 
@@ -20,7 +22,7 @@ static Orbit iterate(const Settings& p, double x, double y, double z) {
   }
   const double line = std::min(std::fabs(x), std::fabs(y)) / size / 2;
   const double plate = std::max(line, std::fabs(z) - 0.1);  // without a mesh it is a plate
-  return fromDistance(p, plate - 0.004, std::min(std::sqrt(near), 1.0));
+  return fromDistance(p, plate - p["line_width"], std::min(std::sqrt(near), 1.0));
 }
 
 int main() { return run("Circles in circles (flat, C++)", iterate, 2); }

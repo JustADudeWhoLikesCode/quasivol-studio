@@ -6,18 +6,18 @@ import { F, get, put, hasMesh } from "./channels.js";
 import { home, pref } from "./prefs.js";
 import { provide } from "./shortcuts.js";
 import { retryDraft, stopDraft, isBaked } from "./viewport.js";
-import { custom_, kernelPath, suggest, wraps, forgetText } from "./page_fractal.js";
+import { wraps } from "./page_fractal.js";
+import { fromFile, filePath, suggest, forgetText, languageOf, TYPES } from "./formula.js";
 
 export const LANGS = [["python", "Python"], ["cpp", "C++"], ["lean", "Lean 4"]];
-const EXT = { python: "py", cpp: "cpp", lean: "lean" }, TYPES = ["py", "cpp", "cc", "cxx", "lean"];
-const languageOf = name => ({ py: "python", lean: "lean", cpp: "cpp", cc: "cpp", cxx: "cpp" })[name.split(".").pop().toLowerCase()];
+const EXT = { python: "py", cpp: "cpp", lean: "lean" };
 const nameOf = l => LANGS.find(x => x[0] === l)[1];
 
 // An open file. saved: the text in the file, or null as long as there is none.
 let files = [], active = null, started = 0, sought = "";
 export const file = () => active;
 export const changed = f => f.saved === null || f.ed.text !== f.saved;
-export const inUse = f => !!f && custom_() && !!f.path && f.path === kernelPath();
+export const inUse = f => !!f && fromFile() && !!f.path && f.path === filePath();
 
 function add({ path = "", name = baseName(path), text = "", saved = null, bundled = false, trusted = true }) {
   const f = { path, name, saved, bundled, trusted, ran: null };
@@ -74,7 +74,7 @@ async function dropped(list) {
 export const included = () => S.hello.kernels.map(k => ({ ...k, title: k.name.replace(/\.\w+$/, "").replace(/_/g, " ").replace(/^./, c => c.toUpperCase()) }));
 export async function newCode(language, like) {
   if (!language) {
-    const l = h("select", { "aria-label": "Language" }, LANGS.map(([v, t]) => new Option(t, v, false, v === (active?.ed.language || (custom_() ? get("engine") : "python"))))), from = h("select", { "aria-label": "Start from" }), name = h("input", { type: "text", value: "my_formula", spellcheck: false, "aria-label": "Name" });
+    const l = h("select", { "aria-label": "Language" }, LANGS.map(([v, t]) => new Option(t, v, false, v === (active?.ed.language || (fromFile() ? get("engine") : "python"))))), from = h("select", { "aria-label": "Start from" }), name = h("input", { type: "text", value: "my_formula", spellcheck: false, "aria-label": "Name" });
     const about = h("p", { class: "note" }), fill = () => {
       const t = S.hello.tools[l.value]; from.replaceChildren(...included().filter(k => k.language === l.value).map(k => new Option(k.title, k.path, false, /^mandelbulb/i.test(k.name))), new Option("An empty file", ""));
       about.textContent = t ? "" : { python: "Python 3 with NumPy wasn't found on this computer, so it can't run yet. You find it at python.org.", cpp: "No C++ compiler was found on this computer, so it can't run yet.", lean: "Lean wasn't found on this computer, so it can't run yet. You find it at lean-lang.org." }[l.value];
@@ -182,8 +182,8 @@ export async function enterCode() {
 }
 // The formula of the open project, if it has one of its own.
 export async function showUsed() {
-  if (S.page !== "code" || !custom_()) return;
-  const path = kernelPath();
+  if (S.page !== "code" || !fromFile()) return;
+  const path = filePath();
   if (path && active?.path !== path) await openCode(path).catch(complain);
 }
 on("loaded", () => { for (const f of files) f.ran = null; if (begun) showUsed(); });

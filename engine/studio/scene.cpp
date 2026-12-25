@@ -49,43 +49,41 @@ msl::float4x4 VolumeObject::matrix(V3 baked) const {
 // ------------------------------------------------------------------ keyframes
 
 namespace {
-template <class T, class Get>
-void applyKeys(T& o, float frame, KeyCurve mode, Get value) {
-  const std::vector<Key>& keys = o.keys;
-  if (keys.empty()) return;
-  auto use = [&](const Key& k) { const Key c = k; o.transform = c.transform, value(o) = c.value; };
-  if (frame <= float(keys.front().frame)) return use(keys.front());
-  if (frame >= float(keys.back().frame)) return use(keys.back());
+// One number of the keyframes at a frame.
+template <class Get>
+float keyed(const std::vector<Key>& keys, float frame, KeyCurve mode, Get get) {
+  if (frame <= float(keys.front().frame)) return get(keys.front());
+  if (frame >= float(keys.back().frame)) return get(keys.back());
   size_t i = 0;
   while (i + 1 < keys.size() && float(keys[i + 1].frame) <= frame) i++;
   const Key &a = keys[i], &b = keys[i + 1];
-  if (mode == KeyCurve::constant) return use(a);
+  const float y1 = get(a), y2 = get(b);
+  if (mode == KeyCurve::constant) return y1;
   const float span = float(b.frame - a.frame), t = (frame - float(a.frame)) / span;
-  const bool hasP = i > 0, hasN = i + 2 < keys.size();
-  const Key &p = hasP ? keys[i - 1] : a, &n = hasN ? keys[i + 2] : b;
+  if (mode == KeyCurve::linear) return y1 + (y2 - y1) * t;
   // Cubic through neighbouring keys; tangents flatten at the ends and at
   // reversals so motion never overshoots a key.
-  auto f = [&](float y0, float y1, float y2, float y3) {
-    if (mode == KeyCurve::linear) return y1 + (y2 - y1) * t;
-    const float d = (y2 - y1) / span;
-    auto tangent = [](float before, float after, float sb, float sa) {
-      return before * after <= 0 ? 0.f : (sb + sa) * 3 / ((2 * sa + sb) / before + (sa + 2 * sb) / after);
-    };
-    const float s0 = float(a.frame - p.frame), s1 = float(n.frame - b.frame);
-    const float m1 = hasP ? tangent((y1 - y0) / s0, d, s0, span) : 0;
-    const float m2 = hasN ? tangent(d, (y3 - y2) / s1, span, s1) : 0;
-    const float t2 = t * t, t3 = t2 * t;
-    return y1 * (2 * t3 - 3 * t2 + 1) + m1 * span * (t3 - 2 * t2 + t) + y2 * (3 * t2 - 2 * t3) + m2 * span * (t3 - t2);
+  const float d = (y2 - y1) / span;
+  auto tangent = [](float before, float after, float sb, float sa) {
+    return before * after <= 0 ? 0.f : (sb + sa) * 3 / ((2 * sa + sb) / before + (sa + 2 * sb) / after);
   };
-  auto v = [&](V3 Transform::*m) {
-    V3 r;
-    for (int k = 0; k < 3; k++) r[k] = f((p.transform.*m)[k], (a.transform.*m)[k], (b.transform.*m)[k], (n.transform.*m)[k]);
-    return r;
-  };
-  const Transform r{v(&Transform::position), v(&Transform::rotation), v(&Transform::scale)};
-  const float x = f(p.value, a.value, b.value, n.value);
-  o.transform = r;
-  value(o) = x;
+  float m1 = 0, m2 = 0;
+  if (i > 0) {
+    const float s0 = float(a.frame - keys[i - 1].frame);
+    m1 = tangent((y1 - get(keys[i - 1])) / s0, d, s0, span);
+  }
+  if (i + 2 < keys.size()) {
+    const float s1 = float(keys[i + 2].frame - b.frame);
+    m2 = tangent(d, (get(keys[i + 2]) - y2) / s1, span, s1);
+  }
+  const float t2 = t * t, t3 = t2 * t;
+  return y1 * (2 * t3 - 3 * t2 + 1) + m1 * span * (t3 - 2 * t2 + t) + y2 * (3 * t2 - 2 * t3) + m2 * span * (t3 - t2);
+}
+Transform keyedTransform(const std::vector<Key>& keys, float frame, KeyCurve mode) {
+  Transform r;
+  for (V3 Transform::*part : {&Transform::position, &Transform::rotation, &Transform::scale})
+    for (int k = 0; k < 3; k++) (r.*part)[k] = keyed(keys, frame, mode, [&](const Key& q) { return (q.transform.*part)[k]; });
+  return r;
 }
 }  // namespace
 
@@ -93,10 +91,17 @@ Scene Scene::at(int frame) const {
   Scene s = *this;
   const float f = float(frame);
   const KeyCurve m = timeline.interpolation;
-  static float unused;
-  for (auto& v : s.volumes) applyKeys(v, f, m, [](VolumeObject&) -> float& { return unused; });
-  for (auto& l : s.lights) applyKeys(l, f, m, [](LightObject& o) -> float& { return o.power; });
-  applyKeys(s.camera, f, m, [](CameraObject& o) -> float& { return o.focalLength; });
+  const auto value = [](const Key& k) { return k.value; };
+  for (auto& v : s.volumes)
+    if (!v.keys.empty()) v.transform = keyedTransform(v.keys, f, m);
+  for (auto& l : s.lights)
+    if (!l.keys.empty()) l.transform = keyedTransform(l.keys, f, m), l.power = keyed(l.keys, f, m, value);
+  if (CameraObject& c = s.camera; !c.keys.empty()) {
+    const float focus = c.focusDistance, stop = c.fStop;
+    c.transform = keyedTransform(c.keys, f, m), c.focalLength = keyed(c.keys, f, m, value);
+    c.focusDistance = keyed(c.keys, f, m, [&](const Key& k) { return k.focus > 0 ? k.focus : focus; });
+    c.fStop = keyed(c.keys, f, m, [&](const Key& k) { return k.fStop > 0 ? k.fStop : stop; });
+  }
   s.timeline.current = frame;
   return s;
 }
@@ -269,7 +274,7 @@ struct Writer {
 
 #define F(name) v(#name, o.name)
 template <class V> void visit(V& v, Transform& o) { F(position); F(rotation); F(scale); }
-template <class V> void visit(V& v, Key& o) { F(frame); F(transform); F(value); }
+template <class V> void visit(V& v, Key& o) { F(frame); F(transform); F(value); F(focus); F(fStop); }
 template <class V> void visit(V& v, VolumeObject& o) {
   F(id); F(name); F(path); F(visible); F(transform); F(origin); F(undoBakedRotation); F(keys); F(graph);
   F(interpolation); F(precision); F(frameOffset); F(sequenceEnd);

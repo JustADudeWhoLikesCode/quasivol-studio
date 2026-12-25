@@ -2,7 +2,7 @@
 import { home, pref, setPref } from "./prefs.js";
 import { S, $, h, api, edit, touch, refresh, remember, tip, dialog, toast, complain, pick, num, bytes, duration, baseName, dirName, on, emit, bind, quietly } from "./core.js";
 import { Panel, number, select, check, text, path, note, buttons, custom, gateOf, paintKey } from "./controls.js";
-import { F, C, T, A, CHANNELS, SPEC, get, put, chanText, valueAt, isMoving, isAnim, errorOf, keyAt, toggleKey, bakeChannel, setValue, setText, setAnimated, round4, syncCurves, within, limitText, leavesLimits, hasMesh, NEUTRAL, isOff, offValue, switchSetting, keyState } from "./channels.js";
+import { F, C, T, A, CHANNELS, SPEC, Inputs, inputLabel, get, put, chanText, valueAt, isMoving, isAnim, errorOf, keyAt, toggleKey, bakeChannel, setValue, setText, setAnimated, round4, syncCurves, within, limitText, leavesLimits, hasMesh, NEUTRAL, isOff, offValue, switchSetting, keyState } from "./channels.js";
 import { fractalSettings, contentKey, isBaked, fractalVolume, frameSoon, retryDraft } from "./viewport.js";
 import { bakeCurve, curveText, tidy } from "./curves.js";
 import { lookFrom } from "./sketch.js";
@@ -10,6 +10,7 @@ import { fitView } from "./graph.js";
 import { editorOf, showEditor } from "./layout.js";
 import { openGuide } from "./guide.js";
 import { cleanRate } from "./time.js";
+import { fromFile, filePath, fileChoices, chooseFile, openFile, setSource, reads, inputProblem, ownFile, Watch, runAgain, follow } from "./formula.js";
 
 // A setting that can move: slider, number, a diamond for keyframes, and a
 // button to type a formula instead.
@@ -51,53 +52,9 @@ function movingRow(key, more = {}) {
   } };
 }
 export const P = key => ({ names: "settings." + key, get: () => get(key), set: v => edit("p" + key, () => { put(key, v); syncCurves(); }), about: SPEC[key]?.help });
-const LANG = { cpp: "C++", python: "Python", lean: "Lean" };
-export const custom_ = () => get("engine") !== "cpp" || !!get("kernel");
-
 // The same setting as a plain number, for the defaults of new projects.
 const still = (key, more = {}) => { const c = CHANNELS[key]; return number({ label: c.label, min: c.min, max: c.max, step: c.step, unit: c.unit, adv: c.adv, hint: c.hint, ...more, get: () => +get(key), set: v => edit(null, () => put(key, String(within(key, v)))) }); };
 export const channelRow = defaults => (defaults ? still : movingRow);
-
-// ---------- formulas in files ----------
-// Values a formula looks good with, as long as nothing was changed by hand. Those of the one before go back.
-export function suggest(path, best = own().find(k => k.path === path)?.suggested || {}) {
-  const before = S.suggested || {};
-  for (const k of new Set([...Object.keys(before), ...Object.keys(best)])) if (SPEC[k] && !isMoving(k) && [SPEC[k].default, String(before[k])].includes(String(get(k)))) put(k, k in best ? String(best[k]) : "");
-  S.suggested = best;
-}
-// Which settings a formula reads. They reach it by name, so its text tells.
-const texts = new Map();
-export const forgetText = path => texts.delete(path);
-export const kernelPath = () => get("kernel") || own().find(k => /^mandelbulb\./i.test(k.name))?.path;
-function kernelText() {
-  const path = kernelPath();
-  if (!path) return "";
-  if (!texts.has(path)) { texts.set(path, ""); api("kernel", { do: "read", path }).then(k => { texts.set(path, k.text); refresh(); }, () => {}); }
-  return texts.get(path);
-}
-const NAMED = { iterations: /iterations|max_?steps/i, julia_x: /julia_?x/i, julia_y: /julia_?y/i, julia_z: /julia_?z/i, julia_mix: /julia_?mix/i, power: /power/i, phi_phase: /phi_?phase/i, theta_phase: /theta_?phase/i, bailout: /bailout/i };
-const LOOP = ["iterations", "bailout", "julia_x", "julia_y", "julia_z", "julia_mix"];  // read by escape_time() in Python
-export function reads(key) {
-  const text = custom_() ? kernelText() : "";
-  if (!text || !NAMED[key] || isMoving(key)) return true;
-  const loop = get("engine") === "python" && /\bescape_time\(/.test(text), has = k => NAMED[k].test(text) || (loop && LOOP.includes(k));
-  // With a blend, the three Julia numbers only count once it is above 0.
-  if (/^julia_[xyz]$/.test(key) && has("julia_mix")) return get("julia") || isMoving("julia_mix") || valueAt("julia_mix") > 0;
-  return has(key);
-}
-const unread = () => ["power", "iterations", "phi_phase", "theta_phase", "bailout"].filter(k => !reads(k)).map(k => CHANNELS[k].label);
-const own = () => S.hello.kernels.filter(k => k.language === get("engine"));
-let asking = false;
-export async function askKernel(r) {
-  if (asking) return false;
-  asking = true;
-  const area = h("textarea", { class: "code", readOnly: true, value: r.text, "aria-label": "Formula" });
-  const yes = await dialog("Run this formula?", [h("p", {}, `“${baseName(r.path)}” is a ${LANG[r.engine] || ""} program that came with a project or was changed outside this app. It can do anything you can do on this computer. Run it only if you trust where it comes from.`), area], [["Don't run", false, "primary"], ["I trust it, run it", true]], { wide: true });
-  asking = false;
-  if (!yes) return false;
-  try { await api("kernel", { do: "trust", path: r.path, text: r.text }); retryDraft(); return true; } catch (e) { complain(e); return false; }
-}
-on("ask-kernel", askKernel);
 
 // ---------- cube ----------
 const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-6);
@@ -275,31 +232,47 @@ function meshPanel(defaults) {
 
 // defaults: for the settings panel, without the parts that need a project.
 // Which program calculates, or what is missing.
-export const toolNote = o => note(() => { const e = get("engine"), t = S.hello.tools[e]; return !custom_() ? "" : t ? `Uses ${t}. ${e === "python" ? "Python needs NumPy and is slower than C++." : e === "lean" ? "Compiled the first time, then reused." : "Compiled the first time, then reused."}` : { python: "Python 3 wasn't found. Install it from python.org, with NumPy.", cpp: "No C++ compiler was found. Install Clang or GCC.", lean: "Lean wasn't found. Install it with elan (see lean-lang.org)." }[e]; }, o);
+export const toolNote = o => note(() => { const e = get("engine"), t = S.hello.tools[e]; return !fromFile() ? "" : t ? `Uses ${t}. ${e === "python" ? "Python needs NumPy and is slower than C++." : e === "lean" ? "Compiled the first time, then reused." : "Compiled the first time, then reused."}` : { python: "Python 3 wasn't found. Install it from python.org, with NumPy.", cpp: "No C++ compiler was found. Install Clang or GCC.", lean: "Lean wasn't found. Install it with elan (see lean-lang.org)." }[e]; }, o);
+// Where the fractal comes from: the formula in the app, or a file that calculates it.
+function sourcePanel(defaults) {
+  const file = () => fromFile(), unused = () => !defaults && !wraps();
+  return new Panel("Source", [
+    select({ label: "Fractal from", options: [["app", "Made in the app"], ["file", "A code file"]], off: unused, get: () => file() ? "file" : "app", set: v => setSource(v === "file") }),
+    note("The mesh has a built-in relief, so this isn't used. Choose Relief > Your formula or code to use it.", { when: unused }),
+    select({ label: "File", when: file, off: unused, options: fileChoices, get: filePath, set: chooseFile }),
+    !defaults && buttons([{ label: "Open a file…", do: openFile }, { label: "Edit the code…", do: () => emit("edit-formula") }, { label: "Run it again", do: () => runAgain() }], { when: file, off: unused }),
+    !defaults && check({ label: "Autoupdate", when: file, off: () => unused() || !ownFile(), get: () => Watch.follows, set: follow }),
+    !defaults && note(() => Watch.missing ? "The file isn't there any more. Open it again, or put it back." : "The file has changed since it ran. Run it again to see that.", { how: "warn", when: () => file() && (Watch.missing || Watch.changed) }),
+    toolNote({ when: () => file() && !unused() }),
+    !defaults && path({ label: "Program to use", adv: true, when: file, off: unused, placeholder: "Found automatically", ...P("kernel_tool") }),
+  ]);
+}
+// The settings that a file declares, made anew when it declares others.
+export const inputsOf = when => ({ key: () => when() + Inputs.key, rows: () => !when() ? [] : Inputs.list.flatMap(i => {
+  const key = "in_" + i.name, set = v => edit("p" + key, () => put(key, String(v)));
+  if (i.type === "bool") return check({ label: CHANNELS[key].label, hint: CHANNELS[key].hint, names: "settings." + key, get: () => valueAt(key) >= 0.5, set: v => set(+v) });
+  if (i.type === "choice") return select({ label: CHANNELS[key].label, hint: CHANNELS[key].hint, names: "settings." + key, options: i.options.map((o, n) => [String(n), inputLabel(o)]), get: () => String(Math.round(valueAt(key))), set });
+  return i.names.map(n => movingRow("in_" + n));
+}) });
+const inputsPanel = () => new Panel("Inputs of the file", [
+  note(() => inputProblem() ? `The file has a mistake ${inputProblem()}.` : "This file asks for nothing. A line such as “input: float scale = 2 [1, 3]” in a comment makes a setting here.", { when: () => !Inputs.list.length }),
+], { when: () => fromFile() && wraps(), now: inputsOf(() => fromFile() && wraps()) });
+
 export function fractalPanels(defaults) {
   const channel = channelRow(defaults);
   const julia = () => get("julia") || (chanText("julia_mix") !== "0" && F().settings.julia_mix);
   return [
+    sourcePanel(defaults),
     new Panel("Shape", [
-      select({ label: "Fractal", options: [["bulb", "Mandelbulb"], ["julia", "Julia set"]], when: () => !custom_() && wraps(), get: () => julia() ? "julia" : "bulb", set: v => edit(null, () => { put("julia", v === "julia"); put("julia_mix", ""); syncCurves(); }) }),
+      select({ label: "Fractal", options: [["bulb", "Mandelbulb"], ["julia", "Julia set"]], when: () => !fromFile() && wraps(), get: () => julia() ? "julia" : "bulb", set: v => edit(null, () => { put("julia", v === "julia"); put("julia_mix", ""); syncCurves(); }) }),
       channel("power", { when: () => wraps() && reads("power") }), channel("iterations", { when: () => wraps() && reads("iterations") }),
-      channel("julia_mix", { adv: () => !custom_(), when: () => wraps() && reads("julia_mix") }),
-      ...["julia_x", "julia_y", "julia_z"].map(k => channel(k, { when: () => wraps() && (custom_() ? reads(k) : julia()) })),
+      channel("julia_mix", { adv: () => !fromFile(), when: () => wraps() && reads("julia_mix") }),
+      ...["julia_x", "julia_y", "julia_z"].map(k => channel(k, { when: () => wraps() && (fromFile() ? reads(k) : julia()) })),
       channel("phi_phase", { when: () => wraps() && reads("phi_phase") }), channel("theta_phase", { when: () => wraps() && reads("theta_phase") }), channel("bailout", { when: () => wraps() && reads("bailout") }),
-      note(() => `This formula doesn't use ${unread().join(", ")}.`, { when: () => custom_() && wraps() && unread().length }),
-      select({ label: "Angle formula", options: [["standard", "Standard (from the pole)"], ["latitude", "Latitude (from the equator)"]], adv: true, when: wraps, ...P("formula") }),
+      select({ label: "Angle formula", options: [["standard", "Standard (from the pole)"], ["latitude", "Latitude (from the equator)"]], adv: true, when: () => wraps() && !fromFile(), ...P("formula") }),
     ], { when: () => !!defaults || wraps() }),
+    !defaults && inputsPanel(),
     meshPanel(defaults),
-    new Panel("Calculated with", [
-      select({ label: "Language", options: [["cpp", "C++ (built in, fastest)"], ["python", "Python"], ["lean", "Lean 4"]], when: used, get: () => get("engine"), set: v => edit(null, () => { put("engine", v); put("kernel", ""); put("kernel_tool", ""); suggest(""); }) }),
-      select({ label: "Formula", when: used, options: () => [...(get("engine") === "cpp" ? [["", "Built in"]] : []), ...own().map(k => [get("engine") !== "cpp" && /^mandelbulb\./i.test(k.name) ? "" : k.path, k.name.replace(/\.\w+$/, "").replace(/_/g, " ") + (get("engine") === "cpp" ? " (compiled from a file)" : "")]), ...(get("kernel") && !own().some(k => k.path === get("kernel")) ? [[get("kernel"), baseName(get("kernel"))]] : [])], get: () => get("kernel"), set: v => edit(null, () => {
-        put("kernel", v); suggest(v);
-      }) }),
-      !defaults && buttons([{ label: "Edit the code…", when: custom_, do: () => emit("edit-formula") },
-        { label: "Open a file…", do: async () => { const e = { python: "py", cpp: "cpp", lean: "lean" }[get("engine")], p = await pick({ title: "Choose a formula", types: [e], start: get("kernel") ? dirName(get("kernel")) : home() }); if (p) edit(null, () => put("kernel", p)); } }], { when: used }),
-      toolNote({ when: () => custom_() && used() }),
-      !defaults && path({ label: "Program to use", adv: true, when: () => custom_() && used(), placeholder: "Found automatically", ...P("kernel_tool") }),
-    ], { when: () => !!defaults || wraps() }),
     !defaults && new Panel("Rotation and cube", [
       channel("rotation_x"), channel("rotation_y"), channel("rotation_z"),
       buttons([{ label: "Read a cube from Blender or Maya…", do: () => importCube() }, { label: "Reset", do: () => edit(null, () => { for (const k of ["rotation_x", "rotation_y", "rotation_z"]) { delete C()[k]; put(k, ""); } const v = fractalVolume(); if (v) { v.transform = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }; v.keys = []; } syncCurves(); }, true) }]),
