@@ -55,7 +55,9 @@ struct Orbit {
 inline std::FILE* answers() {
 #ifdef _WIN32
   static std::FILE* f = [] {
-    std::FILE* c = _fdopen(_dup(1), "wb");
+    const int d = _dup(1);
+    _setmode(d, _O_BINARY);  // the "b" below doesn't do that here
+    std::FILE* c = _fdopen(d, "wb");
     _dup2(2, 1);
     return c;
   }();

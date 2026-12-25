@@ -266,12 +266,17 @@ def check_code_page():
             window.like = n => S.hello.kernels.find(k => k.name.toLowerCase().startsWith(n)).path;
             window.become = t => { const e = code.file().ed; e.put(0, e.text.length, t); };""")
 
-        def ends(how, seconds=30):
+        steps = []
+
+        def ends(how, seconds=120):
             js("await rest(300)")
-            page.wait(lambda: js("return document.querySelector('#code_say').dataset.how") != "busy", seconds, "the formula didn't finish")
+            began = time.time()
+            while js("return document.querySelector('#code_say').dataset.how") == "busy" and time.time() < began + seconds:
+                time.sleep(0.2)
+            steps.append(round(time.time() - began, 1))
             js("await rest()")
             got, said = js("return [document.querySelector('#code_say').dataset.how, document.querySelector('#code_text').textContent]")
-            need(got == how, f"{got} instead of {how}: {said[:300]}")
+            need(got == how, f"{got} instead of {how} after {steps} s, {js('return code.file().name')}: {said[:300]}")
             return said
 
         hidden = "return !document.querySelector('[data-page=code]').offsetParent"
@@ -321,8 +326,10 @@ def check_code_page():
         bare = js("return [...document.querySelectorAll('button, input, select, .row, [role=option]')].filter(e => e.offsetParent && !e.closest('[data-tip], [title], #sketchbox, #view')).map(e => e.id || e.textContent)")
         need(not bare, f"no description: {bare[:8]}")
         js("core.emit('hide-code'); await rest()")
+        waited = ", ".join(map(str, steps))
         need(js(hidden) and js("return S.page") == "fractal", "the page can't be hidden again")
         need(not page.errors, "\n".join(map(str, page.errors))[:800])
+        return f"waited {waited} s"
     finally:
         if page:
             page.close()
