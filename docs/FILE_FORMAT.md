@@ -27,7 +27,8 @@ A bare `project.json` with the extension `.quasi` is valid too. The examples are
     "baked": { "path": "bulb.vdb", "key": "…", "animated": false, "first": 1, "last": 1 }
   },
   "scene": { "volumes": [], "lights": [], "camera": {}, "environment": {}, "render": {}, "bloom": {}, "output": {}, "timeline": {} },
-  "pack": { "volumes": false, "compression": "balanced", "precision": "exact" },
+  "pack": { "volumes": false, "sequences": false, "mesh": false, "meshFrames": false, "images": false, "code": true, "thumbnail": true,
+            "compression": "balanced", "precision": "exact" },
   "view": {}
 }
 ```
@@ -38,14 +39,21 @@ A bare `project.json` with the extension `.quasi` is valid too. The examples are
 * **`scene`** is what is rendered. Z is up, angles are in degrees, colors are linear. The fractal is the volume with the id `fractal`.
 * **`scene.timeline`** has `start`, `end`, `step`, `current` and `fps`, which may be a number like 23.976. `playback` (`loop`, `once`,
   `bounce`), `speed` and `display` (`frames`, `seconds`, `timecode`) only change how the window plays and counts.
-* **A formula of your own** is in `fractal.kernelSource`, as text, so it travels with the project. `fractal.kernelRev` has its name and a check number of its text, to notice changes.
+* **A formula of your own** is in `fractal.kernelSource`, as text, so it travels with the project unless `pack.code` is off. `fractal.kernelRev` has its name and a check number of its text, to notice changes.
 * **The mesh of Fractalize** is `fractal.settings.mesh`. `fractal.mesh` says which file and object it was made from.
+* **The inputs of a formula** are settings that begin with `in_`, such as `in_scale`.
+* **Lightning** is `lightning`, `lightning_rate` and so on; the second effect has `lightning2`, `lightning2_rate`, up to `lightning12`. `lightning_frames` is a range such as
+  `20-60`, `lightning_color` three numbers for red, green and blue. In baked files each effect is a grid of the same name, `lightning` or `lightning2`.
+* **`fractal.kept`** has the values of settings whose checkbox is off, so that they come back.
 * **`fractal.mesh_export`** has the settings of *Export as a mesh*.
 * **Paths** are written relative to the project. `packed:NAME` is a file inside the archive. `####` stands for the frame number.
 * **Missing values** get their defaults, and **unknown ones** are ignored. So a short file made by a script is fine.
 * **`format`** goes up only when older versions could not read a file properly.
 
 ## Packing
+
+`pack` says what a save puts into the file: `volumes` and `sequences` (animated volumes), `mesh` and `meshFrames` (animated meshes), `images`, `code`, and
+`thumbnail`. Projects of versions before 0.1.35 have only `volumes`, which then stands for everything large.
 
 | Compression | |
 | --- | --- |
@@ -63,6 +71,7 @@ same are stored once.
 ```sh
 quasivol project info FILE.quasi
 quasivol project pack FILE.quasi PACKED.quasi --compression smallest --precision high
+quasivol project pack FILE.quasi PACKED.quasi --only volumes,code      # also: sequences, mesh, meshFrames, images, thumbnail
 quasivol project unpack PACKED.quasi FOLDER
 ```
 

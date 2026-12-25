@@ -371,7 +371,7 @@ dialog.viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .inside > .panel { border: 0; border-top: 1px solid var(--line); }
 .check .size, .row .size { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
 /* What the checks before a bake or render found. */
-.findings { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.findings + .row { margin-top: 12px; } .findings { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .findings li { padding: 7px 10px; border-left: 3px solid var(--warn, #f0a030); background: var(--raised); line-height: 1.45; }
 .findings li.bad { border-color: var(--bad, #ff5a4a); }
 /* Help > Search settings. */

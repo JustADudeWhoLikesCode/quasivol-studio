@@ -8,6 +8,7 @@ QuasiVol Studio is under the MIT license ([LICENSE](LICENSE)). It contains or us
 | --- | --- | --- | --- |
 | Fit of the ACES output transform | `engine/render/shaders/post.metal` | Stephen Hill (@self_shadow), from BakingLab | MIT |
 | `hash12`, "Hash without Sine" | `engine/render/shaders/post.metal` | Dave Hoskins | MIT |
+| Ubuntu and Ubuntu Mono, the fonts of the window | `ui/fonts` | Dalton Maag for Canonical | [Ubuntu Font Licence 1.0](ui/fonts/LICENCE.txt) |
 
 Copyright (c) 2016 MJP (BakingLab, with the ACES fit by Stephen Hill)<br>
 Copyright (c) 2014 David Hoskins

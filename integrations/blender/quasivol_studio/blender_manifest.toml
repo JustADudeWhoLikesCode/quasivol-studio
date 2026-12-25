@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "quasivol_studio"
-version = "0.1.31"
+version = "0.1.35"
 name = "QuasiVol Studio"
 tagline = "Open QuasiVol projects, and place fractals with a cube"
 maintainer = "QuasiVol Studio contributors"

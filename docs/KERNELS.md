@@ -17,9 +17,13 @@ app reads it again when you come back. The included formulas are in `kernels/`:
 | File | What it is |
 | --- | --- |
 | `python/mandelbulb.py`, `cpp/mandelbulb.cpp`, `lean/Mandelbulb.lean` | the built-in formula, to start from |
+| `python/mandelbox.py`, `cpp/mandelbox.cpp` | a folded box with [inputs](#inputs) of its own |
 | `python/burning_ship.py` | the Mandelbulb with every coordinate folded to positive |
 | `python/quaternion_julia.py` | Julia sets of `z² + c` with quaternions |
 | `python/circles_2d.py`, `cpp/circles_2d.cpp`, `lean/Circles2D.lean` | a flat one for the relief on a mesh: circles that touch, with smaller ones between them |
+
+You can also use a file without the Code page: on the **Fractal** page, choose **Source > Fractal from > A code file**. *Autoupdate* there runs your
+file again whenever it changes; it is off at first.
 
 Python needs NumPy. C++ and Lean are compiled the first time and kept, so later bakes start at once. If a tool isn't found,
 set its path under **Edit > Settings > Programs**.
@@ -34,6 +38,29 @@ and what it answers becomes the height of the relief. Formulas that iterate need
 
 **Speed.** The built-in formula is by far the fastest. As an example, 256 voxels on an Apple M4 take 0.1 seconds built in,
 0.6 as a C++ kernel and 3 in Python. Use a small resolution while you try things.
+
+## Inputs
+
+A formula can ask for values. Write one line for each in a comment, and it becomes a setting on the Fractal page, with a slider and
+keyframes. It works like the input node of Blender's geometry nodes, and the file itself stays as it is when you change a value.
+
+```python
+# input: float scale = 2 [1, 3] How much larger every step is.
+# input: int folds = 3 [1, 8] How often it is folded.
+# input: bool mirror = true Whether both sides are the same.
+# input: vector shift = 0, 0, 0 [-1, 1] Moves the shape a little at every step.
+# input: choice folding = box [box, ball, none] How space is folded.
+```
+
+That is: the type, a name, `=` the first value, `[smallest, largest]` or the choices, and what it does. C++ uses `//` for comments, and Lean `--`.
+
+| Type | Python | C++ | Lean |
+| --- | --- | --- | --- |
+| `float`, `int`, `bool` | `p.scale` | `p["scale"]` | `s.input "scale"` |
+| `vector` | `p.shift_x`, `p.shift_y`, `p.shift_z` | `p["shift_x"]` … | `s.input "shift_x"` … |
+| `choice` | `p.folding` is 0 for the first, 1 for the second … | `p["folding"]` | `s.input "folding"` |
+
+An `angle` is a `float` that is set in degrees and arrives in radians. All of them arrive as numbers. In C++, look a value up once per frame instead of once per point: `cpp/mandelbox.cpp` shows how.
 
 ## Python
 

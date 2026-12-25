@@ -55,7 +55,7 @@ namespace {
 const std::vector<ParamSpec> kSpecs = {
     // ---------------------------------------------------------------- Fractal
     {"engine", "language", PType::Choice, false, "cpp", "cpp|python|lean", "Fractal",
-     "Language the formula runs in. cpp is built in and by far the fastest; python and lean run the files in kernels/."},
+     "Language the formula runs in. cpp is built in and by far the fastest; python and lean run the files in kernels/. With your own formula, its file name decides."},
     {"kernel", "", PType::Text, false, "", "", "Fractal",
      "Your own formula: a .py, .lean or .cpp file (see docs/KERNELS.md). It runs as a program with your permissions."},
     {"kernel_tool", "", PType::Text, false, "", "", "Fractal",

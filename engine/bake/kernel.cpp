@@ -160,7 +160,12 @@ bool compile(const KernelChoice& c, const std::string& source, std::string& exe,
 }  // namespace
 
 // Finds the language's program and gets the formula ready, or says what is missing.
-bool prepareKernel(const KernelChoice& c, std::string& description, std::string& err) {
+bool prepareKernel(const KernelChoice& choice, std::string& description, std::string& err) {
+  // A file's own ending says its language, whatever --engine is set to.
+  KernelChoice c = choice;
+  if (const std::string x = qv::fileExt(c.file); x == "py") c.language = "python";
+  else if (x == "lean") c.language = "lean";
+  else if (x == "cpp" || x == "cc" || x == "cxx") c.language = "cpp";
   std::lock_guard<std::mutex> l(gMutex);
   gCommand.clear();
   gIdle.clear();

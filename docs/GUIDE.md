@@ -1,11 +1,11 @@
 # The guide
 
 [Install](#install) · [First steps](#first-steps) · [The window](#the-window) · [Fractal](#the-fractal-page) ·
-[Your own code](#the-code-page) · [Fractalize a mesh](#fractalize-a-mesh) · [Animation](#animation) · [Timeline](#the-timeline) · [Rotation and the cube](#rotation-and-the-cube) ·
+[Your own code](#the-code-page) · [Fractalize a mesh](#fractalize-a-mesh) · [Lightning](#lightning) · [Animation](#animation) · [Timeline](#the-timeline) · [Rotation and the cube](#rotation-and-the-cube) ·
 [Baking](#baking) · [Export as a mesh](#export-as-a-mesh) · [Scene](#the-scene-page) ·
 [Shading](#the-shading-page) · [Rendering](#the-render-page) · [Files](#projects-and-files) ·
 [Blender and Maya](#blender-and-maya) · [Settings and undo](#settings-shortcuts-and-undo) ·
-[Commands](#without-the-window) · [Offline](#offline-and-private) · [Problems](#when-something-goes-wrong)
+[Warnings](#warnings) · [Commands](#without-the-window) · [Offline](#offline-and-private) · [Problems](#when-something-goes-wrong)
 
 ## Install
 
@@ -37,7 +37,7 @@ use `.\build.ps1 -Package` in place of `make app`.
 
 ## First steps
 
-The five pages at the top are the steps, from left to right. (A sixth, for [your own code](#the-code-page), is hidden until you ask for it.)
+The five icons beside the side panel are the steps, from top to bottom. (A sixth, for [your own code](#the-code-page), is hidden until you ask for it.)
 
 1. **Fractal**: the app starts with a Mandelbulb. Move **Power** and watch the sketch. **Volume** above the picture shows the
    real thing at low resolution, with light.
@@ -48,25 +48,29 @@ The five pages at the top are the steps, from left to right. (A sixth, for [your
 
 **File > Save** keeps everything as a `.quasi` project. You can go back to any page at any time.
 
-The **Examples** menu has eight projects to play with. They are opened as copies, so you can't break them.
+The **Examples** menu has nine projects to play with. They are opened as copies, so you can't break them.
 
 ## The window
 
-Five steps, from left to right: **Fractal** (the shape), **Bake** (the volume file), **Scene** (objects, lights, camera), **Shading** (the material)
-and **Render** (images). A check mark on **Bake** means that the file is up to date. The button at the foot of the side panel
-leads to the next step. The menus are on the left.
+Five steps, from top to bottom: **Fractal** (the shape), **Bake** (the volume file), **Scene** (objects, lights, camera), **Shading** (the material)
+and **Render** (images). Their icons stand beside the side panel; rest the pointer on one to read its name. A check mark on **Bake** means
+that the file is up to date. The button at the foot of the side panel leads to the next step.
 
-* The side panel has two tabs: the settings of the page you are on, and **Scene Config** (`Alt + S`) with what belongs to the whole project.
+* The last icon, below the line, is **Scene Config** (`Alt + S`): what belongs to the whole project, such as the frame rate and what to pack.
+* A checkbox beside a setting switches it on or off and keeps its value. What doesn't apply right now is grey.
 * Below the picture are three editors: **Timeline** (`Alt + T`), **Graph editor** (`Alt + G`) and **Material nodes** (`Alt + W`). Click a name to open or close it.
 * Tick **Advanced** in a panel to see all of its settings. `Alt + A` does it for all panels.
 * Drag the lines between the parts to resize them; the sizes are remembered. **View > Reset the panel sizes** undoes that.
 * At the top right is the project's name and whether it is **Saved** or **Not saved**. Click that to save. Undoing back to what is in the file counts as saved again.
 * **View > Edit overlay** (`Shift + Alt + E`) shows after every edit what changed, from which value to which, and how long it took. See [below](#the-edit-overlay).
 * Rest the pointer on a setting, a box or a button to read what it does. *Edit > Settings > Look* sets how soon.
+* **Help > Search settings** (`Ctrl + F`, on a Mac `Cmd + F`) finds every setting and command, also by other words, and takes you there.
 * The **spacebar** plays and pauses, whatever you clicked last. Only in a text field it writes a space.
 * Drag in the picture to turn it, scroll to zoom, and drag with `Shift` or the right button to move it.
 
 ## The Fractal page
+
+**Source** says where the fractal comes from: *Made in the app*, or *A code file*: a program in C++, Python or Lean 4.
 
 | Setting | |
 | --- | --- |
@@ -75,8 +79,13 @@ leads to the next step. The menus are on the left.
 | **Detail (iterations)** | more gives finer detail, and needs a higher resolution to show it. Fractions blend smoothly |
 | **Twist, Fold** | twist the shape around its axis, or fold it from pole to pole (phi and theta); good for animation |
 
-*Calculated with* chooses the language of the formula: C++ (built in), Python or Lean 4, and lets you write
-[your own](#the-code-page). Only the settings that a formula reads are shown.
+With **a code file**, choose an included one or open [your own](#the-code-page).
+
+* **Inputs of the file**: the values that a file asks for appear as settings, with sliders and keyframes, like the inputs of a node group
+  in Blender. The included *Mandelbox* shows it. [How to declare them](KERNELS.md#inputs).
+* **Autoupdate** runs your file again whenever it changes, for example when you save it in another editor. It is off at first. Without it the
+  app only says that the file has changed; **Run it again** takes the new version.
+* Only the settings that a formula reads are shown.
 
 A Julia set can fall apart into dust. If it looks thin or full of holes, use fewer iterations, or other Julia numbers.
 
@@ -102,6 +111,11 @@ Here you write, import and run formulas of your own in Python, C++ or Lean 4. Th
 * Find and replace, comments, moving lines and more have [shortcuts](SHORTCUTS.md).
 
 What a formula gets and answers is in [Your own formulas](KERNELS.md).
+
+## In-House Effects
+
+Effects that come with the app, on the **Fractal** page. The checkbox in a heading switches one on. There are two kinds so far:
+*Fractalize a mesh* and *Lightning*.
 
 ## Fractalize a mesh
 
@@ -153,16 +167,53 @@ modifiers. In a folder of files whose points change there is no such help: the p
 A project carries a mesh that came out of a Blender file, so it also opens on a computer without Blender. After changing the
 file, press **Read it again**.
 
+## Lightning
+
+Random flashes of light in the volume: points, or bolts that branch and grow. Switch on **Lightning** under *In-House Effects*, give the
+scene some frames, and press the spacebar.
+
+![Two lightning effects in the Thunderhead example: bolts around the cloud, and a glow hidden inside](images/lightning.jpg)
+
+**Several effects.** *+ Add lightning* puts another one below, as with Blender's modifiers. Each has its own settings, color and frames.
+The buttons in its heading move it up or down, copy it or remove it, and the checkbox switches it off.
+
+| Setting | |
+| --- | --- |
+| **Only in a part**, **From frame**, **To frame** | flashes start and fade within these frames. Without it, they run through the whole animation |
+| **Kind of flash** | bolts, points, or both |
+| **Weakest**, **Strongest flash** | each flash gets a random brightness between the two |
+| **Flashes per frame** | 0.5 gives one in every second frame on average: the number times the frames is how many there are, and each starts at a random frame |
+| **Lingers for** | how long a flash takes to fade after it is complete |
+| **Size of a point** | for points |
+| **Breaks**, **Straightness** | how often a bolt changes direction, and how little it strays |
+| **Branches**, **Bolt length**, **Growth speed** | how a bolt spreads. A speed of 0.5 means half the fractal's size per frame |
+| **Bolt thickness**, **Taper** | how thick a bolt is at its start, and how thin its end gets |
+| **Hidden in the fractal** | bolts stay inside, so they only shine through from within. **Bounds inset** keeps them farther from the surface |
+| **Arrangement of flashes** | another number gives other places and moments. The same number always gives the same flashes |
+
+This app draws flashes at once, without a bake. **Blender and Maya** get them from the baked files, one grid for each effect (`lightning`,
+`lightning2`, …), so bake again after changing them.
+
 ## Animation
 
 The quickest way: open the **Graph editor** below the picture, choose a setting under *Make a setting move*, type two values and
 press **Make it move**. Or
 
-* go to a frame, change a value, and press its **◇** to make a keyframe; or
+* go to a frame, change a value, and click its **◇** to keep it as a keyframe; or
 * press **ƒ** and type a formula, such as `2 + 10*t` or `30*sin(tau*t)`. `t` runs from 0 to 1, `time` is in seconds, `frame` is the
   frame number. Usual functions such as `sin`, `abs`, `min`, `max` and `clamp` work.
 
 The small curve beside a moving setting opens it in the graph editor.
+
+**A value only counts once its ◇ is clicked**, as in Blender. If you type a number for a setting that moves and then go to another frame or
+play, the number is gone. The color tells how a setting stands:
+
+| Color | |
+| --- | --- |
+| none | it doesn't move |
+| green | it moves, without a keyframe at this frame |
+| yellow | there is a keyframe at this frame. Click **◆** to remove it |
+| orange | changed, but not kept yet. Click to keep it |
 
 Objects, lights and the camera are animated the same way on the Scene page.
 
@@ -170,7 +221,7 @@ Objects, lights and the camera are animated the same way on the Scene page.
 
 ![The timeline and Scene Config](images/timeline.jpg)
 
-The second tab of the side panel, on every page. The most used values are also in the bar below the picture.
+The last icon beside the side panel, on every page. The most used values are also in the bar below the picture.
 
 | Setting | |
 | --- | --- |
@@ -180,6 +231,7 @@ The second tab of the side panel, on every page. The most used values are also i
 | **Show time as** | Frames, seconds or timecode. Timecode counts whole frames: at 29.97 it counts 30 for each second and drops none. |
 | **Between keyframes** | How objects, lights and the camera move from one keyframe to the next. |
 | **Picture size** | The same as on the Render page. |
+| **What to pack** | What travels inside the project file. See [Projects and files](#projects-and-files). |
 
 Another frame rate keeps every frame, so the animation gets shorter or longer. The app then offers to keep its length and moves
 the keyframes. It also offers to fit them when you change the first or last frame.
@@ -194,7 +246,7 @@ One row for everything that moves: settings of the fractal, objects, lights and 
 | the row **All keyframes** | moves everything on that frame together |
 | drag in a row, `Shift` + click | select several |
 | drag in the ruler | moves through time |
-| the ends of the red bar | the first and last frame |
+| the ends of the green bar | the first and last frame |
 | `I`, `Shift + D`, `X` | add a keyframe, copy the selected ones to the current frame, delete |
 | `Alt + ←`, `Alt + →` | one frame earlier or later |
 | wheel, `Ctrl/⌘` + wheel, `Home` | scroll, zoom, show everything |
@@ -295,7 +347,10 @@ usually within about 20% on the size.
 If a new volume lands inside another one, *Put it beside* moves it next to it.
 
 In the picture, click an object and press `G`, `R` or `S` to move, rotate or scale it, or use the colored handles.
-`0` looks through the camera, and *Put it where I'm looking from* sets it to your view.
+
+**The camera** has a panel of its own here and on the Render page: place, focal length and blur, each with a **◇** for keyframes. Rest the pointer
+on the camera in the picture for a small menu: **Camera to view** puts it where you look from, **Look through it** (`0`) shows what it sees,
+and **Keyframe here** keeps its place at this frame. With *Moves with the view* you steer it by turning the picture.
 
 **Depth of field** (select the camera) blurs what is nearer or farther. *Focus on* chooses the volume that stays sharp, and a
 smaller *Lens opening (f-stop)* blurs more.
@@ -348,10 +403,18 @@ Otherwise [download it](https://www.openimagedenoise.org/downloads.html) and cho
 
 ## Projects and files
 
-`.quasi` is the project file. When you save, you can **pack the volumes** into it:
+`.quasi` is the project file. **Scene Config > What to pack** decides what travels inside it. You can choose it again when you first save.
 
-* **Not packed**: the file is tiny and remembers where the volumes are. Best while you work.
-* **Packed**: one file with everything, that works on any computer. Best to share or to keep.
+| Can be packed | |
+| --- | --- |
+| **Volumes**, **Animated volumes** | baked files and those you added; single ones and sequences |
+| **Meshes**, **Animated meshes** | the mesh of Fractalize |
+| **Code files** | your formula |
+| **Image textures** | the picture of the surroundings |
+| **Preview picture** | a small image for file windows |
+
+What isn't packed is remembered by its place on your disk. That keeps the file tiny while you work. Pack everything to share a project or to
+keep it: then it works on any computer. The panel shows how large each part is.
 
 | Compression | | Precision | |
 | --- | --- | --- | --- |
@@ -405,6 +468,20 @@ picture shows for a few seconds what changed, and how long it took from the edit
 | new draft | calculating the fractal again |
 | picture | until the first picture with the change; it goes on getting finer after that |
 
+## Warnings
+
+Before a bake, a render or a save, the app looks for what probably isn't meant. It then tells you, and offers a way out where there is one:
+
+* files that are missing, were moved or renamed,
+* bakes that are extremely large, take very long, or need more disk space or memory than there is,
+* baking again what is already there with the same settings, and old frames that would mix with new ones,
+* animations in which nothing moves, or whose baked frames end too early,
+* changed values without a keyframe,
+* pictures that would be black or empty: no light, nothing visible, or a camera that looks past the volume.
+
+**Proceed anyway** goes on. **Never show again** switches that kind of warning off; *Edit > Settings > Warnings* brings it back. Missing files and
+a full disk are always reported.
+
 ## Without the window
 
 ```sh
@@ -415,6 +492,7 @@ quasivol render project.quasi --output frames --size 1920x1080 --samples 256
 quasivol render "frames/QuasiVol session.json"        # go on with a stopped render
 quasivol video frames bulb.mp4 --fps 24
 quasivol project pack project.quasi share.quasi --compression balanced
+quasivol bake --lightning on --lightning_frames 1-40 --lightning2 on --lightning2_frames 60-90 --frames 1-120 --output storm_####.vdb
 ```
 
 Every command explains itself with `--help`; `quasivol bake --help-params` describes every setting of the fractal.
@@ -433,7 +511,7 @@ downloads zlib once.
 Settings, rescue copies, undo steps and meshes that came out of Blender files are in `~/Library/Application Support/QuasiVol Studio` (Mac),
 `~/.local/share/quasivol-studio` (Linux) or `%LOCALAPPDATA%\QuasiVol Studio` (Windows).
 
-**Before you share a project**, pack it. Then it names no folders of your computer. A formula of your own is inside in any case.
+**Before you share a project**, pack all of it. Then it names no folders of your computer.
 
 ## When something goes wrong
 
@@ -448,6 +526,7 @@ Settings, rescue copies, undo steps and meshes that came out of Blender files ar
 | Not enough memory | Lower the resolution, or set *Memory* of the volume to *Compact* |
 | Bright dots in the image | Lower *Limit bright spots* (Quality, Advanced), or use more samples |
 | Python, Lean, a compiler or Blender isn't found | Set its path under *Edit > Settings > Programs* |
-| A setting jumps back | It has a smallest and a largest value, which the message names |
+| A setting jumps back | It has a smallest and a largest value, which the message names. Or it moves, and its ◇ wasn't clicked: see [Animation](#animation) |
+| The lightning is missing in Blender or Maya | Bake again. They read the flashes from the baked files |
 | Nothing answers any more | The program has ended. Start it again; your work is offered back |
 | Something else | [Report it](../CONTRIBUTING.md), with the text under *Details* of the job |

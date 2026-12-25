@@ -9,6 +9,7 @@ Make fractals as real volumes, light them, and render them. For Mac, Linux and W
 * **Calculate** Mandelbulbs, Julia sets and formulas of your own, in **C++, Python or Lean 4**, and save them as OpenVDB.
 * **Write** those formulas in the app: a [code editor](docs/GUIDE.md#the-code-page) that shows the fractal next to the text and marks mistakes at their line.
 * **Fractalize** any mesh, still or animated: from `.blend`, FBX, OBJ, glTF and more, with reliefs of flat fractals and Sierpinski holes. The mesh keeps its form, and the fractal moves with it.
+* **Light it from within** with lightning: flashes and branching bolts, several at a time, each for its part of the animation.
 * **Export** a baked fractal as a mesh: GLB, OBJ, PLY or STL, with its colors.
 * **Animate** every value on a timeline and in a graph editor that works like Blender's, or with a formula such as `2 + 10*t`.
 * **Render** with a built-in path tracer: material nodes, lights, skies and HDRI pictures, transparent backgrounds,
@@ -39,11 +40,11 @@ The files aren't signed with a paid certificate, so the first start needs a yes 
 Then:
 
 1. Open an example from the **Examples** menu, or stay with the Mandelbulb you see.
-2. Go through the pages at the top from left to right. **Fractal**: move the sliders, the sketch follows at once.
+2. Go through the icons beside the side panel from top to bottom. **Fractal**: move the sliders, the sketch follows at once.
 3. **Bake** calculates the volume in full detail. **Scene** and **Shading** are for light, camera and material.
 4. **Render** makes the picture, or a sequence and a video of it.
 
-Tick **Advanced** in a panel to see all of its settings, and rest the pointer on anything to read what it does. **Edit > Settings** configures the app itself, saves your
+Tick **Advanced** in a panel to see all of its settings, and rest the pointer on anything to read what it does. **Help > Search settings** finds everything. **Edit > Settings** configures the app itself, saves your
 defaults and changes any keyboard shortcut.
 
 **[The guide](docs/GUIDE.md)** explains every page; it is also in the app, under **Help > Guide**. Also: [keyboard shortcuts](docs/SHORTCUTS.md) ·
@@ -64,6 +65,32 @@ Blender 4.2 or newer (also to Fractalize `.blend`, FBX, Alembic and USD files), 
 > **How well tested is it?** Version 0.1 was made and used on a Mac with an Apple M4. On Linux and Windows the automatic checks
 > pass on GitHub's computers, and so does the Lean formula, but nobody has worked with the window there yet. Blender was tested
 > with 5.3 Beta. The Maya tools were only checked against a stand-in for Maya, not in Maya itself. Reports are very welcome.
+
+## Questions
+
+**What can I make with it?** Mandelbulbs, Julia sets, a Mandelbox, fractals from your own code, and meshes covered with fractals. You get volume files,
+meshes, pictures and videos.
+
+**How finished is it?** It is an early version. The way from the fractal to the finished picture is tested automatically on Mac, Linux and Windows, but few people
+have worked with it yet, least of all on Linux and Windows. Expect rough edges, and please [report](CONTRIBUTING.md) them.
+
+**Do I need to know mathematics or programming?** No. Start from an example or a ready-made material and move sliders. Formulas and code are there if you want them.
+
+**Does it need the internet or an account?** No. It works offline, collects nothing and has no account.
+
+**Do I need Blender or Maya?** No, it renders by itself. With them you can go on with the same volumes, light, camera and motion. Only Blender's own formats,
+such as `.blend` and FBX, need Blender installed to be read.
+
+**Does it use my graphics card?** For the final picture, on a Mac yes. On Windows and Linux it uses the processor for now. Baking always uses the processor.
+
+**How large and slow are the files?** A Mandelbulb with 512 voxels per side takes about 21 MB and under a second, with 1024 about 117 MB and 4 seconds, on an Apple M4. Every
+doubling is about six times as much. *Estimate size and time* tells you before you start.
+
+**Can I use my own formula?** Yes, in Python, C++ or Lean 4. It can ask for values, which then appear as settings with sliders and keyframes. [How to](docs/KERNELS.md)
+
+**Can I 3D print the result or use it in a game?** Yes: bake it, then export it as STL, GLB, OBJ or PLY. Fewer triangles and smoothing can be set.
+
+**May I sell what I make?** Yes. The [MIT license](LICENSE) is about the program; your pictures, volumes and meshes are yours. Meshes and formulas by others keep their own terms.
 
 ## Build
 

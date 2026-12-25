@@ -105,7 +105,7 @@ function draftKey() {
   const moves = isAnim() && anyMoves();
   return JSON.stringify([[...s, ...codeKey()], draftSize(), moves ? [S.frame, T().start, T().end, T().fps] : 0]);
 }
-let draftTimer = 0;
+let draftTimer = 0, draftNumber = 0;
 // Asks for a new draft if the fractal changed. True while one is needed.
 function needDraft() {
   const v = fractalVolume();
@@ -117,21 +117,22 @@ function needDraft() {
   draftTimer = setTimeout(() => makeDraft(key), S.draft.path ? 160 : 0);
   return true;
 }
-// Lets the program bake a small volume for the view.
+// Lets the program bake a small volume for the view. A newer request stops an older one,
+// whose answer then no longer counts.
 async function makeDraft(key) {
+  const mine = ++draftNumber, old = () => mine !== draftNumber;
   S.draft.busy = true; emit("live");
   const began = performance.now();
   const anim = isAnim(), [a, b] = [T().start, T().end];
   try {
     const r = await api("draft", { settings: shownSettings(), resolution: draftSize(), ...(anim ? { frame: clamp(S.frame, a, Math.max(a, b)) } : {}) });
-    if (r.stopped) return;
+    if (r.stopped || old()) return;
     if (r.ask) { S.draft.ask = r; S.draft.error = ""; emit("ask-kernel", r); return; }
     Object.assign(S.draft, { path: r.path, key, error: "", ask: null, said: r.said, took: performance.now() - began });
   } catch (e) {
-    if (S.draft.wanted === key) Object.assign(S.draft, { key, path: "", error: e.message, ask: null });
+    if (!old() && S.draft.wanted === key) Object.assign(S.draft, { key, path: "", error: e.message, ask: null });
   } finally {
-    if (S.draft.wanted === key) { S.draft.busy = false; S.draft.wanted = ""; }
-    refresh();
+    if (!old()) { if (S.draft.wanted === key) { S.draft.busy = false; S.draft.wanted = ""; } refresh(); }
   }
 }
 // The draft is only made for a page that shows it; this makes one for a render or an export.
@@ -141,12 +142,12 @@ export async function ensureDraft() {
 }
 export function stopDraft() {
   if (!S.draft.wanted) return;
-  clearTimeout(draftTimer);
+  clearTimeout(draftTimer); draftNumber++;
   Object.assign(S.draft, { key: S.draft.wanted, wanted: "", busy: false, path: "", ask: null, error: "Stopped before it was finished." });
   refresh();
   return api("draft", { stop: true });
 }
-export function retryDraft() { S.draft.key = S.draft.wanted = ""; refresh(); }
+export function retryDraft() { clearTimeout(draftTimer); S.draft.key = S.draft.wanted = ""; S.draft.busy = false; refresh(); }
 
 // ================================================================ camera of the view
 const forward = a => mul(column(rotation(a), 2), -1);
@@ -672,7 +673,7 @@ export function initViewport() {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { update(); frames(); } });
 }
 on("change", update);
-on("loaded", () => { last = ""; need = Infinity; const c = $("pic"); c.getContext("2d").clearRect(0, 0, c.width, c.height); S.draft = { path: "", key: "", busy: false, error: "" }; frameWhenReady = !S.doc.view; View.overlays = pref("outlines"); });
+on("loaded", () => { last = ""; need = Infinity; draftNumber++; const c = $("pic"); c.getContext("2d").clearRect(0, 0, c.width, c.height); S.draft = { path: "", key: "", busy: false, error: "" }; S.live = {}; frameWhenReady = !S.doc.view; View.overlays = pref("outlines"); });
 on("restored", () => { last = ""; });
 on("prefs", k => { if (!k || k === "outlines") { View.overlays = pref("outlines"); refresh(); } });
 export { get, cross };

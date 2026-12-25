@@ -1,7 +1,7 @@
 # How QuasiVol Studio is built
 
 One portable C++20 program, `quasivol`, does all the work. Its window is a web page (`ui/`) that the program
-serves to this computer only. On a Mac a small Swift app wraps that page; elsewhere it opens in the browser.
+serves to this computer only. On a Mac a small Swift app wraps that page; elsewhere Edge, Chrome or Chromium shows it in a window of its own.
 
 | Folder | What it holds |
 | --- | --- |
@@ -25,6 +25,10 @@ serves to this computer only. On a Mac a small Swift app wraps that page; elsewh
   surface and the place it had at the start, so the pattern stays on the surface. `relief.cpp` calculates a flat fractal as a picture
   of distances in several sizes; it is laid on the mesh around a sphere, in many patches or by the UV map. The surface never moves farther
   than the height allows. Blender's formats are first turned into one `.qvmesh` file by `integrations/blender/read_mesh.py`.
+* **Inputs** (`engine/bake/inputs.cpp`) reads the `input:` lines of a formula. Each becomes a setting `in_NAME` that is sent to the kernel with the others.
+* **Lightning** (`engine/bake/lightning.cpp`) works out every flash from the seed, so any frame can be drawn alone. The bake writes each effect as a grid; the live view draws the same
+  grid in memory. For *Hidden in the fractal*, a coarse map of the distance to the surface (`SolidMap`) pulls every point of a bolt inside.
+* **Checks** (`ui/checks.js`) look at a bake, render or save before it starts. The size of a bake comes from the engine's own estimate.
 * **Mesh export** (`engine/mesh/surface.cpp`, `engine/studio/mesh_export.cpp`) puts one point into every cell that the surface crosses (surface nets), smooths
   the mesh without shrinking it and leaves out triangles by their error. Its colors come from the renderer's own material nodes. An estimate builds samples of it.
 * **Projects** are `.quasi` files ([FILE_FORMAT.md](FILE_FORMAT.md)): zip archives with a JSON project inside.

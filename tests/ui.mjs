@@ -102,6 +102,12 @@ for (const a of ["app", "timeline", "graph", "view", "nodes", "code"]) {
     [(f, s) => { V(s).graph.nodes[0].values.strength = [3]; }, "Fractal | Own light | 0 > 3"], [(f, s) => { V(s).graph.nodes[1].values.b = [70]; }, "Fractal | Density | 40 > 70"], [(f, s) => { V(s).graph.nodes[0].x = 9; V(s).graph.nodes[0].y = 3; }, "Fractal | Principled Volume | moved"], [(f, s) => { V(s).graph.links = []; }, "Fractal | Material | connection removed"],
     [(f, s) => { V(s).graph.nodes[0].values = {}; V(s).graph.nodes[1].muted = true; }, null], [(f, s) => { s.volumes = []; f.curves = {}; delete f.settings.power; }, null],
   ];
+  // Lightning effects: a whole one is one line, a single value is told as usual.
+  const L = { lightning: true, lightning_rate: "2" }, L2 = { ...L, lightning2: true, lightning2_seed: "2" };
+  const from = (a, b) => describe(diff({ fractal: { settings: a } }, { fractal: { settings: b } }), c).map(l => `${l.name} | ${l.note || `${l.from} > ${l.to}`}`).join(" & ");
+  check("effect added", from(L, L2) === "Lightning | effect 2 added", from(L, L2)); check("effect removed", from(L2, L) === "Lightning | effect removed", from(L2, L));
+  check("effects reordered", from({ ...L2, lightning2_rate: "5" }, { ...L2, lightning_rate: "5", lightning2_rate: "2" }) === "Lightning | order of the effects changed");
+  check("effect off", from(L2, { ...L2, lightning2: false }) === "Lightning 2 | on > off", from(L2, { ...L2, lightning2: false }));
   for (const [change, want] of words) { const got = says(change); check("edit in words", want === null ? got.length > 0 : got === want, `${got}  instead of  ${want}`); }
   check("node by its own name", says((f, s) => { V(s).graph.nodes[0].values.strength = [3]; }, { inNodes: true }) === "Fractal | Principled Volume, emission strength | 0 > 3");
   const panel = fs.readFileSync(path.join(ui, "page_render.js"), "utf8");

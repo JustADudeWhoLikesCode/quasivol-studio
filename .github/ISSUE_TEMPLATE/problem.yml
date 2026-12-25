@@ -33,7 +33,7 @@ body:
     attributes:
       label: Versions
       description: Help > About shows the app's. Add that of your system, and of Blender or Maya if it is about them.
-      placeholder: QuasiVol Studio 0.1.31, macOS 15.5, Blender 4.2
+      placeholder: QuasiVol Studio 0.1.35, macOS 15.5, Blender 4.2
     validations: { required: true }
   - type: textarea
     id: file

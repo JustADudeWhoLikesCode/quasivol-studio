@@ -1,5 +1,20 @@
 # Changes
 
+## 0.1.35
+
+* **A new look**: black and lime green, in the Ubuntu font. Settings have checkboxes, and what doesn't apply is grey. The pages are icons beside the side panel.
+* **Source**: the fractal is made in the app or comes from a code file. Files can declare **inputs** that become settings, and **Autoupdate** runs a file again when it changes.
+  New formula: a Mandelbox.
+* **Keyframes as in Blender**: a changed value only counts once its ◇ is clicked. Colors show what is kept.
+* **In-House Effects**: Fractalize, and new **Lightning**: flashes as points or branching bolts, also hidden inside the fractal. Several effects can be stacked, each with its own
+  frames, color and settings. Seen live, and baked for Blender and Maya. The new example *Thunderhead* shows it.
+* **The camera** has its own panel, keyframes, and a menu when you rest on it: *Camera to view*, *Look through it*, *Keyframe here*.
+* **What to pack** in Scene Config: volumes, animated volumes, meshes, animated meshes, code, pictures.
+* **Warnings** before bakes, renders and saves: missing files, huge or repeated bakes, too little space or memory, black pictures. Each kind can be switched off.
+* **Search settings** in the Help menu. Every description was rewritten to be short and clear. The README answers common questions.
+* Fixed: pressing *Run* on the Code page while a formula was still running could make it start over again and again.
+* `--kernel` knows a formula's language by its file name.
+
 ## 0.1.31
 
 * **Ready-made apps**: a disk image for Macs with Apple and Intel chips, a setup program for Windows, and an AppImage and a .deb for Linux.

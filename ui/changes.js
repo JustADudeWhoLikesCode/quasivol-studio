@@ -77,12 +77,20 @@ export function describe(changes, c) {
     out.push({ where, name, note: more === 0 ? count(l.length, "keyframe") + " changed" : count(Math.abs(more), "keyframe") + (more > 0 ? " added" : " removed") + when });
   };
 
+  // Adding, moving or removing a whole lightning effect changes many settings, but is one thing to the reader.
+  const effect = k => +(/^lightning(\d*)/.exec(k)?.[1] || 1), bolts = changes.filter(x => x.p[1] === "settings" && /^lightning/.test(x.p[2] || "")), stack = [...new Set(bolts.map(x => effect(x.p[2])))];
+  const came = stack.filter(n => n > 1 && bolts.some(x => x.p[2] === "lightning" + n && (x.o === undefined || x.n === undefined))), whole = came.length > 0 || stack.length > 1;
+  if (whole) {
+    const last = Math.max(...came), gone = bolts.find(x => x.p[2] === "lightning" + last)?.n === undefined;
+    out.push({ where: "Fractal", name: "Lightning", note: !came.length ? "order of the effects changed" : gone ? "effect removed" : `effect ${last} added` });
+  }
   for (const x of changes) {
     const [a, b, k, ...r] = x.p;
+    if (a === "fractal" && (["kept", "kernelRev", "baked"].includes(b) || (whole && b === "settings" && /^lightning/.test(k || "")))) continue;  // follows from other changes, or was said above
     if (a === "fractal" && b === "settings" && k !== undefined) {
       if (curves.has(k)) continue;  // the text of a curve that is described below
       const ch = c.channels[k], usual = c.spec[k]?.default, bool = c.spec[k]?.type === "bool", stored = y => String(y ?? usual).split(/[\s,]+/).filter(Boolean).map(g => c.grids[g] || g).join(", "), v = y => k === "grids" ? stored(y) : y === undefined || y === "" ? (bool ? usual === "on" : usual) : bool ? y === true || y === "on" : y;
-      const info = ch ? { label: ch.label, unit: ch.unit } : known("settings", k);
+      const info = ch ? { label: ch.label, unit: ch.unit } : /^lightning\d*$/.test(k) ? { label: k.replace(/^l/, "L").replace(/(\d+)$/, " $1") } : known("settings", k);
       add(SHAPE.test(k) ? "Fractal" : "Bake", info.label, "i" in x ? x : { o: v(x.o), n: v(x.n) }, info);
     } else if (a === "fractal" && b === "curves") {
       const name = c.channels[k]?.label || words(k);

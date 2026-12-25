@@ -194,7 +194,7 @@ def check_languages():
     if subprocess.run([sys.executable, "-c", "import numpy"], capture_output=True).returncode == 0:
         os.environ.setdefault("QUASIVOL_PYTHON", sys.executable)
         ENV["QUASIVOL_PYTHON"] = sys.executable
-        own("python", "kernels/python/mandelbulb.py", "--engine=python")
+        own("python", "kernels/python/mandelbulb.py")  # its ending says the language
     if shutil.which("lean"):
         own("lean", "kernels/lean/Mandelbulb.lean", "--engine=lean")
     # The same flat formula gives the same relief in every language.
@@ -312,6 +312,10 @@ def check_code_page():
         js("become(code.file().ed.text.replace('x = = 1', 'print(\"<b>7</b>\")')); await press('▶ Run')")
         ends("good")
         need("<b>7</b>" in js("return document.querySelector('#code_said').textContent"), "what a formula prints isn't shown")
+        # Pressing Run while it runs starts over once. The runs must not keep stopping each other.
+        js("for (const t of [40, 500, 0]) { await press('▶ Run'); await rest(t); }")
+        page.wait(lambda: js("return !core.S.draft.busy && !core.S.draft.wanted && document.querySelector('#code_say').dataset.how") == "good", 15, "pressing Run several times never comes to an end")
+        need(js("await rest(600); return document.querySelector('#code_say').dataset.how") == "good", "a run that is done starts again by itself")
         js("become('from quasivol_kernel import run\\ndef iterate(p, x, y, z):\\n    while True: pass\\nrun(iterate)'); await press('▶ Run'); await rest(1200); await press('Stop')")
         need("Stopped" in ends("bad"), "an endless formula can't be stopped")
         # An included formula stays as it is, and a file from elsewhere runs only after a yes.
