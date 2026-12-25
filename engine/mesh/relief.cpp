@@ -1,6 +1,7 @@
 #include "relief.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <map>

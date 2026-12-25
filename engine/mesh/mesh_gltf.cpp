@@ -1,6 +1,7 @@
 // glTF 2.0 (.gltf and .glb): geometry, moving objects, skeletons and shape keys.
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <stdexcept>
 
