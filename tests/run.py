@@ -460,12 +460,12 @@ def check_warnings():
             const shown_or = done => { let over = false; Promise.resolve(done).then(() => { over = true; }); return () => over || shown().length > 0; };
             const idle = () => until(() => !Object.values(S.jobs).some(j => j.state === 'running'));
             c.put('resolution', 48); S.doc.fractal.output = '""" + d.replace(os.sep, "/") + """/a.vdb';
-            out.fine = await go(() => b.bake()); await idle(); await rest(300); out.baked = v.isBaked();
+            out.fine = await go(() => b.bake()); out.baked = await until(() => v.isBaked()); await idle();
             out.repeat = await go(() => b.bake(), 'Cancel');
-            c.put('power', 5); out.replace = await go(() => b.bake(), 'Use a new name'); await idle(); await rest(300); out.name = S.doc.fractal.output;
+            c.put('power', 5); out.replace = await go(() => b.bake(), 'Use a new name'); await until(() => v.isBaked()); await idle(); out.name = S.doc.fractal.output;
             S.hello.memory = 1e6; c.put('resolution', 1024); out.memory = await go(() => b.bake(), 'Cancel'); S.hello.memory = 64e9; c.put('resolution', 48);
             c.startCurve('power', 8, 5); c.put('resolution', 40); S.doc.scene.timeline.end = 3; S.doc.fractal.output = '""" + d.replace(os.sep, "/") + """/b.vdb'; c.setFrame(2); c.setValue('power', 3); await rest(100);
-            out.unkeyed = await go(() => b.bake(), 'Add keyframes'); out.keys = [c.C().power.keys.length, c.loose?.('power') ?? null]; await idle(); await rest(300);
+            out.unkeyed = await go(() => b.bake(), 'Add keyframes'); out.keys = [c.C().power.keys.length, c.loose?.('power') ?? null]; await until(() => v.isBaked()); await idle();
             c.put('kernel', '/nowhere/mine.py'); out.missing = await go(() => b.bake()); delete S.doc.fractal.settings.kernel;
             S.doc.scene.output.folder = '""" + d.replace(os.sep, "/") + """'; S.doc.scene.lights.forEach(l => { l.visible = false; }); S.doc.scene.environment.strength = 0;
             out.dark = await go(() => k.checkRender(1), 'Proceed anyway', true); out.quiet = [p.pref('quiet'), await go(() => k.checkRender(1))];
@@ -500,8 +500,9 @@ def check_settings_search():
               const hits = [...document.querySelectorAll('.hit')], b = hits.find(h => h.querySelector('b').textContent === name) || hits[0];
               const r = out[words] = [n, hits.length, hits[0]?.querySelector('b').textContent || '', b?.querySelector('.size').textContent || ''];
               if (!b) { document.querySelector('dialog .actions button').click(); continue; }
-              b.click(); await rest(400);
-              const d = document.querySelector('dialog.settings'), at = document.querySelector('.found'); r.push(d ? 'settings' : core.S.config ? 'config' : core.S.page, d ? 'found' : at ? 'found' : 'lost'); if (d) d.dispatchEvent(new Event('cancel')); await rest(30);
+              document.querySelector('.found')?.classList.remove('found'); b.click();
+              for (let k = 0; k < 200 && !document.querySelector('dialog.settings, .found'); k++) await rest(50);
+              const d = document.querySelector('dialog.settings'), at = document.querySelector('.found'); r.push(d ? 'settings' : core.S.config ? 'config' : core.S.page, d ? 'found' : at ? 'found' : 'lost'); if (d) d.dispatchEvent(new Event('cancel')); await rest(100);
             }
             return out;""")
         need(got["bailout"][0] > 250, f"only {got['bailout'][0]} settings are known")
@@ -849,7 +850,7 @@ class Server:
 
     def close(self):
         self.p.terminate()
-        self.p.wait(20)
+        self.p.wait(60)
 
 
 def check_only_this_computer_and_this_page():
@@ -1402,7 +1403,7 @@ def check_nothing_personal():
 
 
 def main():
-    """Runs all checks, or those whose names contain the given words, four at a time."""
+    """Runs all checks, or those whose names contain the given words, up to four at a time."""
     if not os.path.exists(EXE):
         sys.exit("Build the program first: make")
     checks = {k[6:].replace("_", " "): v for k, v in globals().items() if k.startswith("check_") and callable(v)}
@@ -1423,7 +1424,8 @@ def main():
             return name, "FAILED", f"{type(e).__name__}: {e}", time.time() - t
 
     try:
-        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        # Small computers draw every page on the processor, and can't keep up with many at once.
+        with concurrent.futures.ThreadPoolExecutor(min(4, max(2, (os.cpu_count() or 4) // 2))) as pool:
             for r in concurrent.futures.as_completed([pool.submit(one, c) for c in checks.items()]):
                 name, how, more, t = r.result()
                 print(f"{how:8} {name}  ({t:.1f} s)" + (f"  {more}" if more else ""), flush=True)

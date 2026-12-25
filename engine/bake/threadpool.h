@@ -20,7 +20,7 @@ namespace mb {
 
 class ThreadPool {
  public:
-  explicit ThreadPool(int threads) {
+  explicit ThreadPool(int threads) : givesWay_(qv::givesWay()) {
     threads = std::max(1, threads);
     for (int i = 0; i < threads; ++i) workers_.emplace_back([this, i] { loop(i); });
   }
@@ -66,6 +66,7 @@ class ThreadPool {
  private:
   void loop(int index) {
     qv::preferFastCores();
+    if (givesWay_) qv::giveWay();
     uint64_t seen = 0;
     for (;;) {
       const std::function<void(int)>* job = nullptr;
@@ -90,6 +91,7 @@ class ThreadPool {
     }
   }
 
+  const bool givesWay_;  // like the thread that made the pool
   std::vector<std::thread> workers_;
   std::mutex m_;
   std::condition_variable cvStart_, cvDone_;

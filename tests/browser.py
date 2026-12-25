@@ -40,7 +40,7 @@ class Page:
             port = os.path.join(self.profile, "DevToolsActivePort")
             self.wait(lambda: os.path.exists(port) and open(port).read().count("\n") >= 1, 30, "the browser didn't start")
             number, where = open(port).read().split("\n")[:2]
-            self.link = socket.create_connection(("127.0.0.1", int(number)), 60)
+            self.link = socket.create_connection(("127.0.0.1", int(number)), 240)
             self.link.sendall(f"GET {where} HTTP/1.1\r\nHost: 127.0.0.1:{number}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
             head = b""
             while b"\r\n\r\n" not in head:

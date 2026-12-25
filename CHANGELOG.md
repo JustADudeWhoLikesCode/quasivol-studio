@@ -13,6 +13,7 @@
 * **Warnings** before bakes, renders and saves: missing files, huge or repeated bakes, too little space or memory, black pictures. Each kind can be switched off.
 * **Search settings** in the Help menu. Every description was rewritten to be short and clear. The README answers common questions.
 * Fixed: pressing *Run* on the Code page while a formula was still running could make it start over again and again.
+* On Windows and Linux the window stays quick while the live view draws.
 * `--kernel` knows a formula's language by its file name.
 
 ## 0.1.31

@@ -84,6 +84,7 @@ void LiveView::report(bool force) {
 // The thread: waits for something to draw, and reports what goes wrong.
 void LiveView::loop() {
   preferFastCores();
+  giveWay();  // without a graphics card it would take every core from the window
   std::unique_ptr<Renderer> r;
   uint64_t seen = 0;
   bool idle = false;

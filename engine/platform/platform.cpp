@@ -38,6 +38,10 @@
 #include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
+#ifdef __linux__
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#endif
 extern char** environ;
 #endif
 
@@ -353,6 +357,18 @@ uint64_t totalMemory() { return procValue("/proc/meminfo", "MemTotal:"); }
 void preferFastCores() {}
 #endif
 #endif
+
+static thread_local bool gGivesWay = false;
+bool givesWay() { return gGivesWay; }
+// macOS needs nothing here: it puts the program in front first by itself.
+void giveWay() {
+  gGivesWay = true;
+#if defined(_WIN32)
+  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+#elif defined(__linux__)
+  setpriority(PRIO_PROCESS, id_t(syscall(SYS_gettid)), 5);
+#endif
+}
 
 // The computer doesn't go to sleep during a long bake or render.
 bool keepAwake(const std::string& why) {

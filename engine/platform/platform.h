@@ -66,6 +66,9 @@ uint64_t availableMemory();
 uint64_t totalMemory();
 int cpuCount();
 void preferFastCores();  // for the calling thread
+// The calling thread, and pools it makes from now on, let the window and other programs go first.
+void giveWay();
+bool givesWay();  // whether the calling thread does
 bool keepAwake(const std::string& why);  // no sleep until this program ends
 
 // A read-only view of a whole file.
