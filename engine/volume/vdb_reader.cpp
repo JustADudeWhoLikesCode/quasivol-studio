@@ -1131,6 +1131,20 @@ int32_t vt_grid_outline(const VTGridData* d, int32_t n, const double* dir, doubl
   return n > 0 && best[0] > -INFINITY;
 }
 
+float vt_grid_value(const VTGridData* d, int32_t x, int32_t y, int32_t z) {
+  const int t[3] = {(x >> 7) - d->topMin[0], (y >> 7) - d->topMin[1], (z >> 7) - d->topMin[2]};
+  for (int a = 0; a < 3; a++)
+    if (t[a] < 0 || t[a] >= d->topDim[a]) return d->background;
+  Entry e = static_cast<const Entry*>(d->top)[(size_t(t[0]) * size_t(d->topDim[1]) + size_t(t[1])) * size_t(d->topDim[2]) + size_t(t[2])];
+  if (e.x >> 29 == 7) e = static_cast<const Entry*>(d->nodes)[(size_t(e.x & 0x1fffffff) << 12) + size_t((x >> 3 & 15) << 8 | (y >> 3 & 15) << 4 | (z >> 3 & 15))];
+  const uint32_t code = e.x >> 29;
+  const float lo = halfLo(e.y), hi = halfHi(e.y);
+  if (code == 0) return lo * d->valueScale;
+  const uint32_t bits = code == 1 ? 1 : 2u << (code - 1), most = (1u << bits) - 1, at = uint32_t((x & 7) << 6 | (y & 7) << 3 | (z & 7)) * bits;
+  const uint32_t w = (static_cast<const uint32_t*>(d->leaves) + (size_t(e.x & 0x1fffffff) << 4))[at >> 5] >> (at & 31) & most;
+  return d->valueScale * (code == 4 ? halfLo(w) : lo + (hi - lo) * (float(w) / float(most)));
+}
+
 // ---------------------------------------------------------------- repacking
 
 int32_t vt_vdb_repack(const VTFile* f, int32_t levels, int32_t expand, int32_t threads, const volatile int32_t* cancel,

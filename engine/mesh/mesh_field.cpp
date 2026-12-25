@@ -1,3 +1,5 @@
+// Builds a search tree over a mesh and answers how far a point is from it, on which side, and
+// where it was in the reference frame.
 #include "mesh_field.h"
 
 #include <algorithm>

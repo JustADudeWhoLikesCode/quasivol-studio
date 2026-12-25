@@ -1,3 +1,4 @@
+// The entry points of the shaders when they run on the processor (see cpu_kernels.cpp).
 #pragma once
 
 #include <cstdint>

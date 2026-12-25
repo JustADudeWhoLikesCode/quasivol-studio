@@ -6,13 +6,13 @@ import { HINTS } from "./hints.js";
 import { pref } from "./prefs.js";
 
 // The names are those of PackOptions in engine/studio/project.h.
-export const KINDS = [
+const KINDS = [
   ["volumes", "Volumes"], ["sequences", "Animated volumes"], ["mesh", "Meshes"], ["meshFrames", "Animated meshes"],
   ["code", "Code files"], ["images", "Image textures"], ["thumbnail", "Preview picture"],
 ];
 const LARGE = ["volumes", "sequences", "mesh", "meshFrames", "images"];
-export const COMPRESSION = [["none", "None"], ["fast", "Fast"], ["balanced", "Balanced"], ["smallest", "Smallest"]];
-export const PRECISION = [["exact", "Exact"], ["high", "High"], ["compact", "Compact"]];
+const COMPRESSION = [["none", "None"], ["fast", "Fast"], ["balanced", "Balanced"], ["smallest", "Smallest"]];
+const PRECISION = [["exact", "Exact"], ["high", "High"], ["compact", "Compact"]];
 
 // Fills in what older projects don't have: until 0.1.31, one switch was for everything large.
 export function complete(p) {
@@ -37,7 +37,7 @@ function look() {
   projectFiles().then(f => { files = f; refresh(); }).catch(() => { files = []; });
 }
 on("loaded", () => { asked = ""; });
-export function sizeOf(kind) {
+function sizeOf(kind) {
   const mine = files.filter(f => f.kind === kind), sum = mine.reduce((n, f) => n + f.bytes, 0);
   return !mine.length ? "" : mine.every(f => f.missing) ? "missing" : bytes(sum);
 }

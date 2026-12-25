@@ -1,3 +1,5 @@
+// Starts a Python, C++ or Lean formula as its own program, and exchanges points and results with
+// it.
 #include "kernel.h"
 
 #include <algorithm>

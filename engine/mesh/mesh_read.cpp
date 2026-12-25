@@ -1,3 +1,5 @@
+// Reads OBJ, STL, PLY and the app's own mesh files, one by one or as numbered frames, and refuses
+// damaged ones.
 #include <algorithm>
 #include <cctype>
 #include <charconv>

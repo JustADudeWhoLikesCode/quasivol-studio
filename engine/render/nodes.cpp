@@ -1,3 +1,5 @@
+// The list of all material nodes, and the compiler that turns a node graph into steps for the
+// shaders.
 #include "nodes.h"
 
 #include <algorithm>

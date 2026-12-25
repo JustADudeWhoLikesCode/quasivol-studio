@@ -181,7 +181,7 @@ dialog .rows > .row:not(:has(> .gate)):not(.check), dialog .content > .row:not(.
 .numrow input[type=range] { flex: 1; }
 .numrow input[type=number] { width: 66px; }
 .numrow.nobar input[type=number] { flex: 1; }
-.unit { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.unit { color: var(--muted); font-size: 12px; white-space: nowrap; } .numrow:has(.unit) input:not([type="range"]) { width: 46px; }
 .vec { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; } .vec.keyed { grid-template-columns: repeat(3, minmax(0, 1fr)) 22px; }
 .vec span { border-left: 2px solid; display: block; }
 .vec input { width: 100%; }

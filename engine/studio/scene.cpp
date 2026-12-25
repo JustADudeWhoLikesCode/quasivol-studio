@@ -1,3 +1,4 @@
+// Reads a scene from its JSON, applies keyframes for a frame, and fills in what is missing.
 #include "scene.h"
 
 #include <cmath>

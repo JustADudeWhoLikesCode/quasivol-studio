@@ -1,3 +1,4 @@
+// Writes OpenVDB files without the OpenVDB library: header, grids, tree and compressed voxels.
 #include "vdb.h"
 
 #include "../platform/posix.h"

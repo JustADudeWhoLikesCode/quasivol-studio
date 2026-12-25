@@ -1,3 +1,4 @@
+// Runs the renderer's kernels on all cores of the processor, and chooses between that and a GPU.
 #include "device.h"
 
 #include <chrono>

@@ -2,7 +2,7 @@
 import { isLightning, lightningFor } from "./lightning.js";
 import { pref } from "./prefs.js";
 import { provide } from "./shortcuts.js";
-import { S, $, api, raw, edit, remember, touch, refresh, emit, on, num, clamp, complain, baseName, fingerprint, loose, setLoose, dropLoose, isLoose } from "./core.js";
+import { S, $, api, raw, edit, remember, touch, refresh, emit, on, num, clamp, complain, baseName, fingerprint, loose, setLoose, dropLoose } from "./core.js";
 import { F, T, isAnim, anyMoves, CHANNELS, get } from "./channels.js";
 import { add, sub, mul, dot, cross, unit, len, rotation, apply, transpose, times, column, angles, evaluate, corners, placed, extent, Projection } from "./scene_math.js";
 

@@ -1,3 +1,5 @@
+// The background thread of the live picture: renders sample after sample, and starts over when
+// the scene changes.
 #include "live_view.h"
 
 #include <chrono>

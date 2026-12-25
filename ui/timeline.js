@@ -1,8 +1,8 @@
 // The timeline: the keyframes of the whole project, one row for everything
 // that moves, and the range of frames that is played, baked and rendered.
-import { KEY_COLOR, S, $, h, tip, on, emit, edit, remember, restore, snapshot, touch, refresh, toast, dropLoose } from "./core.js";
+import { KEY_COLOR, S, $, h, on, emit, edit, remember, restore, snapshot, touch, refresh, toast, dropLoose } from "./core.js";
 import { A, C, T, CHANS, CHANNELS, isAnim, isMoving, hasMesh, meshMoves, frameRange, valueAt, putKey, removeKeys, commitCurve, setFrame, selectNone as noCurveKeys, round4 } from "./channels.js";
-import { selected, dropKeys, keyObject, transformOf } from "./viewport.js";
+import { selected, dropKeys, keyObject } from "./viewport.js";
 import { nextKeyId, tidy } from "./curves.js";
 import { provide } from "./shortcuts.js";
 import { showEditor } from "./layout.js";
@@ -30,7 +30,7 @@ function rows() {
   return out;
 }
 const free = () => rows().filter(r => !r.locked && r.kind !== "bar");
-export const timelineReady = () => rows().length > 0;
+const timelineReady = () => rows().length > 0;
 const each = fn => { for (const r of free()) for (const k of r.keys) fn(k, r); };
 const picked = () => { const l = []; each((k, r) => { if (chosen(k)) l.push([k, r]); }); return l; };
 function choose(k, yes) { if ("f" in k) { k.s = yes; k.sl = k.sr = false; } else yes ? V.sel.add(k) : V.sel.delete(k); }

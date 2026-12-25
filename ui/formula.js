@@ -5,7 +5,7 @@ import { F, get, put, SPEC, isMoving, valueAt, setInputs, syncCurves } from "./c
 import { retryDraft } from "./viewport.js";
 import { home } from "./prefs.js";
 
-export const LANG = { cpp: "C++", python: "Python", lean: "Lean" };
+const LANG = { cpp: "C++", python: "Python", lean: "Lean" };
 export const TYPES = ["py", "cpp", "cc", "cxx", "lean"];
 export const languageOf = name => ({ py: "python", lean: "lean", cpp: "cpp", cc: "cpp", cxx: "cpp" })[name.split(".").pop().toLowerCase()];
 

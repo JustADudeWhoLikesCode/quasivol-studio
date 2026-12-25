@@ -1,3 +1,5 @@
+// The Mandelbulb and Julia formulas, calculated for many points at once with the processor's
+// vector units.
 #include "fractal.h"
 
 #include <algorithm>

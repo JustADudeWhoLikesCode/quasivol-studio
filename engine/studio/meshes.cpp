@@ -1,3 +1,5 @@
+// Finds meshes and folders of frames for Fractalize, and asks Blender for the formats that only
+// it can read.
 #include "meshes.h"
 
 #include <algorithm>

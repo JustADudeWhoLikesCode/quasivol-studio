@@ -1,3 +1,4 @@
+# What people see when they open an issue: links to the guide and to private security reports.
 blank_issues_enabled: true
 contact_links:
   - name: A security problem

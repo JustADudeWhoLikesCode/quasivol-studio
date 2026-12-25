@@ -1,3 +1,5 @@
+// Builds the sparse volume: skips empty space, calculates the bricks near the surface on all
+// cores, and hands them to the VDB writer.
 #include "builder.h"
 
 #include <algorithm>
@@ -738,6 +740,23 @@ bool VolumeBuilder::build(const FrameParams& fp, const VolumeGeometry& geo, cons
                           std::vector<GridOutput>& grids, BuildStats& stats, std::string& err) {
   BuildJob job(pool_, fp, geo, opt, grids);
   return job.run(stats, err);
+}
+
+ActiveVoxels::ActiveVoxels(const GridOutput& g) {
+  for (const Node4Topo& n : g.nodes) nodes_[place(n.origin[0], n.origin[1], n.origin[2])] = &n;
+}
+bool ActiveVoxels::operator()(int x, int y, int z) const {
+  const auto it = nodes_.find(place(x, y, z));
+  if (it == nodes_.end()) return false;
+  const Node4Topo& n = *it->second;
+  const uint32_t block = uint32_t((x >> 3 & 15) << 8 | (y >> 3 & 15) << 4 | (z >> 3 & 15)), voxel = uint32_t((x & 7) << 6 | (y & 7) << 3 | (z & 7));
+  const uint64_t bit = uint64_t(1) << (block & 63);
+  if (n.valueMask[block >> 6] & bit) return true;
+  if (!(n.childMask[block >> 6] & bit)) return false;
+  // The masks of the blocks are stored one after another, without the missing ones.
+  size_t before = size_t(std::popcount(n.childMask[block >> 6] & (bit - 1)));
+  for (uint32_t w = 0; w < block >> 6; ++w) before += size_t(std::popcount(n.childMask[w]));
+  return n.leafMasks[before].w[voxel >> 6] >> (voxel & 63) & 1;
 }
 
 }  // namespace mb

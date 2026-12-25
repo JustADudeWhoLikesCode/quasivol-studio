@@ -81,7 +81,8 @@ void vt_grid_free(VTGridData*);
 // For each of n directions the farthest corner of a filled 8^3 block, in voxels: the outline of what is
 // really there, without the empty corners of its box. Writes 3 numbers per direction; 0 if it is all empty.
 int32_t vt_grid_outline(const VTGridData*, int32_t n, const double* directions, double* points);
-// CPU lookup, used by the tests.
+// The value at one voxel; the background where nothing is stored.
+float vt_grid_value(const VTGridData*, int32_t x, int32_t y, int32_t z);
 
 // Writes the file again with other leaf values, for packing into projects.
 // levels: 0 keeps every value; otherwise values are rounded to that many steps

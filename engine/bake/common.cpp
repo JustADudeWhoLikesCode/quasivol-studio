@@ -1,3 +1,5 @@
+// The shared helpers of the bake: numbers and times as text, sizes with units, memory and disk
+// space.
 #include "common.h"
 
 #include "../platform/platform.h"

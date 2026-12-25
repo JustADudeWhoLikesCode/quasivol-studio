@@ -1,3 +1,5 @@
+// Finds the box a fractal fits in, and predicts the size, memory and time of a bake from a few
+// small samples.
 #include "analysis.h"
 
 #include <algorithm>

@@ -1,3 +1,5 @@
+// Finds the surface in a volume, smooths and simplifies it, and removes loose pieces and closed
+// hollows.
 #include "surface.h"
 
 #include <algorithm>

@@ -1,3 +1,5 @@
+// Reads formulas such as 8 + sin(frame / 20), turns them into short programs, and calculates them
+// for a frame.
 #include "expr.h"
 
 #include <algorithm>

@@ -1,9 +1,9 @@
 // The Render and Shading pages' panels.
 import { home, pref, setPref } from "./prefs.js";
-import { S, $, h, api, raw, edit, refresh, toast, complain, dialog, num, bytes, duration, baseName, dirName, on, pick } from "./core.js";
+import { S, $, h, api, raw, edit, refresh, toast, complain, dialog, duration, baseName, dirName, on, pick } from "./core.js";
 import { Panel, number, select, check, text, path, color, note, buttons, custom, field } from "./controls.js";
 import { T } from "./channels.js";
-import { liveScene, ensureDraft, isBaked, fractalVolume, View, frameSelected, cameraToView, toggleCamera, fitCamera } from "./viewport.js";
+import { liveScene, ensureDraft, isBaked, fractalVolume, View, cameraToView, toggleCamera, fitCamera } from "./viewport.js";
 import { bake } from "./page_bake.js";
 import { jobBoxes } from "./jobs.js";
 import { cameraPanel } from "./page_scene.js";

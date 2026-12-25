@@ -1,3 +1,4 @@
+// Starts bakes and renders as their own processes, reads their progress, and stops them.
 #include "jobs.h"
 
 #include <chrono>

@@ -1,3 +1,5 @@
+// Keeps finished data in memory up to a limit, then moves it to a temporary file that removes
+// itself.
 #include "spill.h"
 
 #include "../platform/posix.h"

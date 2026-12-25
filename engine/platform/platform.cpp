@@ -1,3 +1,5 @@
+// macOS, Linux and Windows versions of files, folders, child programs, file windows and finding
+// installed programs.
 #include "platform.h"
 
 #include "posix.h"

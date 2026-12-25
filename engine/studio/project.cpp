@@ -1,3 +1,5 @@
+// Opens and saves .quasi files, packs volumes, meshes, code and pictures into them, and unpacks
+// them safely.
 #include "project.h"
 
 #include <algorithm>

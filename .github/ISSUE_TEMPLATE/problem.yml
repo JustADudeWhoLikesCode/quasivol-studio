@@ -1,3 +1,4 @@
+# The form for problems: what happened, on which system, with which version.
 name: Something doesn't work
 description: A crash, a wrong picture, or anything that isn't as you expected
 labels: [bug]

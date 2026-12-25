@@ -1,3 +1,5 @@
+// Makes the picture around the scene (color, gradient, sky or panorama) and the tables for
+// sampling its light.
 #include "environment.h"
 
 #include <cmath>

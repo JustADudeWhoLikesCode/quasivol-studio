@@ -1,3 +1,5 @@
+// Calculates the flat fractals as height pictures, and decides where they lie: side by side,
+// seamless around the mesh, or by its UV map.
 #include "relief.h"
 
 #include <algorithm>

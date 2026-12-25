@@ -33,7 +33,7 @@ export function setRange(key, v) {
   offerFit(was, keys);
 }
 // Keyframes that filled the old range and are cut off now, or end early.
-export function offerFit(was, keys) {
+function offerFit(was, keys) {
   const { start, end } = T();
   if (keys && keys[0] === was[0] && keys[1] === was[1] && (start !== was[0] || end !== was[1]) && end > start) toast(`The keyframes still go from frame ${was[0]} to ${was[1]}.`, "", [`Fit them to ${start}–${end}`, () => stretchKeys(...was, start, end)]);
 }

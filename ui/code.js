@@ -93,7 +93,7 @@ export async function newCode(language, like) {
   return f;
 }
 let active_name = "";
-export async function closeCode(f = active) {
+async function closeCode(f = active) {
   if (!f) return;
   if (changed(f) && !(f.saved === null && !f.ed.text.trim())) {
     show(f);
@@ -137,7 +137,7 @@ export async function saveCode(f = active, as) {
   return true;
 }
 let running = false;
-export async function runIt(quiet) {
+async function runIt(quiet) {
   const f = active;
   if (!f || running) return;
   running = true;

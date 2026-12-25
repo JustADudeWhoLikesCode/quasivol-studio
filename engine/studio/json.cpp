@@ -1,3 +1,4 @@
+// Reads and writes JSON. Damaged or endlessly nested text gives an error, never a crash.
 #include "json.h"
 
 #include <charconv>

@@ -1,3 +1,4 @@
+// Reads HDR and EXR pictures, on a Mac also PNG, JPEG and TIFF, and writes PNG, JPEG, TIFF and EXR.
 #include "images.h"
 
 #include <zlib.h>

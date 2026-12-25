@@ -1,3 +1,4 @@
+// Makes a video from rendered pictures with ffmpeg, where the system has no encoder of its own.
 #include "video.h"
 
 #include <algorithm>

@@ -1263,7 +1263,7 @@ def check_lightning():
     need(len(set(sizes)) > 6, f"the flashes don't change: {sizes}")
     other = bake(os.path.join(d, "c_####.vdb"), *on, "--lightning_seed=2")
     need(sizes != [r["lightning_bytes"] for r in other], "another arrangement changes nothing")
-    for bad in ("--lightning_rate=1000", "--lightning_length=nan", "--lightning_shape=ball"):
+    for bad in ("--lightning_rate=1000", "--lightning_length=nan", "--lightning_shape=ball", "--lightning_taper=2", "--lightning_inset=-1"):
         p = run(EXE, "bake", "--no-color", "-q", *on, bad, "-o", os.path.join(d, "bad_####.vdb"), ok=False)
         need(p.returncode != 0 and "lightning" in p.stdout + p.stderr, f"{bad} was accepted")
 
@@ -1289,6 +1289,8 @@ def check_lightning():
         return "Blender isn't here to look at them"
     baked = os.path.join(d, "still.vdb")
     bake(baked, "-r", "64", "--report=off", "--lightning=on", "--lightning_rate=8", "--lightning_area=1.2", "--lightning_hollow=0.9")
+    hidden = os.path.join(d, "hidden.vdb")
+    bake(hidden, "-r", "128", "--report=off", "--lightning=on", "--lightning_rate=8", "--lightning_hidden=on", "--lightning_inset=0", "--lightning_taper=1")
     scene = json.load(open(project_json(os.path.join(d, "blender.json"), baked, True), encoding="utf8"))
     script = os.path.join(d, "look.py")
     with open(script, "w", encoding="utf8") as f:
@@ -1308,9 +1310,16 @@ for shines in (False, True):
 grids = next(v for v in bpy.data.volumes if v.name.startswith("Lightning")).grids
 grids.load()
 print("grids", sorted(g.name for g in grids))
+# Hidden lightning: no voxel of it may shine where the fractal is empty.
+import openvdb
+light, solid = (openvdb.read({hidden!r}, n) for n in ("lightning", "density"))
+look, spots = solid.getConstAccessor(), [i.min for i in light.iterOnValues() if i.value > 1e-3]
+print("hidden", len(spots), sum(look.getValue(tuple(round(x) for x in solid.transform.worldToIndex(light.transform.indexToWorld(p)))) <= 0 for p in spots))
 """)
     said = run(blender, "--background", "--factory-startup", "--python-exit-code", "1", "--python", script).stdout
     need("lightning" in said.split("grids", 1)[-1], said[-800:])
+    spots, seen = map(int, re.search(r"hidden (\d+) (\d+)", said).groups())
+    need(spots > 200 and seen == 0, f"{seen} of {spots} voxels of hidden lightning are outside the fractal")
     dark, bright = (sum(read_png(os.path.join(d, f"blender_{i}.png"))[3]) for i in (0, 1))
     need(bright > dark * 1.02, f"Blender shows no flashes: {dark} and {bright}")
     return "also in Blender"

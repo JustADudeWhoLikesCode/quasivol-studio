@@ -1,7 +1,7 @@
 // Formulas and keyframe curves. The bake engine evaluates the same text (engine/bake/expr.cpp),
 // so both must agree; tests/ui.mjs compares them.
 
-export const C_FN = {
+const C_FN = {
   sin: [1, Math.sin], cos: [1, Math.cos], tan: [1, Math.tan], asin: [1, Math.asin], acos: [1, Math.acos], atan: [1, Math.atan],
   atan2: [2, Math.atan2], sqrt: [1, Math.sqrt], abs: [1, Math.abs], exp: [1, Math.exp], log: [1, Math.log], ln: [1, Math.log],
   log2: [1, Math.log2], log10: [1, Math.log10], pow: [2, Math.pow], min: [2, Math.min], max: [2, Math.max],
@@ -60,7 +60,7 @@ function easeShape(m, e, u) {
   if (e === "out") return 1 - easeIn(m, 1 - u);
   return u < 0.5 ? easeIn(m, 2 * u) / 2 : 1 - easeIn(m, 2 - 2 * u) / 2;
 }
-export function evalSegment(a, b, f) {
+function evalSegment(a, b, f) {
   if (a.mode === "constant") return a.v;
   const u = (f - a.f) / (b.f - a.f);
   if (a.mode === "bezier") {
@@ -80,7 +80,7 @@ export function evalSegment(a, b, f) {
     : a.mode === "elastic" ? elasticShape(a.ease, u, b.v - a.v, b.f - a.f) : easeShape(a.mode, a.ease, u);
   return a.v + (b.v - a.v) * e;
 }
-export function evalCurve(c, f) {
+function evalCurve(c, f) {
   const k = c.keys, a = k[0], z = k[k.length - 1];
   if (k.length > 1 && c.extend === "cycle") { const n = z.f - a.f; f = f - n * Math.floor((f - a.f) / n); }
   if (f === a.f) return a.v;
@@ -228,7 +228,7 @@ export const newKey = (f, v, mode = "bezier", ease = "auto") =>
   ({ id: keyId++, f, v, mode, ease, l: [f, v], r: [f, v], tl: "auto_clamped", tr: "auto_clamped", s: false, sl: false, sr: false });
 
 // Blender's automatic easing: ease in, except back / bounce / elastic, which ease out.
-export const easeOf = k => k.ease !== "auto" ? k.ease : ["back", "bounce", "elastic"].includes(k.mode) ? "out" : "in";
+const easeOf = k => k.ease !== "auto" ? k.ease : ["back", "bounce", "elastic"].includes(k.mode) ? "out" : "in";
 export const tidy = (x, d = 6) => String(+(+x).toFixed(d));
 // Moves every keyframe of a curve, with its handles, to another time.
 export function retime(c, at) {
@@ -275,7 +275,7 @@ export function calcHandles(c) {
   });
 }
 // The two handles of a segment, shortened (as Blender does) when they reach past the other keyframe.
-export function segHandles(a, b) {
+function segHandles(a, b) {
   const n = b.f - a.f, cut = (p, h) => { const d = Math.abs(h[0] - p.f), s = d > n ? n / d : 1; return [p.f + (h[0] - p.f) * s, p.v + (h[1] - p.v) * s]; };
   return [...cut(a, a.r), ...cut(b, b.l)];
 }

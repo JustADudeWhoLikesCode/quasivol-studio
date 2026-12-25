@@ -1,3 +1,5 @@
+// Finds the files behind a volume (single, numbered, folder or ZIP) and loads the frame that is
+// asked for.
 #include "source.h"
 
 #include <algorithm>
@@ -316,7 +318,8 @@ BlobRef FrameSource::open(int f, const CancelFlag* c) {
   if (drawn_) {
     const std::lock_guard<std::mutex> g(lock_);
     const mb::FrameParams p = measured(f, c);
-    return Blob::own(mb::flashesFile(p.lightning, p.flashes, drawn_->lo, drawn_->hi));
+    if (p.lightning.hidden) findSolid(f, p.lightning.inset, c);
+    return Blob::own(mb::flashesFile(p.lightning, p.flashes, drawn_->lo, drawn_->hi, p.lightning.hidden ? drawn_->solid.get() : nullptr));
   }
   std::shared_ptr<ZipArchive> a;
   Place p;
@@ -379,6 +382,34 @@ mb::FrameParams FrameSource::measured(int frame, const CancelFlag* c) {
     if (d.key.empty()) throw Error("The size of the volume with the lightning is unknown.");
   }
   return d.params.evaluate(frame);
+}
+
+// Where the fractal is filled at a frame, so that hidden lightning can stay inside.
+void FrameSource::findSolid(int frame, double inset, const CancelFlag* c) {
+  Drawn& d = *drawn_;
+  if (d.solid && d.solidKey == d.key) return;
+  int stored = 0;
+  d.around->stored(frame, SequenceEnd::hold, stored);
+  const VdbFile file(d.around->open(stored, c));
+  // The same grid that gave the box.
+  int index = 0;
+  while (index < int(file.grids.size()) && (!file.grids[size_t(index)].hasBBox || std::string(file.grids[size_t(index)].name) == "lightning")) index++;
+  if (index == int(file.grids.size()) || file.grids[size_t(index)].channels != 1) return;
+  struct Loaded : VTGridData {
+    Loaded() : VTGridData{} {}
+    ~Loaded() { vt_grid_free(this); }
+  } data;
+  char err[VT_ERR_LEN] = "";
+  if (!vt_grid_load(file.handle(), index, 0, VT_PRECISION_AUTO, size_t(512) << 20, cpuCount(), c ? &c->value : nullptr, [](void*, double) {}, nullptr, &data, err)) {
+    checkCancel(c);
+    throw Error(err);
+  }
+  const Affine in = Affine::from(file.grids[size_t(index)].indexToWorld).inverse();
+  d.solid = std::make_unique<mb::SolidMap>(d.lo, d.hi, inset, [&](const double p[3]) {
+    const double3 v = in.point(d3(p[0], p[1], p[2]));
+    return std::fabs(vt_grid_value(&data, int(std::lround(v.x)), int(std::lround(v.y)), int(std::lround(v.z))) - data.background) > 1e-6f;
+  });
+  d.solidKey = d.key;
 }
 
 // ------------------------------------------------------------------ VDB

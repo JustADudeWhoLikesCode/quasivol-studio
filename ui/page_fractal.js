@@ -1,14 +1,14 @@
 // The Fractal page: shape, language and animation.
-import { home, pref, setPref } from "./prefs.js";
-import { S, $, h, api, edit, touch, refresh, remember, tip, dialog, toast, complain, pick, num, bytes, duration, baseName, dirName, on, emit, bind, quietly } from "./core.js";
-import { Panel, number, select, check, text, path, note, buttons, custom, gateOf, paintKey } from "./controls.js";
-import { F, C, T, A, CHANNELS, SPEC, Inputs, inputLabel, get, put, chanText, valueAt, isMoving, isAnim, errorOf, keyAt, toggleKey, bakeChannel, setValue, setText, setAnimated, round4, syncCurves, within, limitText, leavesLimits, hasMesh, NEUTRAL, isOff, offValue, switchSetting, keyState } from "./channels.js";
-import { fractalSettings, contentKey, isBaked, fractalVolume, frameSoon, retryDraft } from "./viewport.js";
+import { home } from "./prefs.js";
+import { S, $, h, api, edit, refresh, dialog, toast, complain, pick, baseName, dirName, on, emit } from "./core.js";
+import { Panel, number, select, check, text, path, note, buttons, gateOf, paintKey } from "./controls.js";
+import { F, C, T, A, CHANNELS, SPEC, Inputs, inputLabel, get, put, chanText, valueAt, isMoving, isAnim, errorOf, toggleKey, bakeChannel, setValue, setText, setAnimated, round4, syncCurves, within, limitText, leavesLimits, hasMesh, NEUTRAL, isOff, offValue, switchSetting, keyState } from "./channels.js";
+import { fractalVolume, frameSoon, retryDraft } from "./viewport.js";
 import { bakeCurve, curveText, tidy } from "./curves.js";
-import { lookFrom } from "./sketch.js";
+import "./sketch.js";
 import { fitView } from "./graph.js";
 import { editorOf, showEditor } from "./layout.js";
-import { openGuide } from "./guide.js";
+import "./guide.js";
 import { cleanRate } from "./time.js";
 import { lightningPanel } from "./lightning.js";
 import { fromFile, filePath, fileChoices, chooseFile, openFile, setSource, reads, inputProblem, ownFile, Watch, runAgain, follow } from "./formula.js";

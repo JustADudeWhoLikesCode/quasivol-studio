@@ -93,9 +93,12 @@ class FrameSource {
     std::unique_ptr<FrameSource> around;
     std::string key;  // the volume's frame that `lo` and `hi` are from
     double lo[3], hi[3];
+    std::unique_ptr<mb::SolidMap> solid;  // only for hidden lightning
+    std::string solidKey;                 // the frame it is from
   };
   void openLightning(const std::string& json);
   mb::FrameParams measured(int frame, const CancelFlag* c);  // and fills lo and hi
+  void findSolid(int frame, double inset, const CancelFlag* c);
   std::unique_ptr<Drawn> drawn_;
 
   std::string path_;

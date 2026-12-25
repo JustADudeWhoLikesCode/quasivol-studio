@@ -1,3 +1,5 @@
+// Loads a scene's volumes, prepares light and materials, traces the picture sample by sample, and
+// removes its noise.
 #include "renderer.h"
 
 #include <chrono>

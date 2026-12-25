@@ -1,5 +1,5 @@
 // The lightning: its settings, what the scene and the bake need to know about them, and its panel.
-import { S, edit, quietly, emit, toast } from "./core.js";
+import { edit, emit } from "./core.js";
 import { Panel, number, select, check, color, note, buttons } from "./controls.js";
 import { F, T, SPEC, get, put, isAnim, setAnimated, syncCurves } from "./channels.js";
 
@@ -32,7 +32,10 @@ export function lightningPanel(defaults) {
     number({ label: "Straightness", min: 0, max: 1, step: 0.01, hardMax: 1, off: () => !bolt(), ...P("straightness") }),
     number({ label: "Bolt length", min: 0.05, max: 2, step: 0.01, hardMin: 0.01, hardMax: 5, off: () => !bolt(), ...P("length") }),
     number({ label: "Growth speed", min: 0.01, max: 2, step: 0.01, hardMin: 0.001, hardMax: 100, unit: "per frame", off: () => !bolt(), ...P("growth") }),
-    number({ label: "Bolt thickness", min: 0.001, max: 0.05, step: 0.001, hardMin: 0.0005, hardMax: 0.2, adv: true, off: () => !bolt(), ...P("width") }),
+    number({ label: "Bolt thickness", min: 0.001, max: 0.05, step: 0.001, hardMin: 0.0005, hardMax: 0.2, off: () => !bolt(), ...P("width") }),
+    number({ label: "Taper", min: 0, max: 1, step: 0.01, hardMax: 1, off: () => !bolt(), ...P("taper") }),
+    check({ label: "Hidden in the fractal", ...P("hidden") }),
+    number({ label: "Bounds inset", min: 0, max: 0.2, step: 0.005, hardMax: 0.5, off: () => !get("lightning_hidden"), ...P("inset") }),
     number({ label: "Flicker", none: 0, some: 0.3, min: 0, max: 1, step: 0.01, hardMax: 1, adv: true, ...P("flicker") }),
     number({ label: "Reaches out to", min: 0, max: 1.5, step: 0.01, hardMax: 3, adv: true, ...P("area") }),
     number({ label: "Keep the middle free", none: 0, some: 0.7, min: 0, max: 1, step: 0.01, hardMax: 1, adv: true, ...P("hollow") }),

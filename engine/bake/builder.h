@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "params.h"
@@ -85,6 +86,17 @@ struct GridOutput {
   std::vector<Node4Topo> nodes;  // in OpenVDB file order
   SpillStream buffers;           // the grid's leaf-buffer section, already encoded
   GridStats stats;
+};
+
+// Answers whether a voxel of a finished grid holds something.
+class ActiveVoxels {
+ public:
+  explicit ActiveVoxels(const GridOutput& g);
+  bool operator()(int x, int y, int z) const;
+
+ private:
+  static uint64_t place(int x, int y, int z) { return uint64_t((x >> 7) & 0x1fffff) << 42 | uint64_t((y >> 7) & 0x1fffff) << 21 | uint64_t((z >> 7) & 0x1fffff); }
+  std::unordered_map<uint64_t, const Node4Topo*> nodes_;
 };
 
 // Counters read by the UI thread while a frame is computed.

@@ -669,10 +669,18 @@ FrameOutcome renderFrame(ThreadPool& pool, const ParamSet& params, const FramePa
   }
   con.endLive();
   if (fp.lightning.on) {
+    // The box and the solid part come from the finished grid, as they do in the live view.
+    const double voxel = geo.h * fp.scale;
     double lo[3], hi[3];
-    for (int a = 0; a < 3; ++a) lo[a] = geo.imin[a] * geo.h * fp.scale, hi[a] = geo.imax[a] * geo.h * fp.scale;
+    const bool filled = !grids.empty() && grids[0].stats.activeVoxels > 0;
+    for (int a = 0; a < 3; ++a) lo[a] = (filled ? grids[0].stats.bbmin : geo.imin)[a] * voxel, hi[a] = (filled ? grids[0].stats.bbmax : geo.imax)[a] * voxel;
+    std::unique_ptr<SolidMap> solid;
+    if (fp.lightning.hidden && filled && !fp.flashes.empty()) {
+      const ActiveVoxels has(grids[0]);
+      solid = std::make_unique<SolidMap>(lo, hi, fp.lightning.inset, [&](const double p[3]) { return has(int(std::lround(p[0] / voxel)), int(std::lround(p[1] / voxel)), int(std::lround(p[2] / voxel))); });
+    }
     grids.emplace_back();
-    drawFlashes(fp.lightning, fp.flashes, lo, hi, geo.markCorners, fp.half, fp.zip ? fp.zipLevel : 0, grids.back());
+    drawFlashes(fp.lightning, fp.flashes, lo, hi, geo.markCorners, fp.half, fp.zip ? fp.zipLevel : 0, grids.back(), solid.get());
   }
 
   uint64_t active = 0, leaves = 0, tiles = 0;

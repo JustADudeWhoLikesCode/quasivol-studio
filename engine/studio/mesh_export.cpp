@@ -1,3 +1,5 @@
+// Turns a baked volume into GLB, OBJ, PLY or STL files with colors from its material, and
+// estimates their size and time.
 #include "mesh_export.h"
 
 #include <algorithm>

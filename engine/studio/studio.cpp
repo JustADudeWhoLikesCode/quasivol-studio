@@ -1,3 +1,5 @@
+// Answers every request of the page: opens files, starts jobs, runs the live view, and remembers
+// settings.
 #include "studio.h"
 
 #include <zlib.h>

@@ -1,3 +1,5 @@
+// Collects finished frames in ZIP files, compresses them on all cores, and checks them before
+// anything is deleted.
 #include "zipper.h"
 
 #include "../platform/posix.h"

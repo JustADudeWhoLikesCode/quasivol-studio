@@ -2,7 +2,7 @@
 import { openGuide } from "./guide.js";
 import { home, pref } from "./prefs.js";
 import { hidden, editorOf } from "./layout.js";
-import { HINTS } from "./hints.js";
+import "./hints.js";
 import { entry, provide, shortcutList } from "./shortcuts.js";
 import { openSettings, startDoc } from "./settings.js";
 import { S, $, h, api, emit, dialog, toast, complain, pick, clearUndo, undo, redo, canUndo, canRedo, baseName, dirName, bytes, touch, refresh, on, history, limits, quietly, snapshot, markSaved, markChanged } from "./core.js";

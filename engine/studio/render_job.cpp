@@ -1,3 +1,4 @@
+// Renders the frames of a scene to picture files, saves progress, and carries on after a stop.
 #include "render_job.h"
 
 #include <chrono>

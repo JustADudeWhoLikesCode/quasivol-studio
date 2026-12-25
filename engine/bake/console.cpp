@@ -1,3 +1,5 @@
+// Writes the bake's messages to the terminal, with colors and one live line where the terminal
+// can show them.
 #include "console.h"
 
 #include "../platform/posix.h"

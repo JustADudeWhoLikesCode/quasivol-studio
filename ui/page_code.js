@@ -5,7 +5,7 @@ import { get } from "./channels.js";
 import { pref, setPref } from "./prefs.js";
 import { P, channelRow, toolNote, inputsOf } from "./page_fractal.js";
 import { fromFile, reads } from "./formula.js";
-import { file, inUse, changed, openCode, saveCode, showUsed, insertName, LANGS } from "./code.js";
+import { file, inUse, openCode, saveCode, showUsed, insertName, LANGS } from "./code.js";
 import { openGuide } from "./guide.js";
 import { baseName, dirName } from "./core.js";
 

@@ -1,3 +1,5 @@
+// The table of all bake settings with their limits and help texts, and the reader for settings
+// files and command lines.
 #include "params.h"
 
 #include "../platform/posix.h"
@@ -144,9 +146,12 @@ const std::vector<ParamSpec> kSpecs = {
     {"lightning_length", "", PType::Number, false, "0.6", "", "Lightning", "Length of a bolt, as a part of the volume's longest side."},
     {"lightning_growth", "", PType::Number, false, "0.3", "", "Lightning", "How much of that side a bolt grows in one frame."},
     {"lightning_width", "", PType::Number, false, "0.008", "", "Lightning", "Thickness of a bolt where it starts, as a part of that side."},
+    {"lightning_taper", "", PType::Number, false, "0.65", "", "Lightning", "How much thinner a bolt is at its end. 0: the same all along, 1: it ends in a point."},
     {"lightning_flicker", "", PType::Number, false, "0.3", "", "Lightning", "How much the brightness changes from frame to frame, 0 to 1."},
     {"lightning_area", "", PType::Number, false, "0.85", "", "Lightning", "How far from the middle flashes start. 1 reaches the sides of the volume."},
     {"lightning_hollow", "", PType::Number, false, "0.7", "", "Lightning", "The inner part where none start, 0 to 1. The inside of a fractal is mostly solid and would hide them."},
+    {"lightning_hidden", "", PType::Bool, false, "off", "", "Lightning", "Keeps all flashes inside the fractal, so that they shine through it from within."},
+    {"lightning_inset", "", PType::Number, false, "0.03", "", "Lightning", "With lightning_hidden: how far below the surface they stay, as a part of the volume's longest side."},
     {"lightning_seed", "", PType::Integer, false, "1", "", "Lightning", "Another number, other flashes."},
     {"lightning_detail", "", PType::Integer, false, "256", "", "Lightning", "Voxels of the lightning grid along the longest side. It has its own voxels, so it stays small in large bakes."},
 
@@ -741,8 +746,8 @@ FrameParams ParamSet::evaluate(int frame) const {
   auto whole = [&](const char* name) { return int(std::lround(std::clamp(number(name, ctx), -1e9, 1e9))); };
   l.minLight = number("lightning_min", ctx), l.maxLight = number("lightning_max", ctx), l.rate = number("lightning_rate", ctx), l.linger = number("lightning_linger", ctx);
   l.pointSize = number("lightning_point_size", ctx), l.breaks = whole("lightning_breaks"), l.branches = whole("lightning_branches");
-  l.straightness = number("lightning_straightness", ctx), l.length = number("lightning_length", ctx), l.growth = number("lightning_growth", ctx), l.width = number("lightning_width", ctx);
-  l.flicker = number("lightning_flicker", ctx), l.area = number("lightning_area", ctx), l.hollow = number("lightning_hollow", ctx), l.seed = whole("lightning_seed"), l.detail = whole("lightning_detail");
+  l.straightness = number("lightning_straightness", ctx), l.length = number("lightning_length", ctx), l.growth = number("lightning_growth", ctx), l.width = number("lightning_width", ctx), l.taper = number("lightning_taper", ctx);
+  l.flicker = number("lightning_flicker", ctx), l.area = number("lightning_area", ctx), l.hollow = number("lightning_hollow", ctx), l.hidden = boolean("lightning_hidden"), l.inset = number("lightning_inset", ctx), l.seed = whole("lightning_seed"), l.detail = whole("lightning_detail");
   // Frames without a flash stay equal to each other, so repeated ones are still baked only once.
   p.flashes = flashesAt(l, frame, start_, end_);
 
@@ -790,7 +795,7 @@ bool ParamSet::finalize(std::string& err) {
     // The lightning doesn't move with keyframes, so one look is enough. Checked before any flash is made.
     struct Range { const char* name; double lo, hi; };
     for (const Range& r : {Range{"min", 0, 1e4}, {"max", 0, 1e4}, {"rate", 0, 100}, {"linger", 0, 1e4}, {"point_size", 0.001, 1}, {"breaks", 1, 200}, {"branches", 0, 60}, {"straightness", 0, 1}, {"length", 0.01, 5},
-                           {"growth", 0.001, 100}, {"width", 0.0005, 0.2}, {"flicker", 0, 1}, {"area", 0, 3}, {"hollow", 0, 1}, {"detail", 32, 1024}}) {
+                           {"growth", 0.001, 100}, {"width", 0.0005, 0.2}, {"taper", 0, 1}, {"inset", 0, 0.5}, {"flicker", 0, 1}, {"area", 0, 3}, {"hollow", 0, 1}, {"detail", 32, 1024}}) {
       const double v = boolean("lightning") ? number(std::string("lightning_") + r.name, ExprContext{}) : r.lo;
       if (!(v >= r.lo && v <= r.hi)) {
         err = sfmt("lightning_%s must be in [%g, %g]", r.name, r.lo, r.hi);

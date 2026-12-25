@@ -105,7 +105,7 @@ const row = (o, control, refresh) => {
 };
 // ---------- the diamond for keyframes ----------
 // What a click on it does, by the state of the setting. The colors are Blender's.
-export const KEY_SAYS = { "": "Click to add a keyframe at this frame, so that the value can move.", moves: "Moves, without a keyframe at this frame. Click to add one.", key: "Yellow: there is a keyframe at this frame. Click to remove it.",
+const KEY_SAYS = { "": "Click to add a keyframe at this frame, so that the value can move.", moves: "Moves, without a keyframe at this frame. Click to add one.", key: "Yellow: there is a keyframe at this frame. Click to remove it.",
   loose: "Orange: changed, but not kept yet. Click to keep it as a keyframe; on another frame it is gone.", formula: "Moves by a formula. Click to turn it into keyframes." };
 export function paintKey(dia, state, ...boxes) {
   for (const b of [dia, ...boxes]) b.dataset.key = state;

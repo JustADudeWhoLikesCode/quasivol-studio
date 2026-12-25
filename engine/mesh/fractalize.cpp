@@ -1,3 +1,5 @@
+// Puts the relief and the holes onto the distance field of a mesh, and answers the bake's
+// questions about points.
 #include "fractalize.h"
 
 #include <algorithm>
