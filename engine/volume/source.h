@@ -74,6 +74,7 @@ class FrameSource {
   std::string contentKey(int stored);  // the same for frames that share their data
   BlobRef open(int stored, const CancelFlag* c);
   std::string frameName(int stored) const;
+  uint64_t bytes(int stored) const;  // of its file, 0 if that isn't known
 
  private:
   struct Place {

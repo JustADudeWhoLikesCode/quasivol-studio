@@ -177,7 +177,7 @@ dialog .rows > .row:not(:has(> .gate)):not(.check), dialog .content > .row:not(.
 .row > label { overflow-wrap: anywhere; }
 .row > select, .row > input[type=text] { width: 100%; }
 .row.wide { grid-template-columns: 14px minmax(0, 1fr); } .row.wide > :nth-child(n + 3) { grid-column: 1 / -1; }
-.row.check { grid-template-columns: 14px minmax(0, 1fr); }
+.row.check { grid-template-columns: 14px minmax(0, 1fr) auto; }
 .row .hint { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 12px; }
 .note.warn { color: var(--loose); }
 .note.bad, .hint.bad { color: var(--bad) !important; }
@@ -303,7 +303,7 @@ dialog.settings[open] { display: grid; grid-template: auto minmax(0, 1fr) auto /
 .settings nav { border-right: 1px solid var(--line); padding: 8px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
 .settings nav button { text-align: left; background: none; border-color: transparent; padding: 6px 10px; color: var(--muted); } .settings nav button[aria-current=true] { background: var(--raised); color: var(--ink); box-shadow: inset 2px 0 0 var(--bright); }
 .sections { overflow: auto; padding: 12px 14px; } .sections section { margin-bottom: 20px; } .sections section > h3 { font-size: 15px; margin: 0 0 4px; } .sections section > .note { margin-bottom: 8px; }
-.sections .row { grid-template-columns: 14px minmax(110px, 230px) minmax(0, 420px); } .sections .row.check { grid-template-columns: 14px minmax(0, 1fr); } .sections .row.wide { grid-template-columns: 14px minmax(0, 660px); }
+.sections .row { grid-template-columns: 14px minmax(110px, 230px) minmax(0, 420px); } .sections .row.check { grid-template-columns: 14px minmax(0, 1fr) auto; } .sections .row.wide { grid-template-columns: 14px minmax(0, 660px); }
 .settings footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--panel); } .settings footer .note { flex: 1 1 180px; }
 .keyrow { display: flex; align-items: center; gap: 6px; padding: 3px 0; } .keyrow > span { flex: 1; } .keyrow button { min-width: 64px; } .keyrow button.wait { border-color: var(--bright); color: var(--bright); } .keyrow button.own { border-color: var(--hover); } .keyrow button.small { min-width: 0; padding: 4px 7px; color: var(--muted); background: none; border-color: transparent; }
 .keyhead { font-weight: 500; margin: 10px 0 2px; }
@@ -369,3 +369,4 @@ dialog.viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 /* Panels inside a panel */
 .inside { padding: 0 0 6px 8px; border-left: 2px solid var(--line); margin-left: 8px; }
 .inside > .panel { border: 0; border-top: 1px solid var(--line); }
+.check .size, .row .size { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }

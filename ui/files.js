@@ -12,6 +12,7 @@ import { importCube, applyCube, importMesh, renewMesh } from "./page_fractal.js"
 import { SPEC, A } from "./channels.js";
 import { cleanRate } from "./time.js";
 import { codeShown } from "./code.js";
+import { packing, packChoices, useWhole, projectFiles } from "./pack.js";
 
 let session = 0;
 // Fills in what an older or hand-written project leaves out.
@@ -93,24 +94,17 @@ function applyPlacement(p, hasSettings) {
   emit("loaded");
 }
 
-const PACK = [["none", "None: fastest to save and load"], ["fast", "Fast: a little smaller"], ["balanced", "Balanced: about a quarter smaller"], ["smallest", "Smallest: slowest to save"]];
-const PRECISION = [["exact", "Exact: every value stays as it is"], ["high", "High: rounded to 1/1000 of the largest value"], ["compact", "Compact: rounded to 1/250, smaller still"]];
 export async function save(as) {
   try {
-    const has = S.doc.scene.volumes.some(v => v.path) || isBaked();
-    if (!as && S.path && packedOnes().length && S.doc.pack && !S.doc.pack.volumes && !(await unpack("They exist only inside a project file. To save without packing, copy them out first."))) return false;
-    let path = S.path, pack = S.doc.pack || pref("pack");
+    const has = S.doc.scene.volumes.some(v => v.path) || isBaked() || S.doc.scene.environment.hdriPath || S.doc.fractal.settings.mesh || S.doc.fractal.settings.kernel;
+    if (await losesPacked(packing()) && !(await unpack("They exist only inside a project file. To save without packing, copy them out first."))) return false;
+    let path = S.path, pack = packing();
     if (as || !path) {
       if (has) {
-        const box = h("input", { type: "checkbox", id: "pk_v", checked: pack.volumes }), c = h("select", { id: "pk_c" }, PACK.map(([v, t]) => new Option(t, v, false, v === pack.compression))), p = h("select", { id: "pk_p" }, PRECISION.map(([v, t]) => new Option(t, v, false, v === pack.precision)));
-        const more = h("div", { class: "rows" }, h("div", { class: "row", title: HINTS["Save/Compression"] }, h("span", { class: "gate" }), h("label", { for: "pk_c" }, "Compression"), c), h("div", { class: "row", title: HINTS["Save/Precision"] }, h("label", { for: "pk_p" }, "Precision"), p));
-        const show = () => more.classList.toggle("hidden", !box.checked);
-        box.onchange = show; show();
-        const ok = await dialog("Save the project", [h("div", { class: "row check" }, box, h("label", { for: "pk_v" }, "Pack the volumes into the project file")), h("p", { class: "note" }, "Packed, the one .quasi file has everything and works on any computer. Otherwise it only remembers where the volumes are."), more],
-          [["Cancel", undefined], ["Continue", true, "primary"]]);
-        if (!ok) return false;
-        pack = { volumes: box.checked, compression: c.value, precision: p.value };
-      } else pack = { ...pack, volumes: false };
+        const choices = packChoices(pack);
+        if (!(await dialog("Save the project", choices.el, [["Cancel", undefined], ["Continue", true, "primary"]]))) return false;
+        pack = choices.read();
+      }
       path = await pick({ mode: "save", title: "Save the project", types: ["quasi"], name: S.name + ".quasi", start: S.path ? dirName(S.path) : home() });
       if (!path) return false;
     }
@@ -156,6 +150,11 @@ function whole() {
   if (f) f.path = isBaked() ? doc.fractal.baked.path : "";
   return doc;
 }
+useWhole(whole);
+// Whether something would be left out that exists only inside the project file.
+async function losesPacked(pack) {
+  return packedOnes().length > 0 && (await projectFiles()).some(f => f.inside && !pack[f.kind]);
+}
 // Copies the packed volumes out of the project, into files other programs can read.
 async function unpack(why) {
   if (!packedOnes().length) return true;
@@ -166,7 +165,7 @@ async function unpack(why) {
   return new Promise(done => waiting.set(r.job, (ok, j) => {
     if (ok && at === S.project) {
       takePaths(j.result.doc);
-      S.doc.pack = { ...(S.doc.pack || {}), volumes: false };
+      
       touch(true);
       toast("Unpacked. The project uses these files once you save it.", "good");
     }

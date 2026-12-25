@@ -386,6 +386,7 @@ class Studio {
     if (what == "kernel") return kernel(in);
     if (what == "open") return open(in);
     if (what == "save") return save(in);
+    if (what == "files") return Json::object().set("files", projectFiles(in["doc"]));
     if (what == "unpack") {
       const std::string folder = in["folder"].string("");
       if (!isAbsolute(folder)) throw Error("Choose a folder.");
@@ -874,7 +875,7 @@ class Studio {
       removeFile(joinPath(dataDir(), "autosave.json"));
       return Json::object().set("doc", std::move(saved)).set("path", path).set("bytes", fileSize(path));
     };
-    if (!o.volumes) return done(saveProject(path, doc, thumb, o, nullptr, {}));
+    if (!o.large()) return done(saveProject(path, doc, thumb, o, nullptr, {}));
     if (jobs_.busy("save")) throw Error("The project is still being saved.");
     const int id = jobs_.work("save", "Saving " + fileName(path), Json::object().set("path", path), [=](const CancelFlag& c, const std::function<void(const std::string&, double)>& p) { return done(saveProject(path, doc, thumb, o, &c, p)); });
     return Json::object().set("job", id);

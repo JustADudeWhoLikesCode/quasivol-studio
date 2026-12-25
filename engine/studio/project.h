@@ -20,15 +20,26 @@ struct OpenedProject {
 // Opens .quasi, and imports .voltracer scenes.
 OpenedProject openProject(const std::string& path);
 
+// What a project file carries inside. The rest is remembered as the place where it is.
 struct PackOptions {
-  bool volumes = false;
+  bool volumes = false;     // single volumes
+  bool sequences = false;   // animated volumes
+  bool mesh = false;        // the mesh of Fractalize
+  bool meshFrames = false;  // the same, if it moves
+  bool images = false;
+  bool code = true;
+  bool thumbnail = true;
   int compression = 0;  // 0 none, 1 fast, 2 balanced, 3 smallest
   int precision = 0;    // 0 exact, 1 rounded to 1/1023, 2 to 1/255 of the largest value
   static PackOptions from(const Json& j);
+  bool large() const { return volumes || sequences || mesh || meshFrames || images; }
 };
 using Progress = std::function<void(const std::string& what, double fraction)>;
 // The document as it is after saving: with packed volumes, they are now read from the project.
 Json saveProject(const std::string& path, Json doc, const std::string& thumbnailPng, const PackOptions& o, const CancelFlag* cancel, const Progress& progress);
+
+// Every file the project uses: {kind, name, path, bytes, frames, missing, inside}. The kinds are the names in PackOptions.
+Json projectFiles(const Json& doc);
 
 // Writes the packed volumes and pictures of a project into a folder, and
 // returns the document that uses them.

@@ -642,6 +642,29 @@ def check_projects():
     out = folder("projects/unpacked")
     run(EXE, "project", "unpack", moved, out)
     need(any(f.endswith(".vdb") for _, _, fs in os.walk(out) for f in fs), "nothing was unpacked")
+    # Only what was asked for goes inside.
+    code = os.path.join(d, "mine.py")
+    shutil.copy(os.path.join(ROOT, "kernels", "python", sorted(f for f in os.listdir(os.path.join(ROOT, "kernels", "python")) if f.endswith(".py"))[0]), code)
+    mix = os.path.join(d, "mix.quasi")
+
+    def two(s):
+        s["volumes"].append(dict(copy.deepcopy(s["volumes"][0]), id="b", name="Still", path=volume()))
+
+    project(mix, volume("moving"), two)
+    with zipfile.ZipFile(mix) as z:
+        doc = json.loads(z.read("project.json"))
+    doc["fractal"] = {"settings": {"kernel": code}}
+    with zipfile.ZipFile(mix, "w") as z:
+        z.writestr("project.json", json.dumps(doc))
+    for only, vdbs, text in (("volumes", 1, False), ("sequences,code", 6, True), ("code", 0, True), ("thumbnail", 0, False)):
+        out = os.path.join(d, "only.quasi")
+        run(EXE, "project", "pack", mix, out, "--only", only)
+        with zipfile.ZipFile(out) as z:
+            inside = [n for n in z.namelist() if n.endswith(".vdb")]
+            doc = json.loads(z.read("project.json"))
+        need(len(inside) == vdbs and ("kernelSource" in doc["fractal"]) == text, f"{only}: {inside}, {doc['fractal']}")
+        again = json.loads(run(EXE, "project", "info", out).stdout)
+        need(os.path.isfile(again["fractal"]["settings"]["kernel"]) and "wasn't found" not in run(EXE, "project", "info", out).stderr, f"{only}: a file got lost")
     # Next to its volumes, a project can move with them.
     a = folder("projects/together")
     shutil.copy(volume(), os.path.join(a, "bulb.vdb"))

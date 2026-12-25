@@ -40,7 +40,14 @@ std::string stem(const std::string& path) { return fileStem(path); }
 
 PackOptions PackOptions::from(const Json& j) {
   PackOptions o;
+  // Until 0.1.31 there was only one switch, for everything that is large.
   o.volumes = j["volumes"].boolean();
+  o.sequences = j["sequences"].boolean(o.volumes);
+  o.mesh = j["mesh"].boolean(o.volumes);
+  o.meshFrames = j["meshFrames"].boolean(o.volumes);
+  o.images = j["images"].boolean(o.volumes);
+  o.code = j["code"].boolean(true);
+  o.thumbnail = j["thumbnail"].boolean(true);
   auto pick = [](const std::string& s, std::initializer_list<const char*> names) {
     int i = 0;
     for (const char* n : names) {
@@ -52,6 +59,59 @@ PackOptions PackOptions::from(const Json& j) {
   o.compression = pick(j["compression"].string(""), {"none", "fast", "balanced", "smallest"});
   o.precision = pick(j["precision"].string(""), {"exact", "high", "compact"});
   return o;
+}
+
+namespace {
+bool isPacked(const std::string& path) { return path.find("::") != std::string::npos; }
+// Whether a volume's place holds several frames. A file that is missing counts as one.
+bool hasFrames(const std::string& path) {
+  try {
+    return FrameSource(path).isSequence();
+  } catch (std::exception&) {
+    return isDir(path) || fileName(path).find('#') != std::string::npos;
+  }
+}
+bool wanted(const PackOptions& o, const std::string& path, bool volume) {
+  if (!volume) return o.images;
+  return o.volumes == o.sequences ? o.volumes : hasFrames(path) ? o.sequences : o.volumes;
+}
+bool meshMoves(const std::string& path) {
+  try {
+    return mb::MeshSource::open(path)->frames > 1;
+  } catch (std::exception&) {
+    return isDir(path);
+  }
+}
+}  // namespace
+
+Json projectFiles(const Json& given) {
+  Json doc = given, all = Json::array();
+  auto add = [&](const char* kind, const std::string& name, const std::string& path, double bytes, int frames, bool missing) {
+    all.push(Json::object().set("kind", kind).set("name", name).set("path", path).set("bytes", bytes).set("frames", frames).set("missing", missing).set("inside", isPacked(path)));
+  };
+  std::set<std::string> seen;
+  eachPath(doc, [&](Json& h, const char* key, bool volume) {
+    const std::string p = h[key].string("");
+    if (p.empty() || p.rfind("lightning:", 0) == 0 || !seen.insert(p).second) return;
+    const std::string name = volume ? h["name"].string(fileName(p)) : fileName(p);
+    if (!volume) return add("images", name, p, double(fileSize(p)), 1, !isPacked(p) && !exists(p));
+    try {
+      const FrameSource s(p);
+      double bytes = 0;
+      for (const int f : s.frames) bytes += double(s.bytes(f));
+      add(s.isSequence() ? "sequences" : "volumes", name, p, bytes, int(s.frames.size()), s.frames.empty());
+    } catch (std::exception&) {
+      add(hasFrames(p) ? "sequences" : "volumes", name, p, 0, 0, true);
+    }
+  });
+  const Json& set = doc["fractal"]["settings"];
+  if (const std::string m = set["mesh"].string(""); !m.empty()) {
+    const double bytes = double(fileSize(m));
+    const bool there = exists(m);
+    add(there && meshMoves(m) ? "meshFrames" : "mesh", fileName(m), m, bytes, 1, !there);
+  }
+  if (const std::string k = set["kernel"].string(""); !k.empty() && !isInside(k, resource("kernels"))) add("code", fileName(k), k, double(fileSize(k)), 1, !exists(k));
+  return all;
 }
 
 OpenedProject openProject(const std::string& path) {
@@ -146,6 +206,13 @@ OpenedProject openProject(const std::string& path) {
     if (const std::string b = f["baked"]["path"].string(""); !b.empty() && !isAbsolute(b)) f.at("baked").set("path", absolutePath(joinPath(folder, b)));
     const Json& k = f["kernelSource"];
     if (const std::string at = f["settings"]["kernel"].string(""); k.isNull() && at.rfind("kernels/", 0) == 0 && at.find("..") == std::string::npos && exists(resource(at))) f.at("settings").set("kernel", resource(at));
+    if (std::string at = f["settings"]["kernel"].string(""); k.isNull() && !at.empty() && f["settings"].isObject()) {
+      // Not packed: only its place is known.
+      if (!isAbsolute(at)) at = absolutePath(joinPath(folder, at));
+      if (const std::string beside = joinPath(folder, fileName(at)); !exists(at) && exists(beside)) at = beside;
+      if (!exists(at)) r.notes.push_back("The code file " + fileName(at) + " wasn't found. Choose it again on the Fractal page.");
+      f.at("settings").set("kernel", at);
+    }
     if (k["text"].isString() && f["settings"].isObject()) {
       Json& s = f.at("settings");
       std::string at = s["kernel"].string("");
@@ -180,7 +247,7 @@ Json saveProject(const std::string& path, Json doc, const std::string& thumbnail
     // Where the last bake is. A packed one is found through the scene instead.
     if (f["baked"].isObject()) {
       const std::string b = f["baked"]["path"].string("");
-      f.at("baked").set("path", o.volumes || b.empty() || b.find("::") != std::string::npos ? "" : relativeTo(b, folder));
+      f.at("baked").set("path", b.empty() || isPacked(b) || wanted(o, b, true) ? "" : relativeTo(b, folder));
     }
     f.erase("kernelSource");
     f.erase("kernelFromProject");
@@ -191,18 +258,21 @@ Json saveProject(const std::string& path, Json doc, const std::string& thumbnail
     if (const std::string own = resource("kernels") + "/"; k.rfind(own, 0) == 0) {
       // One of the included formulas: every installation has it.
       f.at("settings").set("kernel", "kernels/" + k.substr(own.size()));
+    } else if (ok && !o.code && !isInside(k, dataDir())) {
+      f.at("settings").set("kernel", relativeTo(k, folder));
     } else if (ok && text.size() < 4000000) {
+      // Also without being asked if the only copy is in the data folder, where nobody would find it.
       f.set("kernelSource", Json::object().set("name", fileName(k)).set("text", text));
       f.at("settings").set("kernel", relativeTo(k, folder));
     }
   }
 
-  if (o.volumes) {
+  if (o.volumes || o.sequences) {
     // A project packed for other people doesn't name folders of this computer.
     if (doc["scene"]["output"].isObject()) doc.at("scene").at("output").set("folder", "");
     if (doc["fractal"]["settings"].isObject()) {
       Json& s = doc.at("fractal").at("settings");
-      if (const std::string v = s["kernel"].string(""); isAbsolute(v)) s.set("kernel", fileName(v));
+      if (const std::string v = s["kernel"].string(""); isAbsolute(v) && doc["fractal"]["kernelSource"].isObject()) s.set("kernel", fileName(v));
     }
     if (isAbsolute(doc["fractal"]["output"].string(""))) doc.at("fractal").set("output", "");
     if (doc["fractal"]["cube"].isObject()) {
@@ -221,12 +291,12 @@ Json saveProject(const std::string& path, Json doc, const std::string& thumbnail
   eachPath(doc, [&](Json& h, const char* key, bool volume) {
     const std::string p = h[key].string("");
     if (p.empty()) return;
-    const bool inside = p.find("::") != std::string::npos;
-    if (!o.volumes && !inside) {
+    const bool pack = wanted(o, p, volume);
+    if (!pack && !isPacked(p)) {
       h.set(key, relativeTo(p, folder));
       return;
     }
-    if (!o.volumes) throw Error("The volume " + h["name"].string("") + " only exists inside a project. Keep \"Pack volumes\" on, or save it as a file first.");
+    if (!pack) throw Error((volume ? "The volume " + h["name"].string("") : "The picture " + fileName(p)) + " only exists inside a project. Keep packing it, or copy it out first with File > Unpack the volumes.");
     if (auto [i, fresh] = placed.try_emplace(p, ""); fresh) {
       const std::string where = volume ? "volumes/" + std::to_string(placed.size()) + "/" : "images/" + std::to_string(placed.size()) + "-" + safeName(fileName(p));
       i->second = where;
@@ -242,7 +312,7 @@ Json saveProject(const std::string& path, Json doc, const std::string& thumbnail
   } meshCopy;
   if (const std::string m = doc["fractal"]["settings"]["mesh"].string(""); !m.empty()) {
     Json& s = doc.at("fractal").at("settings");
-    if ((o.volumes || isInside(m, dataDir()) || isInside(m, resource("examples"))) && exists(m)) {
+    if (((o.mesh == o.meshFrames ? o.mesh : meshMoves(m) ? o.meshFrames : o.mesh) || isInside(m, dataDir()) || isInside(m, resource("examples"))) && exists(m)) {
       std::string from = m;
       if (fileExt(m) != "qvmesh") {
         from = meshCopy.path = path + ".mesh";
@@ -266,7 +336,7 @@ Json saveProject(const std::string& path, Json doc, const std::string& thumbnail
     if (doc["fractal"]["mesh"].isObject()) {  // where it came from
       Json& about = doc.at("fractal").at("mesh");
       const std::string f = about["file"].string("");
-      about.set("file", o.volumes || f.empty() ? fileName(f) : relativeTo(f, folder));
+      about.set("file", o.volumes || o.sequences || f.empty() ? fileName(f) : relativeTo(f, folder));
     }
   }
   eachPath(live, [&](Json& h, const char* key, bool) {
@@ -286,7 +356,7 @@ Json saveProject(const std::string& path, Json doc, const std::string& thumbnail
   need(zip.addData(pool, mime.data(), mime.size(), "mimetype", tick, err, 0));
   const std::string text = doc.dump(1) + "\n";
   need(zip.addData(pool, text.data(), text.size(), "project.json", tick, err, 6));
-  if (!thumbnail.empty()) need(zip.addData(pool, thumbnail.data(), thumbnail.size(), "thumbnail.png", tick, err, 0));
+  if (!thumbnail.empty() && o.thumbnail) need(zip.addData(pool, thumbnail.data(), thumbnail.size(), "thumbnail.png", tick, err, 0));
 
   std::vector<std::unique_ptr<FrameSource>> sources;
   double files = 0, done = 0;
@@ -405,7 +475,7 @@ Json unpackProject(Json doc, const std::string& out, const CancelFlag* cancel, c
     if (progress) progress(fileName(items[i].to), double(i) / items.size());
     if (!makeDirs(parentPath(items[i].to)) || !writeText(items[i].to, items[i].read()->text())) throw Error("Can't write " + items[i].to);
   }
-  if (doc["pack"].isObject()) doc.at("pack").set("volumes", false);
+  if (doc["pack"].isObject()) doc.at("pack").set("volumes", false).set("sequences", false).set("images", false);
   return doc;
 }
 
@@ -425,7 +495,11 @@ int projectMain(const std::vector<std::string>& args) {
     }
     if (cmd == "pack" && args.size() > 2) {
       const OpenedProject p = openProject(absolutePath(args[1]));
-      PackOptions o = PackOptions::from(Json::object().set("volumes", true).set("compression", option("--compression", "fast")).set("precision", option("--precision", "exact")));
+      Json want = Json::object().set("volumes", true).set("compression", option("--compression", "fast")).set("precision", option("--precision", "exact"));
+      if (const std::string only = option("--only", ""); !only.empty()) {
+        for (const char* k : {"volumes", "sequences", "mesh", "meshFrames", "images", "code", "thumbnail"}) want.set(k, ("," + only + ",").find("," + std::string(k) + ",") != std::string::npos);
+      }
+      const PackOptions o = PackOptions::from(want);
       saveProject(absolutePath(args[2]), p.doc, "", o, nullptr, {});
       std::printf("%s, %s\n", args[2].c_str(), bytesText(double(fileSize(args[2]))).c_str());
       return 0;
@@ -434,13 +508,14 @@ int projectMain(const std::vector<std::string>& args) {
       const OpenedProject p = openProject(absolutePath(args[1]));
       const std::string out = absolutePath(args[2]);
       const Json doc = unpackProject(p.doc, out, nullptr, [](const std::string& what, double) { std::printf("%s\n", what.c_str()); });
-      saveProject(joinPath(out, fileStem(args[1]) + ".quasi"), doc, "", {}, nullptr, {});
+      saveProject(joinPath(out, fileStem(args[1]) + ".quasi"), doc, "", PackOptions{}, nullptr, {});
       return 0;
     }
     const bool asked = !args.empty() && (args[0] == "--help" || args[0] == "-h");
     std::fprintf(asked ? stdout : stderr,
                  "usage: quasivol project info FILE.quasi\n"
                  "       quasivol project pack FILE.quasi OUT.quasi [--compression none|fast|balanced|smallest] [--precision exact|high|compact]\n"
+                 "                             [--only volumes,sequences,mesh,meshFrames,images,code,thumbnail]\n"
                  "       quasivol project unpack FILE.quasi FOLDER\n");
     return asked ? 0 : 2;
   } catch (std::exception& e) {

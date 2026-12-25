@@ -7,6 +7,7 @@ import { RATES, setRate, setRange, setLength, length, rate, rangeOfKeys } from "
 import { tidy } from "./curves.js";
 import { sizeRows } from "./page_render.js";
 import { showEditor, editorOf } from "./layout.js";
+import { packPanel } from "./pack.js";
 
 let own = false;  // "Custom" was chosen, even if the number is a usual one
 export const forget = () => { own = false; };
@@ -42,6 +43,7 @@ export function configPanels(defaults) {
     ]),
     new Panel("Motion", [t("interpolation", select, { label: "Between keyframes", options: [["smooth", "Smooth"], ["linear", "Straight"], ["constant", "Jump"]] })]),
     !defaults && new Panel("Picture size", sizeRows()),
+    !defaults && packPanel(),
   ].filter(Boolean);
 }
 export function fitRange() {

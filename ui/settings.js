@@ -9,6 +9,7 @@ import { renderPanels } from "./page_render.js";
 import { fractalPanels } from "./page_fractal.js";
 import { bakePanels } from "./page_bake.js";
 import { configPanels } from "./page_config.js";
+import { packPanel } from "./pack.js";
 import { fractalVolume } from "./viewport.js";
 import { CHANNELS, SPEC, isMoving } from "./channels.js";
 import { MODES } from "./curves.js";
@@ -135,11 +136,9 @@ function sections() {
     ["Files and undo", "", [
       named("Saving", [
         P("folder", path, { label: "Folder that file windows open in", mode: "folder", placeholder: S.hello.documents }),
-        check({ label: "Pack the volumes into new project files", get: () => pref("pack").volumes, set: v => setPref("pack", { ...pref("pack"), volumes: v }) }),
-        select({ label: "Compression when packing", options: [["none", "None: fastest"], ["fast", "Fast"], ["balanced", "Balanced"], ["smallest", "Smallest: slowest"]], get: () => pref("pack").compression, set: v => setPref("pack", { ...pref("pack"), compression: v }) }),
-        select({ label: "Precision when packing", options: [["exact", "Exact"], ["high", "High"], ["compact", "Compact"]], get: () => pref("pack").precision, set: v => setPref("pack", { ...pref("pack"), precision: v }) }),
         select({ label: "Rescue copy of unsaved work", options: seconds, get: () => pref("autosave"), set: v => setPref("autosave", +v) }),
       ]),
+      key(make(() => [packPanel(p => setPref("pack", p))])[0], "defaults pack"),
       named("Undo", [
         P("undoKeep", check, { label: "Keep the undo steps for the next time a project is opened" }),
         P("undoMB", number, { label: "Undo cache, at most", min: 0.5, max: 50, step: 0.5, hardMax: 1000, unit: "MB" }),

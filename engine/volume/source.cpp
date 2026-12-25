@@ -327,6 +327,15 @@ BlobRef FrameSource::open(int f, const CancelFlag* c) {
   }
   return a ? a->read(a->find(p.entry), c) : Blob::map(p.file);
 }
+uint64_t FrameSource::bytes(int stored) const {
+  const auto i = places_.find(stored);
+  if (i == places_.end()) return 0;
+  const Place& p = i->second;
+  if (p.zip.empty() && p.entry.empty()) return fileSize(p.file);
+  if (!p.zip.empty() || !outer_) return 0;
+  const int e = outer_->find(p.entry);
+  return e < 0 ? 0 : outer_->entries[size_t(e)].size;
+}
 std::string FrameSource::frameName(int f) const {
   if (drawn_) return "lightning";
   const Place& p = places_.at(f);
