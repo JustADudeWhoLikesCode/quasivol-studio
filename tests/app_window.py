@@ -21,6 +21,7 @@ def processes():
 
 
 def wait(what, test, seconds):
+    """Asks `test` again and again until it answers, and fails after some seconds."""
     end = time.time() + seconds
     while time.time() < end:
         found = test()
@@ -45,6 +46,7 @@ import http.client  # noqa: E402
 
 
 def answers():
+    """Whether the program still answers."""
     try:
         c = http.client.HTTPConnection("127.0.0.1", int(port), timeout=5)
         c.request("GET", "/")

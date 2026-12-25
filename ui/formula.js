@@ -27,6 +27,7 @@ export function suggest(path, best = included().find(k => k.path === path)?.sugg
   for (const k of new Set([...Object.keys(before), ...Object.keys(best)])) if (SPEC[k] && !isMoving(k) && [SPEC[k].default, String(before[k])].includes(String(get(k)))) put(k, k in best ? String(best[k]) : "");
   S.suggested = best;
 }
+// Uses a file as the fractal's formula. Its ending tells the language.
 export function chooseFile(path) {
   const language = languageOf(path);
   if (!language) return;
@@ -57,6 +58,7 @@ export function setSource(file) {
 // ---------- what is in the file ----------
 const known = new Map();  // path -> { text, inputs, stamp }, or an empty object while it is read
 export const forgetText = path => known.delete(path);
+// What is known about the chosen file. Asked once, then kept.
 function info() {
   const path = fromFile() && filePath();
   if (!path) return {};
@@ -91,6 +93,7 @@ export function reads(key) {
 // otherwise a project from somebody else could switch it on.
 export const Watch = { path: "", stamp: "", follows: false, changed: false, missing: false };
 let looking = false;
+// Looks whether the file has changed on the disk: runs it again with Autoupdate, or says so without.
 export async function look() {
   if (!S.doc) return;  // the app is still starting
   const path = ownFile() ? get("kernel") : "";
@@ -133,6 +136,7 @@ export async function follow(yes) {
 }
 
 let asking = false;
+// Shows a formula from elsewhere and asks whether it may run.
 export async function askKernel(r) {
   if (asking) return false;
   asking = true;

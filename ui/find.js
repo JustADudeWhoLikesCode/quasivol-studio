@@ -73,6 +73,7 @@ function rank(x, words) {
   if (!words.every(w => all.includes(w))) return 0;
   return words.reduce((n, w) => n + (label === w ? 60 : label.startsWith(w) ? 40 : label.split(/[^a-z0-9]+/).some(p => p.startsWith(w)) ? 30 : label.includes(w) ? 20 : x.words.includes(w) ? 18 : x.where.toLowerCase().includes(w) ? 8 : 2), x.where === "Command" ? 0 : 1);
 }
+// The window to search all settings and commands.
 export function openFind() {
   if (document.querySelector("dialog[open]") || !S.doc) return;
   let list, hits = [], at = 0;

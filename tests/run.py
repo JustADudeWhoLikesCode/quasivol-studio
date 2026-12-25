@@ -65,6 +65,7 @@ def folder(name):
 
 
 def bake(out, *options):
+    """Bakes and returns the rows of the report, if one was written."""
     run(EXE, "bake", "--no-color", "-q", "-o", out, *options)
     base = re.sub(r"_?#+", "", out[:-4])
     for name in (base + "_report.csv", os.path.join(os.path.dirname(out), os.path.basename(base) + "_report.csv")):
@@ -92,6 +93,7 @@ def volume(kind="still"):
 
 
 def project(path, volume_path, change=None, **output):
+    """Writes a small project with a volume. change: a function that edits its scene."""
     s = copy.deepcopy(SCENE)
     s["volumes"][0]["path"] = volume_path
     s["output"].update({"width": 96, "height": 60}, **output)
@@ -156,6 +158,7 @@ def difference(a, b):
 
 
 def check_help():
+    """Every command explains itself, and a missing file is an error."""
     for c in ([], ["bake"], ["render"], ["project"], ["selftest"], ["serve"]):
         p = run(EXE, *c, "--help")
         need("usage" in (p.stdout + p.stderr).lower(), "no help for " + str(c))
@@ -171,6 +174,7 @@ def check_graphics_card_and_processor():
 
 
 def check_languages():
+    """C++, Python and Lean give the same fractal as the built-in formula."""
     d = folder("languages")
     options = ["-r", "56", "-i", "8"]
     options += ["-f", "1-2", "--power=8-frame/50"]  # a report is written for animations
@@ -213,6 +217,7 @@ def check_languages():
 
 
 def check_formulas_and_curves():
+    """The page and the engine read formulas and curves the same way."""
     if not shutil.which("node"):
         raise Skip("needs Node")
     d = folder("curves")
@@ -625,6 +630,7 @@ def check_spacebar_and_mouse():
 
 
 def check_choices():
+    """The page offers only choices that the engine knows."""
     # A name the engine doesn't know would silently leave the setting as it was.
     read = lambda *p: open(os.path.join(ROOT, *p), encoding="utf8").read()
     names = {m[1]: [n.split("|")[0] for n in re.findall(r'"([^"]+)"', m[2])] for m in re.finditer(r"^QV_NAMES\((\w+),(.*?)\)\n", read("engine", "studio", "scene.cpp"), re.S | re.M)}
@@ -643,6 +649,7 @@ def check_choices():
 
 
 def check_image_formats():
+    """Each format of pictures is written and has the right kind of file."""
     d = folder("formats")
     kinds = {"png8": b"\x89PNG", "png16": b"\x89PNG", "exrHalf": b"\x76\x2f\x31\x01", "exrFloat": b"\x76\x2f\x31\x01", "tiff16": (b"II*\0", b"MM\0*"), "jpeg": b"\xff\xd8\xff"}
     source = open(os.path.join(ROOT, "engine/studio/scene.cpp"), encoding="utf8").read()
@@ -669,6 +676,7 @@ def check_image_formats():
 
 
 def check_stop_and_carry_on():
+    """A render that is stopped and started again gives the same pictures."""
     d = folder("resume")
     p = project(os.path.join(d, "p.quasi"), volume("moving"), lambda s: (s["timeline"].update(start=1, end=3), s["render"].update(samples=600)), width=160, height=100, checkpointSeconds=1)
     whole, parts = folder("resume/whole"), folder("resume/parts")
@@ -696,6 +704,7 @@ def check_stop_and_carry_on():
 
 
 def check_projects():
+    """Projects keep everything with each kind of compression, and can be unpacked."""
     d = folder("projects")
     plain = project(os.path.join(d, "plain.quasi"), volume("moving"), lambda s: s["timeline"].update(start=1, end=6, current=4))
     shot = ("--frames", "4", "--device", "cpu")
@@ -752,6 +761,7 @@ def check_projects():
 
 
 def check_sequences_and_zips():
+    """Numbered files and those inside a ZIP show the same."""
     d = folder("sequences")
     pattern = volume("moving")
     zipped = os.path.join(d, "grow.zip")
@@ -769,6 +779,7 @@ def check_sequences_and_zips():
 
 
 def check_used_folders_and_video():
+    """Pictures of another render aren't overwritten, and a video is made."""
     d = folder("again")
     pattern = volume("moving")
     out = os.path.join(d, "out")
@@ -792,6 +803,7 @@ def check_used_folders_and_video():
 
 
 def check_surroundings_picture():
+    """A picture around the scene lights it from the right side."""
     d = folder("hdri")
     w, h = 64, 32
     path = os.path.join(d, "red left.hdr")
@@ -816,6 +828,7 @@ def check_surroundings_picture():
 
 
 class Server:
+    """The app without a window, to ask it things as the page does."""
     def __init__(self, *before, env=ENV):
         self.p = subprocess.Popen([*before, EXE, "serve", "--no-open", "--stay"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf8", errors="replace", env=dict(env, QUASIVOL_DATA=tempfile.mkdtemp(dir=WORK)))
         line = ""
@@ -836,6 +849,7 @@ class Server:
 
 
 def check_only_this_computer_and_this_page():
+    """Other pages and other computers get nothing."""
     s = Server()
     try:
         need(s.ask("/api/hello")[0] == 200, "the page itself is refused")
@@ -1146,6 +1160,7 @@ def check_fractalize():
 
 
 def check_meshes_from_blender():
+    """Meshes come out of Blender with their modifiers, frame by frame."""
     blender = os.environ.get("BLENDER") or shutil.which("blender") or "/Applications/Blender.app/Contents/MacOS/Blender"
     if not os.path.exists(blender):
         raise Skip("no Blender here")
@@ -1244,6 +1259,7 @@ def check_mesh_export():
 
 
 def check_examples():
+    """The examples open and have all they need."""
     names = sorted(f for f in os.listdir(os.path.join(ROOT, "examples")) if f.endswith(".quasi"))
     need(len(names) >= 8, "examples are missing")
     for n in names:
@@ -1254,6 +1270,7 @@ def check_examples():
 
 
 def check_lightning():
+    """Flashes are the same each time, keep to their frames and shine in the app and in Blender."""
     d = folder("lightning")
     on = ["-r", "64", "-f", "1-12", "--lightning=on", "--lightning_rate=0.5"]
     a = bake(os.path.join(d, "a_####.vdb"), *on)
@@ -1341,6 +1358,7 @@ def project_json(path, volume_path, baked):
 
 
 def check_maya_tools():
+    """The script for Maya and the add-on for Blender are complete and work."""
     run(sys.executable, os.path.join(ROOT, "tests", "test_maya.py"))
     # The script the app saves has to run as it is.
     scene = json.load(open(os.path.join(ROOT, "tests", "scene.json"), encoding="utf8"))
@@ -1362,6 +1380,7 @@ def check_maya_tools():
 
 
 def check_nothing_personal():
+    """No file names a person or a folder of this computer."""
     bad = []
     home = os.path.basename(os.path.expanduser("~"))
     for at, dirs, files in os.walk(ROOT):
@@ -1379,6 +1398,7 @@ def check_nothing_personal():
 
 
 def main():
+    """Runs all checks, or those whose names contain the given words, four at a time."""
     if not os.path.exists(EXE):
         sys.exit("Build the program first: make")
     checks = {k[6:].replace("_", " "): v for k, v in globals().items() if k.startswith("check_") and callable(v)}

@@ -20,6 +20,7 @@ export function codeOptions() {
     check({ label: "Run by itself after a pause", get: () => pref("codeAuto"), set: v => { setPref("codeAuto", v); refresh(); } }),
   ];
 }
+// The side panel of the Code page.
 export function codePanels() {
   const channel = channelRow(), f = () => file(), use = () => inUse(f()), list = h("div", { class: "btns names" });
   let shown = "";

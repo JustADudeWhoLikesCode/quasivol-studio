@@ -14,6 +14,7 @@ import { checkRender, keyLoose } from "./checks.js";
 const scene = () => S.doc.scene;
 const running = (...kinds) => Object.values(S.jobs).find(j => j.state === "running" && kinds.includes(j.kind));
 
+// Starts the final render or an estimate, after the checks. Offers to bake first if that is missing.
 export async function render({ estimate } = {}) {
   try {
     const f = fractalVolume(), folder = async () => {
@@ -128,6 +129,7 @@ export function renderPanels(defaults) {
     ].slice(defaults ? 1 : 0, defaults ? 3 : undefined), { open: false }),
   ].filter(Boolean);
 }
+// The side panel of the Shading page.
 export function shadingPanels() {
   const v = () => materialVolume();
   return [

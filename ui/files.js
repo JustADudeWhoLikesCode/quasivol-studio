@@ -26,6 +26,7 @@ function complete(d) {
   d.scene ||= structuredClone(S.hello.defaults.scene);
   return d;
 }
+// Makes a project the open one.
 export function use(d, { path = "", name = "Untitled", dirty = false } = {}) {
   S.doc = complete(d); S.path = path; S.name = name; S.project = ++session;
   if (d.view) Object.assign(View, d.view, { camera: false, lock: false });
@@ -53,6 +54,7 @@ export async function mayLeave() {
   const a = await dialog("Save your changes?", h("p", {}, `“${S.name}” has changes that aren't saved.`), [["Cancel", undefined], ["Don't save", "no"], ["Save", "yes", "primary"]]);
   return a === "no" || (a === "yes" && await save());
 }
+// Opens a project or a .config file. asked: changes to the open one were already asked about.
 export async function open(path, asked) {
   try {
     if (!asked && !(await mayLeave())) return;
@@ -96,6 +98,7 @@ function applyPlacement(p, hasSettings) {
   emit("loaded");
 }
 
+// Saves the project, and packs what is chosen in Scene Config. as: under another name.
 export async function save(as) {
   try {
     const has = S.doc.scene.volumes.some(v => v.path) || isBaked() || S.doc.scene.environment.hdriPath || S.doc.fractal.settings.mesh || S.doc.fractal.settings.kernel;
@@ -124,6 +127,7 @@ export async function save(as) {
   } catch (e) { complain(e); return false; } finally { S.saving = false; refresh(); }
 }
 const waiting = new Map(), savedInfo = new Map();
+// After saving: takes over the new name and the new places of packed files.
 function saved(r, at) {
   if (at.project !== S.project) return;
   S.path = r.path; S.name = baseName(r.path).replace(/\.quasi$/i, ""); S.savedAt = Date.now();
@@ -189,6 +193,7 @@ async function readyFor(program) {
   if (go === "key") keyLoose();
   return go === true || go === "key";
 }
+// Builds the scene in Blender and saves it as a .blend.
 async function toBlender() {
   if (!(await readyFor("Blender"))) return;
   if (!(await unpack("Blender can only read volumes that are files of their own. Copy them out of the project first?"))) return;
@@ -208,6 +213,7 @@ async function getTools(what) {
     : ["In Maya, open Windows > General Editors > Script Editor.", "Load this file in a Python tab and run it.", "A QuasiVol menu appears. It opens projects and saves a cube."];
   if (await dialog(`Saved ${baseName(path)}`, h("ol", {}, steps.map(s => h("li", {}, s))), [["Show the file", "show"], ["Done", undefined, "primary"]])) api("reveal", { path });
 }
+// Saves a script that builds the scene in Maya.
 async function toMaya() {
   if (!(await readyFor("Maya"))) return;
   if (!(await unpack("Maya can only read volumes that are files of their own. Copy them out of the project first?"))) return;
@@ -218,6 +224,7 @@ async function toMaya() {
   await api("maya", { scene: s, path: /\.py$/i.test(p) ? p : p + ".py" });
   toast("Saved. In Maya, open the Script Editor, load this file in a Python tab and run it.", "good");
 }
+// A menu of the top bar. items: a function, so that it is up to date each time it opens.
 function menu(id, items) {
   const b = $(id);
   const show = () => {
@@ -240,6 +247,7 @@ provide("app", {
   "file.code": () => emit("page", "code"), "file.blender": toBlender, "file.maya": toMaya, "edit.undo": undo, "edit.redo": redo, "edit.settings": () => openSettings(), "help.find": openFind, "help.guide": () => openGuide(), "help.keys": keysHelp, "help.blender": () => getTools("blender"), "help.maya": () => getTools("maya"),
 });
 const e = (id, more) => entry("app", id, more);
+// The menus of the top bar.
 export function initFiles() {
   menu("m_file", () => [e("file.new"), e("file.open"), "-", e("file.save"), e("file.saveAs"), packedOnes().length ? e("file.unpack") : null, "-",
     e("file.mesh"), e("file.volume"), e("file.cube"), "-", e("file.code"), codeShown() ? { label: "Hide the Code page", hint: "Takes the Code page out of the row at the top. Open files and their text are kept.", do: () => emit("hide-code") } : null, "-", e("run.mesh"), e("file.blender"), e("file.maya"),
@@ -261,6 +269,7 @@ export function initFiles() {
     if (t !== kept) { kept = t; const doc = whole(); doc.path = S.path; api("autosave", { doc, name: S.name, time: Date.now(), history: pref("undoKeep") ? history.save(S.doc) : null }).catch(() => {}); }
   }, 1000);
 }
+// Offers the work that wasn't saved when the app last closed.
 export async function offerRestore() {
   const a = S.hello.autosave;
   if (!a) return false;

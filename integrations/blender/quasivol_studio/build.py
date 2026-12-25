@@ -51,6 +51,7 @@ def animate(id_block, path, frames, values, mode):
 
 
 def place(obj, data, mode):
+    """Position, rotation and scale of an object, with their keyframes."""
     obj.rotation_mode = "XYZ"
     t = data["transform"]
     obj.location, obj.scale = t["position"], t["scale"]
@@ -133,6 +134,7 @@ def socket(sockets, key):
 
 
 def set_options(node, kind, o, notes):
+    """The settings of a node that aren't sockets."""
     if kind == "grid":
         node.attribute_name = o.get("grid", "density")
     elif kind == "principled":
@@ -167,6 +169,7 @@ def driven(tree, expression, at):
 
 
 def material(name, graph, fps, notes):
+    """Rebuilds a material of the app from Blender's nodes."""
     mat = bpy.data.materials.new(name)
     if mat.node_tree is None:
         mat.use_nodes = True
@@ -272,6 +275,7 @@ def sequence(path):
 
 
 def add_volume(collection, v, mode, fps, beside, notes):
+    """Adds a volume or a sequence, with its material and placement."""
     path, first, last = sequence(v["path"])
     if not os.path.isfile(path):
         notes.append(f"the file of {v['name']} can't be found: {path}")
@@ -330,6 +334,7 @@ def add_light(collection, l, mode):
 
 
 def add_camera(scene, collection, c, mode):
+    """Adds the camera and makes it the active one."""
     data = bpy.data.cameras.new("Camera")
     data.lens, data.sensor_width = max(c["focalLength"], 1), c["sensorWidth"]
     data.dof.use_dof, data.dof.focus_distance, data.dof.aperture_fstop = c["depthOfField"], c["focusDistance"], c["fStop"]
@@ -344,6 +349,7 @@ def add_camera(scene, collection, c, mode):
 
 
 def add_world(scene, e, notes):
+    """The surroundings: a color, a gradient, a picture or a sky, and fog."""
     world = bpy.data.worlds.new("Surroundings")
     if world.node_tree is None:
         world.use_nodes = True
@@ -421,6 +427,7 @@ def frame_rate(fps):
 
 
 def set_output(scene, s, frame):
+    """Size, frame range, frame rate and quality of the render."""
     r, o, t, q = scene.render, s["output"], s["timeline"], s["render"]
     r.resolution_x, r.resolution_y, r.resolution_percentage = o["width"], o["height"], o["percent"]
     r.fps, r.fps_base = frame_rate(t["fps"])

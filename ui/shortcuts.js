@@ -185,6 +185,7 @@ export const clashes = (c, combo) => TABLE.filter(o => o !== c && (o.area === c.
 
 const NAMED = { " ": "Space", ArrowLeft: "Left", ArrowRight: "Right", ArrowUp: "Up", ArrowDown: "Down", Escape: "Esc" };
 const BY_CODE = { Backslash: "\\", Period: ".", Comma: ",", Slash: "/", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Semicolon: ";", Quote: "'", Backquote: "`" };
+// The name of a key press, such as "Shift+Mod+S". Mod is Command on a Mac and Ctrl elsewhere.
 export function comboOf(e) {
   if (["Shift", "Control", "Alt", "Meta", "CapsLock", "Dead", "AltGraph"].includes(e.key) && !(e.altKey && e.key === "Dead") || e.isComposing) return "";
   const mod = e.ctrlKey || e.metaKey, code = e.code || "";

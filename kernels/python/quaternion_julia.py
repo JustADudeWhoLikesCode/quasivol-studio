@@ -10,6 +10,7 @@ from quasivol_kernel import np, run, trap_value
 
 
 def iterate(p, x, y, z):
+    """Called by the app for many points at once: how each one's orbit runs."""
     n, w = len(x), np.full(len(x), p.slice)
     at, radius, derivative = np.full(n, -1.0), np.zeros(n), np.ones(n)
     near, dr, live = np.full(n, np.inf), np.ones(n), np.ones(n, bool)

@@ -88,6 +88,7 @@ function withoutRange(key) {
   const s = JSON.parse(key);
   return s.some(([k, v]) => CHANNELS[k] && RANGED.test(v)) ? key : JSON.stringify(s.filter(([k]) => k !== "frames" && k !== "fps"));
 }
+// Whether the baked files still show the fractal as it is set now.
 export function isBaked() {
   const b = F().baked;
   if (!b || !b.path || !b.key) return false;
@@ -105,6 +106,7 @@ function draftKey() {
   return JSON.stringify([[...s, ...codeKey()], draftSize(), moves ? [S.frame, T().start, T().end, T().fps] : 0]);
 }
 let draftTimer = 0;
+// Asks for a new draft if the fractal changed. True while one is needed.
 function needDraft() {
   const v = fractalVolume();
   if (!v || !v.visible || showsBaked()) return false;
@@ -115,6 +117,7 @@ function needDraft() {
   draftTimer = setTimeout(() => makeDraft(key), S.draft.path ? 160 : 0);
   return true;
 }
+// Lets the program bake a small volume for the view.
 async function makeDraft(key) {
   S.draft.busy = true; emit("live");
   const began = performance.now();
@@ -171,6 +174,7 @@ function leaveCamera() {
   const c = activeCamera(), f = forward(c.transform.rotation), d = Math.max(dot(sub(center(), c.transform.position), f), 0.1);
   Object.assign(View, { target: add(c.transform.position, mul(f, d)), distance: d, angles: [c.transform.rotation[0], 0, c.transform.rotation[2]], camera: false });
 }
+// Turns, shifts or zooms the view, or the camera if it is locked to the view.
 function navigate(fn) {
   if (View.camera && View.lock) {
     const c = activeCamera(), t = c.transform, v = { target: add(t.position, mul(forward(t.rotation), View.distance)), distance: View.distance, angles: [...t.rotation], focal: c.focalLength };
@@ -264,6 +268,7 @@ function center() {
   const p = boxes();
   return p.length ? [0, 1, 2].map(k => (Math.min(...p.map(q => q[k])) + Math.max(...p.map(q => q[k]))) / 2) : [0, 0, 0];
 }
+// Brings the selected object into view, or everything.
 export function frameSelected() {
   const s = selected();
   let p = s && s.kind === "volume" ? boxes(s.o) : s && s.kind === "light" ? [-1, 1].map(k => add(transformOf(s).position, [k, k, k])) : [];
@@ -305,6 +310,7 @@ export function liveScene(final) {
   }
   return s;
 }
+// Tells the renderer what to show now.
 export function update() {
   if (!S.doc || $("view").classList.contains("hidden") || document.hidden) return;
   const waits = needDraft();
@@ -329,6 +335,7 @@ export function pending() {
   return sending || again || shownRevision < askedRevision ? "picture" : "";
 }
 function fetchAgain() { shown = 0; asking?.abort(); }
+// Fetches the renderer's pictures, one after the other, as long as the view is open.
 export async function frames() {
   if (polling) return;
   polling = true;
@@ -408,6 +415,7 @@ function overCamera(p, q) {
   const s = q.point(cameraNow().transform.position);
   return s && Math.hypot(s[0] - p[0], s[1] - p[1]) < 34 ? [s[0] + 12, s[1] + 12] : null;
 }
+// The small menu that appears when the mouse is over the camera.
 function showCameraMenu(at) {
   const m = $("cam_menu");
   clearTimeout(cameraGone);
@@ -431,6 +439,7 @@ function initCameraMenu() {
   $("cam_lock").onclick = done(() => { View.lock = !View.lock; refresh(); });
   $("cam_key").onclick = done(() => toggleObjectKey(selected("camera")));
 }
+// What lies under the mouse: the id of a light, the camera or a volume.
 function pickObject(p, q) {
   let best = null, bd = 16;
   if (View.overlays) {
@@ -456,6 +465,7 @@ function pickObject(p, q) {
   }
   return best;
 }
+// Draws what lies over the picture: grid, outlines, lights, camera and handles.
 export function overlay() {
   const cv = $("over"), box = $("view"), W = box.clientWidth, H = box.clientHeight, dpr = window.devicePixelRatio || 1;
   if (!W || !S.doc) return;
@@ -563,6 +573,7 @@ function begin(kind, axis, modal) {
   act = { kind, axis, modal, s, id: S.selection, start: structuredClone(transformOf(s)), from: [...mouse], typed: "", q: project(), before: JSON.stringify(s.o) };
   apply2();
 }
+// Moves, turns or scales the selected object with the mouse or a typed number.
 function apply2() {
   const { kind, axis, start: t, q, from } = act, o = t.position, c = q.point(o) || from, typed = act.typed && act.typed !== "-" ? Number(act.typed) : null, free = axis === "free" || axis === null;
   const name = free ? "" : " along " + "XYZ"[axis];
@@ -620,6 +631,7 @@ provide("view", {
   focus: frameSelected, all: everythingInView, camera: toggleCamera, front: () => look(90, 0), side: () => look(90, 90), top: () => look(0, 0), cameraHere: cameraToView,
   outlines: () => { View.overlays = !View.overlays; refresh(); }, nextObject: () => nextObject(1), previousObject: () => nextObject(-1),
 });
+// Connects the view's mouse, wheel and buttons.
 export function initViewport() {
   const cv = $("over"), at = e => { const r = cv.getBoundingClientRect(); mouse = [e.clientX - r.left, e.clientY - r.top]; };
   let drag = null;

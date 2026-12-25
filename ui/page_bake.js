@@ -2,7 +2,7 @@
 // what it will cost, and how far it is.
 import { home, pref, setPref } from "./prefs.js";
 import { S, h, api, edit, touch, refresh, toast, complain, pick, num, bytes, duration, baseName, dirName, on, emit, bind, quietly, fingerprint } from "./core.js";
-import { Panel, number, select, check, text, path, note, buttons, custom } from "./controls.js";
+import { Panel, number, select, check, text, path, note, buttons, custom, estimateCard } from "./controls.js";
 import { F, T, GRIDS, get, put, isAnim, isMoving, CHANS, anyMoves, meshMoves, setAnimated } from "./channels.js";
 import { fractalSettings, contentKey, isBaked, retryDraft } from "./viewport.js";
 import { P, channelRow } from "./page_fractal.js";
@@ -28,6 +28,7 @@ async function chooseOutput() {
   if (p) edit(null, () => { F().output = p; });
   return p;
 }
+// Starts a bake or an estimate, after the checks. then: what to do when it is done.
 export async function bake({ estimate, then } = {}) {
   try {
     if (!F().output && !estimate && !(await chooseOutput())) return null;
@@ -73,30 +74,16 @@ on("baked", what => { if (what === "mesh") exportMesh(bake); });
 const range = (a, b, f) => { const x = f(a), y = f(b); return x === y ? x : `${x} to ${y}`; };
 const seconds = s => (s < 1 ? "less than 1 s" : duration(s));
 const million = n => (n >= 1e9 ? num(n / 1e9, 1) + " billion" : n >= 1e6 ? num(n / 1e6, n < 1e7 ? 1 : 0) + " million" : Math.round(n).toLocaleString("en"));
-function estimateCard() {
-  const el = h("div", { class: "estimate" });
-  let shown = null;
-  return custom(el, () => {
-    const e = S.estimate?.project === S.project ? S.estimate : null, old = !!e && e.of !== settingsKey(), key = e && e.log.join() + old;
-    el.classList.toggle("hidden", !e);
-    if (!e || key === shown) return;
-    shown = key;
-    const d = e.data, many = d.frames > 1, line = (name, value, hint) => [h("dt", { title: hint }, name), h("dd", { title: hint }, value)];
-    const list = d.small ? null : h("dl", {}, [
-      line(many ? "All files" : "File size", bytes(d.files + (d.zips || 0)) + (d.zips ? " with ZIP files" : ""), "The space the finished files take, usually within 10%."),
-      many ? line("Each frame", range(d.fileMin, d.fileMax, bytes), "The smallest and the largest frame.") : null,
-      line("Time", seconds(d.seconds) + (many ? `, ${range(d.secondsMin, d.secondsMax, seconds)} per frame` : ""), "How long the bake takes on this computer."),
-      many ? line("Frames", d.different < d.frames ? `${d.frames}, ${d.different} of them different` : String(d.frames), "Frames that look the same are calculated only once.") : null,
-      line("Memory to bake", bytes(d.ram), "The most memory the bake needs."),
-      line("Memory in Blender", bytes(d.ramOpen), "What Blender needs to open one frame. It is more than the file's size."),
-      line("Filled voxels", million(d.voxels), "Voxels that aren't empty. They decide the size."),
-      d.free >= 0 ? line("Free on the disk", bytes(d.free), "The space that is left where the file goes.") : null,
-    ].flat().filter(Boolean));
-    el.className = "estimate" + (old ? " old" : "");
-    el.replaceChildren(...[h("div", { class: "jobhead" }, h("b", {}, old ? "Estimate for the settings before" : "Estimate"), old ? h("button", { type: "button", title: "Estimates again with the settings you have now.", onclick: () => bake({ estimate: true }) }, "Again") : null, h("button", { type: "button", "aria-label": "Close the estimate", title: "Close the estimate", onclick: () => { S.estimate = null; shown = null; refresh(); } }, "✕")),
-      list || h("p", { class: "note" }, "This is small: it bakes in a moment."), ...e.log.filter(l => l.startsWith("Warning: ")).map(l => h("p", { class: "note bad" }, l.slice(9)))].filter(Boolean));
-  });
-}
+const bakeCard = () => estimateCard({ at: "estimate", settings: settingsKey, again: () => bake({ estimate: true }), lines: (d, line, many) => d.small ? [] : [
+  line(many ? "All files" : "File size", bytes(d.files + (d.zips || 0)) + (d.zips ? " with ZIP files" : ""), "The space the finished files take, usually within 10%."),
+  many ? line("Each frame", range(d.fileMin, d.fileMax, bytes), "The smallest and the largest frame.") : null,
+  line("Time", seconds(d.seconds) + (many ? `, ${range(d.secondsMin, d.secondsMax, seconds)} per frame` : ""), "How long the bake takes on this computer."),
+  many ? line("Frames", d.different < d.frames ? `${d.frames}, ${d.different} of them different` : String(d.frames), "Frames that look the same are calculated only once.") : null,
+  line("Memory to bake", bytes(d.ram), "The most memory the bake needs."),
+  line("Memory in Blender", bytes(d.ramOpen), "What Blender needs to open one frame. It is more than the file's size."),
+  line("Filled voxels", million(d.voxels), "Voxels that aren't empty. They decide the size."),
+  d.free >= 0 ? line("Free on the disk", bytes(d.free), "The space that is left where the file goes.") : null,
+], more: e => [e.data.small ? h("p", { class: "note" }, "This is small: it bakes in a moment.") : null, ...e.log.filter(l => l.startsWith("Warning: ")).map(l => h("p", { class: "note bad" }, l.slice(9)))].filter(Boolean) });
 
 // ---------- the page ----------
 // defaults: for the settings panel, without the parts that need a project.
@@ -122,7 +109,7 @@ export function bakePanels(defaults) {
       !defaults && path({ label: "Save the volume as", mode: "save", types: ["vdb"], placeholder: "Chosen when you bake", get: () => F().output || "", set: v => edit(null, () => { F().output = v; }), name: () => S.name + ".vdb", start: () => S.path ? dirName(S.path) : home() }),
       !defaults && buttons([{ label: "Bake", how: "primary", do: () => bake(), off: () => running() }, { label: "Estimate size and time", off: () => running(), do: () => bake({ estimate: true }) }, { label: "Show file", when: isBaked, do: () => api("reveal", { path: F().baked.path }) }, { label: "Draw the draft again", when: () => !isBaked() && !!(S.draft.error || S.draft.ask), do: () => S.draft.ask ? askKernel(S.draft.ask) : retryDraft() }]),
       !defaults && custom(jobBoxes.bake),
-      !defaults && estimateCard(),
+      !defaults && bakeCard(),
       check({ label: "Estimate before baking", adv: true, ...P("preflight") }),
       !defaults && select({ label: "Draft resolution", options: [[96, "96 (fastest)"], [160, "160"], [256, "256"], [384, "384 (sharpest)"]], adv: true, get: () => pref("draft"), set: v => { setPref("draft", +v); refresh(); } }),
       !defaults && buttons([{ label: "Copy as a command", do: async () => { const q = s => /^[\w./:=#,+-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'", s = fractalSettings(); if (outputPath()) s.output = outputPath(); await navigator.clipboard.writeText("quasivol bake " + Object.entries(s).map(([k, v]) => q(`--${k}=${v === true ? "on" : v === false ? "off" : v}`)).join(" ")); toast("Copied."); } }], { adv: true }),

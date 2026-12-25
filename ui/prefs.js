@@ -59,6 +59,7 @@ export const factoryPrefs = () => putAll({});
 // The reds of the look before 0.1.35 were choices then; they mean the usual color now.
 const OLD_REDS = ["#c4183c", "#a3123a", "#e0403a", "#c2185b"];
 export const accent = () => { const a = pref("accent"); return /^#[0-9a-f]{6}$/i.test(a) && !OLD_REDS.includes(a) ? a : FACTORY.accent; };
+// Applies the preferences that change the look: size, accent color and movement.
 export function applyPrefs() {
   const r = document.documentElement, a = accent();
   window.webkit?.messageHandlers?.quasivol?.postMessage({ mode: "zoom", value: pref("scale") / 100 });

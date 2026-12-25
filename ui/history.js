@@ -9,6 +9,7 @@ const same = (a, b) => a === b || (typeof a === "object" && typeof b === "object
 const noise = (p, k) => p[1] === "curves" && (k === "id" || k === "s" || k === "sl" || k === "sr");
 const plain = x => x !== null && typeof x === "object";
 
+// The differences between two values as a list: {p: path, o: old, n: new}, or removed and added items of a list.
 export function diff(a, b, p = [], out = []) {
   if (a === b) return out;
   if (!plain(a) || !plain(b) || Array.isArray(a) !== Array.isArray(b)) { out.push({ p, o: a, n: b }); return out; }
@@ -48,6 +49,7 @@ export function apply(doc, step, back) {
   }
 }
 
+// The steps to undo and redo. Each holds only what changed.
 export class History {
   // limits: () => ({ bytes, steps })
   constructor(limits) { this.limits = limits; this.clear(null); }

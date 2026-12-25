@@ -17,6 +17,7 @@ from quasivol_kernel import np, from_distance, run
 
 
 def iterate(p, x, y, z):
+    """Called by the app for many points at once: how each one's orbit runs."""
     grows = abs(p.scale)
     size = (2 if p.scale < 0 else 2 * (grows + 1) / (grows - 1) if grows > 1.2 else 12) * p.fold / 1.2  # so that it fits
     v = np.stack([x, y, z]) * size

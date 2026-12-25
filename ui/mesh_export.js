@@ -2,7 +2,7 @@
 // The settings are kept in the project; the work itself is done by `quasivol export`.
 import { S, api, edit, refresh, toast, complain, pick, bytes, duration, baseName, dirName, on, h, dialog } from "./core.js";
 import { home } from "./prefs.js";
-import { Panel, number, select, check, note, buttons, custom } from "./controls.js";
+import { Panel, number, select, check, note, buttons, custom, estimateCard } from "./controls.js";
 import { F, T } from "./channels.js";
 import { jobBoxes } from "./jobs.js";
 import { liveScene, isBaked, fractalVolume } from "./viewport.js";
@@ -24,6 +24,7 @@ const chosen = () => ready().find(v => v.id === get("volume")) || ready().find(v
 const running = () => Object.values(S.jobs).some(j => ["export", "export-estimate"].includes(j.kind) && j.state === "running");
 const TYPES = [["glb", "GLB (one file, with colors)"], ["obj", "OBJ (with colors beside it)"], ["ply", "PLY (colors in the points)"], ["stl", "STL (3D printing, no colors)"]];
 
+// Exports the baked volume as a mesh, and offers to bake it first.
 export async function exportMesh(bake) {
   try {
     if (!chosen()) {
@@ -56,33 +57,20 @@ on("job-end", j => {
 });
 
 const count = n => (n >= 1e6 ? (n / 1e6).toFixed(1) + " million" : (n >= 1000 ? Math.round(n / 100) * 100 : Math.round(n)).toLocaleString("en"));
-function estimateCard() {
-  const el = h("div", { class: "estimate" });
-  let shown = null;
-  return custom(el, () => {
-    const e = S.meshEstimate?.project === S.project ? S.meshEstimate : null, old = !!e && e.of !== settingsKey(), key = e && JSON.stringify(e.data) + old;
-    el.classList.toggle("hidden", !e);
-    if (!e || key === shown) return;
-    shown = key;
-    const d = e.data, many = d.frames > 1, line = (name, value, hint) => [h("dt", { title: hint }, name), h("dd", { title: hint }, value)];
-    el.className = "estimate" + (old ? " old" : "");
-    el.replaceChildren(h("div", { class: "jobhead" }, h("b", {}, old ? "Estimate for the settings before" : "Estimate"), ...(old ? [h("button", { type: "button", title: "Estimates again with the settings you have now.", onclick: estimateMesh }, "Again")] : []), h("button", { type: "button", "aria-label": "Close the estimate", title: "Close the estimate", onclick: () => { S.meshEstimate = null; shown = null; refresh(); } }, "✕")),
-      h("dl", {}, [
-        line(many ? "All files" : "File size", "about " + bytes(d.bytes), "The space the finished files take, usually within 15%."),
-        ...(many ? [line("Each frame", "about " + bytes(d.each), "Measured on a frame in the middle of the animation."), line("Frames", String(d.frames), "One file for each.")] : []),
-        line("Triangles", count(d.triangles) + (many ? " in each" : ""), "How many triangles the mesh gets. Most programs work well with up to a few million."),
-        line("Time", d.seconds < 1 ? "less than 1 s" : "about " + duration(d.seconds), "How long the export takes on this computer."),
-        line("Colors", d.colors === "pictures" ? `pictures, ${d.pixels} pixels wide` : d.colors === "points" ? "in the points" : "none", "Where the fractal's shading is stored."),
-      ].flat()));
-  });
-}
+const meshCard = () => estimateCard({ at: "meshEstimate", settings: settingsKey, again: estimateMesh, lines: (d, line, many) => [
+  line(many ? "All files" : "File size", "about " + bytes(d.bytes), "The space the finished files take, usually within 15%."),
+  ...(many ? [line("Each frame", "about " + bytes(d.each), "Measured on a frame in the middle of the animation."), line("Frames", String(d.frames), "One file for each.")] : []),
+  line("Triangles", count(d.triangles) + (many ? " in each" : ""), "How many triangles the mesh gets. Most programs work well with up to a few million."),
+  line("Time", d.seconds < 1 ? "less than 1 s" : "about " + duration(d.seconds), "How long the export takes on this computer."),
+  line("Colors", d.colors === "pictures" ? `pictures, ${d.pixels} pixels wide` : d.colors === "points" ? "in the points" : "none", "Where the fractal's shading is stored."),
+] });
 
 const isStl = () => get("type") === "stl", pictured = () => ["glb", "obj"].includes(get("type")) && ["auto", "pictures"].includes(get("colors"));
 export const meshExportPanel = bake => new Panel("Export as a mesh", [
   note(() => chosen() ? "Makes a surface of the baked volume, for programs that can't use volumes and for 3D printing." : "Bake the fractal first. The mesh is made from the finished volume."),
   buttons([{ label: "Export as a mesh…", how: "primary", do: () => exportMesh(bake), off: running }, { label: "Estimate size and time", do: estimateMesh, off: () => running() || !chosen() }]),
   custom(jobBoxes.export),
-  estimateCard(),
+  meshCard(),
   select({ label: "Volume to export", options: () => ready().map(v => [v.id, v.name]), when: () => ready().length > 1, ...X("volume"), get: () => chosen()?.id || "" }),
   select({ label: "File type", options: TYPES, ...X("type") }),
   check({ label: "Use every voxel", ...X("every") }),

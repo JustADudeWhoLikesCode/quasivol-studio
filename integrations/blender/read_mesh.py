@@ -27,6 +27,7 @@ MOVING = {"ARMATURE", "CAST", "CLOTH", "CORRECTIVE_SMOOTH", "CURVE", "DISPLACE",
 
 
 def open_file(path):
+    """Opens a .blend without running its scripts, or imports another kind of file."""
     ext = os.path.splitext(path)[1].lower()
     if ext == ".blend":
         bpy.ops.wm.open_mainfile(filepath=path, load_ui=False, use_scripts=False)
@@ -57,6 +58,7 @@ def choices():
 
 
 def wanted(name):
+    """The objects to extract: the named one, or all that can be seen."""
     if name:
         o = bpy.context.scene.objects.get(name)
         if o is None:
@@ -117,6 +119,7 @@ def frames_of(scene):
 
 
 def listing():
+    """The objects to choose from, with their size and modifiers."""
     scene = bpy.context.scene
     items = []
     for o in choices():
@@ -154,6 +157,7 @@ def write_guide(f, objects, frames):
 
 
 def extract(out, name):
+    """Writes the mesh of every frame, with modifiers applied, into one file."""
     scene = bpy.context.scene
     objects = wanted(name)
     frames = frames_of(scene)
@@ -198,6 +202,7 @@ def extract(out, name):
 
 
 def main():
+    """Lists the objects or extracts one, and writes the result into a file."""
     ap = argparse.ArgumentParser(prog="read_mesh")
     ap.add_argument("file")
     ap.add_argument("--result-file", required=True)

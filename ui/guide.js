@@ -25,6 +25,7 @@ function inline(text, go) {
   if (at < text.length) out.push(text.slice(at));
   return out;
 }
+// Makes a page from the guide's Markdown: headings, lists, tables, code, pictures and links.
 function markdown(text, go) {
   const lines = text.replaceAll("\r", "").split("\n"), out = [];
   const cells = l => l.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(c => c.trim().replaceAll("\\|", "|"));
@@ -61,6 +62,7 @@ function markdown(text, go) {
   return out;
 }
 
+// Opens the guide in a window, at a page and a heading.
 export async function openGuide(page = "GUIDE.md", place = "") {
   if (document.querySelector("dialog.guide")) return;
   const body = h("div", { class: "content", tabIndex: 0 }), nav = h("nav", { "aria-label": "Contents" });

@@ -58,6 +58,7 @@ async function measured(settingsKey, start) {
   if (r === slow) { waiting.delete(job); api("stop", { id: job }).catch(() => {}); return null; }
   return now();
 }
+// What an estimate warns of: too little disk space, a huge bake, too little memory.
 function tooLarge(e) {
   if (!e || !e.data || e.data.small) return [];
   const d = e.data, all = d.disk || d.files || 0, found = [];

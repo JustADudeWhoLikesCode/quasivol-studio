@@ -6,6 +6,7 @@ from quasivol_kernel import np, escape_time, run
 
 
 def iterate(p, x, y, z):
+    """Called by the app for many points at once: how each one's orbit runs."""
     power, growth = p.power, 1 - p.julia_mix
     turn_theta, turn_phi = np.exp(1j * p.theta_phase), np.exp(1j * p.phi_phase)
     n = int(power) if power == int(power) and power < 100 else power

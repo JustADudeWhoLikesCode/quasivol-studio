@@ -13,6 +13,7 @@ from quasivol_kernel import np, from_distance, run
 
 
 def iterate(p, x, y, z):
+    """Called by the app for many points at once: how far each is from a circle."""
     size, near = np.ones(len(x)), np.full(len(x), 1e30)
     for _ in range(p.max_steps):
         # ---- the formula: change this part

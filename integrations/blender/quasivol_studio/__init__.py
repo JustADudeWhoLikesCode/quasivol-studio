@@ -126,6 +126,7 @@ class QUASIVOL_OT_export_cube(bpy.types.Operator, ExportHelper):
 
 
 class QUASIVOL_PT_panel(bpy.types.Panel):
+    """The add-on's tab in the sidebar of the 3D view."""
     bl_label = "QuasiVol Studio"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"

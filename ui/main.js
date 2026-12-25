@@ -35,6 +35,7 @@ const onShape = () => ["fractal", "code", "bake"].includes(S.page);
 const opened = {};
 
 let borrowed = false;  // the camera's view was only switched on for the Render page
+// Goes to a page. The Render page looks through the camera, and gives the view back afterwards.
 function setPage(p) {
   if (p === "render" && S.page !== "render" && !View.camera && S.doc) View.camera = borrowed = true;
   else if (p !== "render" && borrowed) { if (View.camera) View.camera = false; borrowed = false; }
@@ -52,6 +53,7 @@ function hideCode() {
 on("hide-code", hideCode); on("edit-formula", () => editUsed().catch(complain));
 on("loaded", () => { borrowed = S.page === "render"; if (borrowed) View.camera = true; });
 const MAKERS = { fractal: fractalPanels, code: codePanels, bake: bakePanels, scene: scenePanels, shading: shadingPanels, render: renderPanels, config: configPanels };
+// Makes the side panel anew, if the page or the selection changed. Panels stay open or closed as they were.
 function buildPanels() {
   const s = selected(), place = S.config ? "config" : S.page, key = [place, S.selection, s && s.kind, s && s.o.kind, S.project, lightnings().length].join();
   if (key === shape) return;
@@ -134,6 +136,7 @@ on("drawn", () => {
   const now = JSON.stringify([S.name, S.dirty, S.path]);
   if (now !== told) { told = now; window.webkit?.messageHandlers?.quasivol?.postMessage({ mode: "project", name: S.name, changed: S.dirty, path: S.path }); }
 });
+// The line above the view, and the message in it when something keeps it from drawing.
 function liveText() {
   const l = S.live, t = $("live_text"), m = $("view_msg"), view = !$("view").classList.contains("hidden");
   const problem = l.error || (S.draft.error && !S.draft.busy && !isBaked() ? S.draft.error : "") || (S.draft.ask && !isBaked() ? "This formula hasn't been allowed to run." : "");
@@ -182,6 +185,7 @@ function play(yes) {
   if (playing) requestAnimationFrame(tick);
   refresh();
 }
+// One moment of playback.
 function tick(now) {
   if (!playing) return;
   const [a, b] = frameRange(), n = b - a + 1, how = T().playback, gone = Math.max(0, f0 - a + Math.floor((now - t0) / 1000 * rate() * (T().speed || 1)));
@@ -223,6 +227,7 @@ function playKey() {
 // Text that is there to be read can't be marked by accident; what one may want to copy can.
 const COPY = "input, textarea, [contenteditable], pre, code, .log, .guide .content, .toast.bad, .msg";
 const TEXT_KEYS = /^(Shift\+)?Mod\+[ZYXCVA]$/;
+// Finds the command of a key. Text fields keep the keys they need.
 function onKey(e) {
   if (document.querySelector("dialog[open]")) return;
   const el = document.activeElement, typing = el && (["SELECT", "TEXTAREA"].includes(el.tagName) || (el.tagName === "INPUT" && !["range", "checkbox", "color"].includes(el.type)));
@@ -243,6 +248,7 @@ function onKey(e) {
   if ((here && !typing && press(here, combo, inReach)) || press("app", combo)) e.preventDefault();
 }
 
+// Starts the app: asks the program for its settings, then builds the window.
 async function start() {
   S.hello = await api("hello");
   S.settings = S.hello.settings; S.saved = S.hello.saved;

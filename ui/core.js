@@ -117,6 +117,8 @@ export function remember(before) { if (!S.scope) history.begin(S.doc, before); }
 // Changes the project. Edits with the same key in quick succession, such as a
 // slider being dragged, become one undo step.
 let inside = false;  // an edit made of several smaller ones is one step
+// Every change to the project goes through here. Changes with the same key in quick succession are one step to undo.
+// structure: panels have to be made anew.
 export function edit(key, fn, structure = false) {
   if (S.scope) { fn(S.doc); S.scope.changed(); return; }
   if (inside) return void fn(S.doc);
@@ -128,6 +130,7 @@ export function edit(key, fn, structure = false) {
   about = { at: t, key };
   touch(structure);
 }
+// Puts a whole project back, as undo and a cancelled drag do.
 export function restore(doc) {
   history.flush(doc);  // going back to before an edit that was cancelled must not lose the one before it
   S.doc = structuredClone(doc);
@@ -184,6 +187,7 @@ export function plain(text) {
   if (/No space left|not enough space/i.test(t)) return "The disk is full. Make room, or choose a folder on another disk.";
   return t;
 }
+// A short message at the edge of the window. act: [label, function] adds a button.
 export function toast(text, how = "", act) {
   if (how === "bad") text = plain(text);
   const t = h("div", { class: "toast " + how, role: how === "bad" ? "alert" : "status" }, h("span", {}, text), act ? h("button", { type: "button", class: "act", onclick: () => { t.remove(); act[1](); } }, act[0]) : null, h("button", { type: "button", "aria-label": "Dismiss", title: "Close this message", onclick: () => t.remove() }, "✕"));
@@ -219,6 +223,7 @@ export async function pick({ mode = "open", title = "", types = [], start = "", 
   if (r && r.none) r = { path: await browse({ mode, title, types, start, name }) };
   return r && r.path ? r.path.replace(/\/$/, "") || "/" : "";
 }
+// A file dialog inside the page, for when the system's own can't be used.
 async function browse({ mode, title, types, start, name }) {
   const where = h("input", { type: "text", "aria-label": "Folder" }), list = h("div", { class: "files" });
   const file = h("input", { type: "text", value: name, "aria-label": "File name" });

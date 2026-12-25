@@ -61,6 +61,7 @@ def number(word):
 
 
 class Scene:
+    """The nodes of a Maya ASCII file, their attributes and their keyframes."""
     def __init__(self, text):
         self.nodes, self.fps, self.range = [], 24.0, None
         links, here = [], None
@@ -193,6 +194,7 @@ class Scene:
 
 
 def turn(degrees, order):
+    """The matrix of a rotation whose axes are applied in the given order."""
     m = matrix([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
     for axis in order:
         a = math.radians(degrees["xyz".index(axis)])
@@ -235,6 +237,7 @@ def curve(node, frame):
 
 
 def read(path, name, up):
+    """Finds the cube and returns its placement for every frame."""
     with open(path, encoding="utf-8", errors="replace") as f:
         text = f.read()
     if not text.startswith("//Maya ASCII"):
@@ -263,6 +266,7 @@ def read(path, name, up):
 
 
 def main():
+    """Writes what was found, or the error, into the result file."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("file")
     ap.add_argument("--object")

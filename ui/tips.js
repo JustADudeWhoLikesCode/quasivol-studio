@@ -21,6 +21,7 @@ function show(el) {
   shown = true;
   place(el);
 }
+// Puts the description where it doesn't cover what it explains.
 function place(el) {
   const r = el.getBoundingClientRect(), side = el.closest("#side")?.getBoundingClientRect(), w = box.offsetWidth, t = box.offsetHeight, W = innerWidth, H = innerHeight;
   let x = r.left, y = r.bottom + 6;
@@ -35,6 +36,7 @@ function hide() {
   if (shown) { warm = performance.now(); if (box.hidePopover) box.matches(":popover-open") && box.hidePopover(); else box.style.display = "none"; }
   shown = false; now = null;
 }
+// The mouse rests on something: its description comes after a moment.
 function rest(el) {
   if (el === now) return;
   hide();
@@ -51,6 +53,7 @@ const hostOf = t => {
   return el?.dataset.tip ? el : null;
 };
 
+// Prepares the box for descriptions and watches mouse and keyboard focus.
 export function initTips() {
   box = h("div", { id: "tipbox", role: "tooltip", popover: "manual" });
   document.body.append(box);

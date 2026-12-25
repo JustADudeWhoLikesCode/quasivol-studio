@@ -10,6 +10,7 @@ const boxOf = kind => jobBoxes[kind.startsWith("export") ? "export" : pageOf[kin
 const pageOf = { bake: "bake", "bake-estimate": "bake", render: "render", estimate: "render", video: "render", export: "bake", "export-estimate": "bake" };
 const titleOf = j => { const t = j.title.replace(/_?#+(?=\.\w+$)/, ""); return j.state === "done" ? t.replace(/^(Baking|Rendering to|Making|Exporting) /, "") : t; };
 const PHASES = { scan: "Finding the surface", evaluate: "Calculating" };
+// The cards of what is running or done: bakes, renders and exports.
 export function drawJobs() {
   const list = Object.values(S.jobs).filter(j => !(["estimate", "bake-estimate", "export-estimate"].includes(j.kind) && j.state !== "running")).sort((a, b) => b.id - a.id);
   // A job that was started again takes the place of its older card.

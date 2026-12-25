@@ -16,6 +16,7 @@ let now = null, last = null, timer = 0, ticking = 0;  // the edit under way and 
 const spell = ms => ms < 1000 ? Math.max(1, Math.round(ms)) + " ms" : (ms / 1000).toFixed(ms < 1e4 ? 2 : 1) + " s";
 
 function hide() { clearTimeout(timer); clearInterval(ticking); now = last = null; $("edits").classList.add("hidden"); $("edits").classList.remove("fading"); }
+// The changes of the last edit, in words.
 function lines() {
   const list = describe(diff(now.from, S.doc), {
     doc: S.doc, channels: CHANNELS, grids: GRIDS, spec: SPEC, hex: toHex, modes: modeName, inNodes: now.inNodes,
@@ -56,6 +57,7 @@ function look() {
   fade();
 }
 const fade = () => { clearTimeout(timer); timer = setTimeout(() => { $("edits").classList.add("fading"); timer = setTimeout(hide, FADES); }, STAYS); };
+// Shows each edit, and how long it took until its picture was there.
 export function initOverlay() {
   on("edit", e => {
     if (!pref("editOverlay")) return;

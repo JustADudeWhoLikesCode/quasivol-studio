@@ -7,6 +7,7 @@ const TAB = 4, MOST = 150000;  // longer texts stay without color, so that typin
 const lineAt = (t, i) => { let n = 1; for (let k = t.indexOf("\n"); k >= 0 && k < i; k = t.indexOf("\n", k + 1)) n++; return n; };
 export const startOf = (t, line) => { let i = 0; while (--line > 0) { const k = t.indexOf("\n", i); if (k < 0) return i; i = k + 1; } return i; };
 
+// A text field with colors, line numbers and marks behind it. The browser's own field does the typing.
 export class Editor {
   constructor(text, language, { input = () => {}, moved = () => {} } = {}) {
     Object.assign(this, { language, input, moved, mark: null, lines: 0, leave: false });

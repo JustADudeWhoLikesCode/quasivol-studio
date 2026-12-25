@@ -17,6 +17,7 @@ const C_CONST = { pi: Math.PI, tau: 2 * Math.PI, e: Math.E };
 export const EASES = ["sine", "quad", "cubic", "quart", "quint", "expo", "circ", "back", "bounce", "elastic"];
 export const MODES = ["constant", "linear", "bezier", ...EASES];
 
+// Blender's shapes of movement, from 0 to 1.
 function easeIn(m, u) {
   switch (m) {
     case "sine": return 1 - Math.cos(u * Math.PI / 2);
@@ -51,6 +52,7 @@ function elasticShape(e, u, change, len) {
   if (e === "out") return wave(-u) + 1;
   return u < 0.5 ? -0.5 * wave(2 * u - 1) : 0.5 * wave(1 - 2 * u) + 1;
 }
+// The same, at the start, at the end or on both sides.
 function easeShape(m, e, u) {
   if (m === "back" && e === "in-out") {
     const s = 1.70158 * 1.525, w = u < 0.5 ? 2 * u : 2 - 2 * u, b = w * w * ((s + 1) * w - s) / 2;
@@ -60,6 +62,7 @@ function easeShape(m, e, u) {
   if (e === "out") return 1 - easeIn(m, 1 - u);
   return u < 0.5 ? easeIn(m, 2 * u) / 2 : 1 - easeIn(m, 2 - 2 * u) / 2;
 }
+// The value between two keyframes.
 function evalSegment(a, b, f) {
   if (a.mode === "constant") return a.v;
   const u = (f - a.f) / (b.f - a.f);
@@ -80,6 +83,7 @@ function evalSegment(a, b, f) {
     : a.mode === "elastic" ? elasticShape(a.ease, u, b.v - a.v, b.f - a.f) : easeShape(a.mode, a.ease, u);
   return a.v + (b.v - a.v) * e;
 }
+// The value of a curve at a frame, also before its first and after its last keyframe.
 function evalCurve(c, f) {
   const k = c.keys, a = k[0], z = k[k.length - 1];
   if (k.length > 1 && c.extend === "cycle") { const n = z.f - a.f; f = f - n * Math.floor((f - a.f) / n); }
@@ -101,6 +105,7 @@ function evalCurve(c, f) {
 
 // text -> { fn(ctx), constant, curve (when the whole text is one keys(...)), error }
 const compiled = new Map();
+// Turns a text such as "8", "4+3*t" or "keys(...)" into a function of the frame. Results are kept.
 export function compile(text) {
   let r = compiled.get(text);
   if (!r) {
@@ -110,6 +115,7 @@ export function compile(text) {
   }
   return r;
 }
+// Reads a formula. It follows the same rules as engine/bake/expr.cpp; the tests compare the two.
 function parseFormula(s) {
   let i = 0, uses = false;
   const fail = m => { throw new Error(m); };
@@ -236,6 +242,7 @@ export function retime(c, at) {
   calcHandles(c);
 }
 
+// Places the automatic handles of a curve, as Blender does.
 export function calcHandles(c) {
   const K = c.keys, isAuto = t => t === "auto" || t === "auto_clamped";
   K.forEach((k, i) => {
@@ -279,6 +286,7 @@ function segHandles(a, b) {
   const n = b.f - a.f, cut = (p, h) => { const d = Math.abs(h[0] - p.f), s = d > n ? n / d : 1; return [p.f + (h[0] - p.f) * s, p.v + (h[1] - p.v) * s]; };
   return [...cut(a, a.r), ...cut(b, b.l)];
 }
+// Writes a curve as the text the engine reads.
 export function curveText(c) {
   const out = c.keys.map((k, i) => {
     const n = c.keys[i + 1];

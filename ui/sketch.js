@@ -61,6 +61,7 @@ function solidShare() {
   return solid + film ? solid / (solid + film) : null;
 }
 const message = m => { $("sk_msg").textContent = m; $("sk_msg").classList.toggle("hidden", !m); };
+// Prepares the quick view, which the graphics card draws in the page itself.
 export function initSketch() {
   const cv = $("sketch"), gl = cv.getContext("webgl", { antialias: false, alpha: false });
   const fail = m => { V.problem = m; message(m); };
@@ -114,6 +115,7 @@ export function drawSketch(moving) {
   V.queued = true;
   requestAnimationFrame(() => { V.queued = false; render(); emit("sketched"); });
 }
+// Draws the sketch at the current frame.
 function render() {
   const cv = $("sketch"), box = cv.parentElement;
   if (!V.ok || !box.clientWidth || !S.doc) return;

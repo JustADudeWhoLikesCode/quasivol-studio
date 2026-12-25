@@ -21,6 +21,7 @@ function copyKeys() {
   eachSel((k, c, key) => { if (k.s) { (out[key] = out[key] || []).push(structuredClone(k)); f0 = Math.min(f0, k.f); } });
   if (f0 < Infinity) clipboard = { out, f0 };
 }
+// Pastes keyframes, the first one at the current frame.
 function pasteKeys() {
   if (!clipboard) return;
   remember(); selectNone();
@@ -40,6 +41,7 @@ function duplicateKeys() {
   return true;
 }
 const shift = (k, df, dv) => { k.f += df; k.v += dv; k.l[0] += df; k.r[0] += df; k.l[1] += dv; k.r[1] += dv; };
+// Moves the selected keyframes to whole frames, whole seconds, the cursor and so on.
 function snapKeys(how) {
   remember();
   const fps = frameRange && S.doc.scene.timeline.fps || 24;
@@ -50,6 +52,7 @@ function snapKeys(how) {
   });
   changed();
 }
+// Mirrors the selected keyframes at the current frame, at zero or at the cursor.
 function mirrorKeys(how) {
   remember();
   eachSel((k, c, key) => {
@@ -150,6 +153,7 @@ function zoom(sx, sy, f = (G.x0 + G.x1) / 2, n = (G.y0 + G.y1) / 2) {
 }
 function showFrame() { const d = S.frame - (G.x0 + G.x1) / 2; G.x0 += d; G.x1 += d; G.dirty = true; drawGraph(); }
 
+// Shows all curves, or only the selected keyframes.
 export function fitView(selected) {
   if (!S.doc) return;
   refreshNorm();
@@ -170,6 +174,7 @@ function niceStep(span, px, min) {
   const raw = span * min / Math.max(px, 1), p = 10 ** Math.floor(Math.log10(raw));
   return [1, 2, 5, 10].map(m => m * p).find(s => s >= raw);
 }
+// Draws the curves, which are kept as a picture, and on top what moves: the current frame and the cursor.
 function drawGraph() {
   if (!G.w) return;
   const dpr = window.devicePixelRatio || 1, c = $("gc").getContext("2d");
@@ -189,6 +194,7 @@ function drawGraph() {
     const o = G.op; c.strokeStyle = "#fff"; c.setLineDash([4, 3]); c.strokeRect(Math.min(o.sx, G.mx), Math.min(o.sy, G.my), Math.abs(G.mx - o.sx), Math.abs(G.my - o.sy)); c.setLineDash([]);
   }
 }
+// Draws the grid, the curves, their keyframes and handles.
 function drawCurves(c, dpr) {
   const { w, h, L, T } = G;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -241,6 +247,7 @@ function drawCurves(c, dpr) {
   c.textAlign = "right";
   for (let n = Math.ceil(G.y0 / sy) * sy; n <= G.y1; n += sy) if (gY(n) > T + 8) c.fillText(tidy(n, 4), L - 6, gY(n));
 }
+// Draws the whole editor anew.
 export function refreshGraph() {
   if (!G.op || G.op.type === "box" || G.op.type === "pan" || G.op.type === "scrub") refreshNorm();
   else for (const k of shownChans()) if (!G.nm[k]) G.nm[k] = [1, 0];
@@ -265,6 +272,7 @@ function goal(key) {
   const step = Math.max(c.step, far > 2 ? 1 : 0);
   return +(Math.round((v + far <= c.max ? v + far : v - far) / step) * step).toFixed(4);
 }
+// What the empty editor says, with a button to begin.
 function drawStart() {
   const box = $("g_start"), off = CHANS.some(isMoving), key = CHANNELS[A.ch] ? A.ch : "power", state = [off, key, off ? "" : round4(valueAt(key)), S.project, hasMesh()].join();
   if (start.kind === state || (!off && box.contains(document.activeElement) && start.key === key)) return;
@@ -300,6 +308,7 @@ function pick(x, y) {
   return best;
 }
 const nothingSelected = () => { let n = 0; eachSel(() => n++); return !n; };
+// Starts moving, turning or scaling keyframes, a selection box or a shift of the view.
 function beginOp(type, extra = {}) {
   if (["move", "scale", "rotate"].includes(type)) {
     if (nothingSelected()) return;
@@ -315,6 +324,7 @@ function beginOp(type, extra = {}) {
   G.op.vx = G.mx; G.op.vy = G.my;
   if (extra.orig) applyOp();
 }
+// Follows the mouse, or the number that was typed, during such a movement.
 function applyOp() {
   const o = G.op, num = o.num === "" || o.num === "-" || o.num === "." ? null : Number(o.num);
   const fpp = (G.x1 - G.x0) / (G.w - G.L), npp = (G.y1 - G.y0) / (G.h - G.T);
@@ -373,6 +383,7 @@ function applyOp() {
   for (const key of moved) commitCurve(key);
   touch();
 }
+// Ends it. ok: keep the result; otherwise everything goes back.
 function endOp(ok) {
   const o = G.op; G.op = null;
   if (!o) return;
@@ -467,6 +478,7 @@ const CHAN_ICONS = { locked: '<rect x="3.500" y="7" width="9" height="6.500" rx=
   shown: '<path d="M1.500 8C4 4 12 4 14.500 8 12 12 4 12 1.500 8z"/><circle cx="8" cy="8" r="1.800"/>', hidden: '<path d="M1.500 7c2.500 3.600 10.500 3.600 13 0M4 9.600 3 11.500M8 10.200v2.200M12 9.600l1 1.900"/>' };
 const chanIcon = k => { const e = h("span", { class: "ico", "aria-hidden": "true" }); e.innerHTML = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">${CHAN_ICONS[k]}</svg>`; return e; };
 
+// Connects the editor's menus, buttons and mouse.
 export function initGraph() {
   provide("graph", COMMANDS);
   for (const k of Object.keys(MENUS)) $("gm_" + k.toLowerCase()).onclick = e => menu("", MENUS[k](), e.currentTarget);
@@ -576,6 +588,7 @@ function activeKey() {
   const c = C()[A.ch];
   return c && !A.hidden.has(A.ch) && !A.locked.has(A.ch) ? c.keys.filter(k => k.s || k.sl || k.sr).pop() : null;
 }
+// The fields for the keyframe that was selected last.
 function refreshKeyPanel() {
   const p = $("keypanel"), k = activeKey();
   if (p.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && G.panelId === (k && k.id)) return;
@@ -605,6 +618,7 @@ function refreshKeyPanel() {
   }
   p.querySelectorAll("[data-a]").forEach(el => { el.onchange = () => editKey(k, el.dataset.a, el.value); });
 }
+// A value that was typed or chosen in those fields.
 function editKey(k, what, val) {
   const n = Number(val);
   if (!["mode", "ease", "tl", "tr", "extend"].includes(what) && (val === "" || !Number.isFinite(n))) return;

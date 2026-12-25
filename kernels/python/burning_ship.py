@@ -14,6 +14,7 @@ from quasivol_kernel import np, escape_time, run
 
 
 def iterate(p, x, y, z):
+    """Called by the app for many points at once: how each one's orbit runs."""
     power, growth = p.power, 1 - p.julia_mix
 
     def step(x, y, z, dr, cx, cy, cz):

@@ -80,6 +80,7 @@ const COLORS = ["#7fd6ff", "#ffbf80", "#c9a0ff", "#a5e07a", "#ff7f66", "#f0d264"
 const FIXED = CHANS.length;
 export const Inputs = { list: [], key: "[]" };  // key: changes when the file declares something else
 export const inputLabel = n => n.replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+// Makes a channel of every input a formula file asks for, in place of those of the file before.
 export function setInputs(list) {
   const key = JSON.stringify(list);
   if (key === Inputs.key) return;
@@ -129,6 +130,7 @@ export const round4 = x => +(+x).toFixed(4);
 
 // Text typed by hand, or loaded, becomes an editable curve again.
 const synced = {};
+// Reads the curves again from the settings' texts, after something else than the graph editor changed them.
 export function syncCurves() {
   if (S.scope) return;  // defaults for new projects have no curves
   for (const key of CHANS) {
@@ -156,6 +158,7 @@ function good(c, text) {
     return c && c.keys.length && ["hold", "linear", "cycle"].includes(c.extend) && c.keys.every(k => Number.isFinite(k.f) && Number.isFinite(k.v) && MODES.includes(k.mode) && pt(k.l) && pt(k.r)) && curveText(c) === text;
   } catch (e) { return false; }
 }
+// Writes a curve back into its setting's text. Of two keyframes on the same frame, one stays.
 export function commitCurve(key) {
   const c = C()[key];
   if (!c) return;
@@ -210,6 +213,7 @@ export function startCurve(key, from, to) {
   A.ch = key; A.hidden.delete(key); A.locked.delete(key);
   changed();
 }
+// Sets a keyframe at a frame, or moves the one that is there together with its handles.
 export function putKey(key, f, v) {
   if (isMoving(key) && !C()[key]) return null;  // a formula can't take keyframes
   if (!isAnim()) setAnimated(true);
@@ -274,6 +278,7 @@ const FIRST = { mesh_limit: "5" };  // does nothing at first, and starts with th
 const keptOf = key => F().kept?.[key];
 export const isOff = key => key in NEUTRAL && chanText(key) === NEUTRAL[key] && (keptOf(key) !== undefined || key in FIRST);
 export const offValue = key => { const c = compile(keptOf(key)?.t ?? FIRST[key] ?? NEUTRAL[key]); return c.error ? 0 : c.fn(ctxAt(S.frame)); };
+// The checkbox of a moving setting: off keeps its value and curve aside and uses the neutral value.
 export function switchSetting(key, yes) {
   edit(null, () => {
     const all = F().kept ||= {}, was = all[key];

@@ -69,6 +69,7 @@ import quasivol_maya as q  # noqa: E402
 
 
 def read(text, *more):
+    """Runs the cube reader on a text and returns what it found."""
     with tempfile.TemporaryDirectory() as d:
         file, out = os.path.join(d, "a.ma"), os.path.join(d, "o.txt")
         with open(file, "w") as f:
@@ -86,6 +87,7 @@ CUBE = 'createNode mesh -n "S" -p "%s";\ncreateNode polyCube -n "P";\n\tsetAttr 
 
 
 class Maya(unittest.TestCase):
+    """Runs the Maya tools against a stand-in for Maya's commands."""
     def near(self, a, b, eps=1e-4):
         self.assertTrue(all(abs(x - y) < eps for x, y in zip(a, b)), (a, b))
 

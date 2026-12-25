@@ -142,6 +142,7 @@ export function describe(changes, c) {
   }
   return out;
 }
+// Changes to a material: which nodes and links were added, removed, moved or set.
 function nodeParts(changes, graph, c) {
   const title = n => n ? n.label || c.nodes[n.type]?.title || words(n.type) : "Node", parts = [], moved = new Set();
   for (const x of changes) {

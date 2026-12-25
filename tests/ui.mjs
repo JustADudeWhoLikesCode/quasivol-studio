@@ -42,7 +42,7 @@ for (const f of files) {
   const code = src.replace(/import \{[^;]*;/g, "").replace(/\/\/.*$/gm, "").replace(/`(?:[^`\\]|\\.)*`/g, t => (t.match(/\$\{[^}]*\}/g) || []).join(" ")).replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""');
   for (const n of everything) {
     if (n.length < 2 || mine.has(n) || names[f].has(n)) continue;
-    const used = new RegExp(`(?<![\\w$.<\/])${n}(?![\\w$]|\\s*:(?!:)| \\w+\\()`), declared = new RegExp(`(?:function\\*?|class|const|let|var)\\s+${n}\\b|[,{(\\[]\\s*${n}\\s*(?:=(?!=)|[,)}\\]][^;]*=>)|\\b${n}\\s*=>|(?:const|let) [^;]*\\b${n}\\b[^;]*=|\\([^()]*\\b${n}\\b[^()]*\\)\\s*\\{|^\\s+${n}\\([^)]*\\) \\{`, "m");
+    const used = new RegExp(`(?<![\\w$.<\/])${n}(?![\\w$]|\\s*:(?!:)| \\w+\\()`), declared = new RegExp(`(?:function\\*?|class|const|let|var)\\s+${n}\\b|[,{(\\[]\\s*${n}\\s*(?:=(?!=)|[,)}\\]][^;]*=>)|\\b${n}\\s*=>|(?:const|let) [^;\\n]*\\b${n}\\b(?!\\()[^;\\n]*=|\\([^()]*\\b${n}\\b[^()]*\\)\\s*\\{|^\\s+${n}\\([^)]*\\) \\{`, "m");
     if (used.test(code) && !declared.test(code)) check("used but not imported", false, `${n} in ${f}`);
   }
 }

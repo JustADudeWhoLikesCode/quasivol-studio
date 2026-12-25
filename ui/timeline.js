@@ -17,6 +17,7 @@ const at = k => k.f ?? k.frame, chosen = k => "f" in k ? !!k.s : V.sel.has(k);
 
 // ---------- what is in it ----------
 const things = () => [...S.doc.scene.volumes, ...S.doc.scene.lights].map(o => o.id).concat("camera");
+// The rows of the timeline: everything that moves, with its keyframes.
 function rows() {
   const out = [];
   if (isAnim()) {
@@ -43,6 +44,7 @@ function hold() {
   const list = free().map(r => ({ r, keys: r.keys.map(k => ({ k: structuredClone(k), on: chosen(k) })) })).filter(x => x.keys.some(k => k.on));
   return { list, first: Math.min(...list.flatMap(x => x.keys.filter(k => k.on).map(k => at(k.k)))) };
 }
+// Puts dragged keyframes `by` frames further, or copies of them.
 function place(held, by, copy) {
   if (copy) none(); else V.sel.clear();
   for (const { r, keys } of held.list) {
@@ -110,6 +112,7 @@ function diamond(c, x, y, on, color, size = 5.2) {
   c.beginPath(); c.moveTo(x, y - size); c.lineTo(x + size, y); c.lineTo(x, y + size); c.lineTo(x - size, y); c.closePath();
   c.fillStyle = on ? KEY_COLOR : color; c.fill(); c.strokeStyle = "#000"; c.lineWidth = 1; c.stroke();
 }
+// Draws the ruler, the rows and the current frame.
 export function drawTimeline(playing) {
   const list = rows(), ready = list.length > 0;
   $("tl_start").classList.toggle("hidden", ready);
@@ -164,6 +167,7 @@ export function drawTimeline(playing) {
   const t = say(S.frame); c.font = "12px 'Ubuntu Mono', monospace"; const tw = Math.max(26, c.measureText(t).width + 12), tx = Math.max(0, Math.min(x - tw / 2, w - tw));
   if (x > -tw && x < w + tw) { c.beginPath(); c.rect(tx, 3, tw, 18); c.fill(); c.fillStyle = "#fff"; c.fillText(t, tx + tw / 2, 12.5); }
 }
+// The list of names on the left.
 function names(list) {
   const box = $("tl_list"), key = JSON.stringify([list.map(r => [r.id, r.name, r.locked, r.kind]), V.row]);
   box.style.transform = `translateY(${-V.top}px)`;
@@ -204,6 +208,7 @@ function hit(x, y) {
   return near.filter(n => Math.abs(at(n[1]) - at(near[0][1])) < 1e-6).map(n => [n[1], n[2]]);
 }
 const edge = (x, y) => { if (y < BAR - 2 || y > HEAD) return ""; const [a, b] = frameRange(), p = Math.abs(X(a) - 3 - x), q = Math.abs(X(b) + 3 - x); return Math.min(p, q) > 8 ? "" : p < q ? "start" : "end"; };
+// Ends a drag. ok: keep the result.
 function finish(ok) {
   const o = V.op; V.op = null;
   if (!o) return;
@@ -219,6 +224,7 @@ export function timelineModal(e) {
   if (!V.op || e.key !== "Escape") return false;
   finish(false); return true;
 }
+// Connects the timeline's mouse, wheel and buttons.
 export function initTimeline() {
   const box = $("tlbox"), cv = $("tc"), pos = e => { const r = cv.getBoundingClientRect(), z = r.width / (cv.offsetWidth || 1) || 1; V.mx = (e.clientX - r.left) / z; V.my = (e.clientY - r.top) / z; };
   new ResizeObserver(() => { const d = devicePixelRatio || 1; V.w = box.clientWidth; V.h = box.clientHeight; cv.width = Math.round(V.w * d); cv.height = Math.round(V.h * d); if (S.doc && V.w) refresh(); }).observe(box);

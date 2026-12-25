@@ -15,6 +15,7 @@ const grids = () => { const v = materialVolume(), b = v && S.bounds[v.id]; retur
 const linkTo = (id, key) => graph().links.find(l => l.to === id && l.input === key);
 const SOCKET = { number: "#a6a6a6", color: "#d9c34a", vector: "#7b78e0", shader: "#63c763" };
 
+// Brings the editor up to date with the material.
 export function refreshNodes() {
   const g = graph(), box = $("nodes");
   if (box.classList.contains("hidden")) return;
@@ -40,6 +41,7 @@ function view() {
 }
 const at = e => { const r = $("nodes").getBoundingClientRect(); return [(e.clientX - r.left - N.x) / N.zoom, (e.clientY - r.top - N.y) / N.zoom]; };
 
+// Makes the boxes of all nodes.
 function build(g) {
   N.els.clear();
   for (const id of [...N.sel]) if (!g.nodes.some(n => n.id === id)) N.sel.delete(id);
@@ -95,6 +97,7 @@ function build(g) {
     return el;
   }));
 }
+// The color ramp of a node: a strip to click, and the fields of the chosen color.
 function ramp(n, refresh) {
   const cv = h("canvas", { width: 220, height: 18, class: "ramp", title: "Click to pick or add a color" }), pos = h("input", { type: "number", step: "any", min: 0, max: 1, title: SOCKET_HINTS.Position, "aria-label": "Position" }), col = h("input", { type: "color", title: "The color at the chosen mark", "aria-label": "Color" });
   const mode = h("select", { title: SOCKET_HINTS.Interpolation, "aria-label": "Interpolation" }, ["Linear", "Ease", "Smooth", "Constant"].map(m => new Option(m, m)));
@@ -124,6 +127,7 @@ function ramp(n, refresh) {
   refresh.push(draw);
   return h("div", { class: "nramp" }, cv, h("div", { class: "nrow" }, pos, col, del, mode));
 }
+// The color of a ramp at a place from 0 to 1, as the renderer calculates it.
 export function sample(r, t) {
   const s = [...r.stops].sort((a, b) => a.position - b.position);
   if (!s.length) return [0, 0, 0, 1];
@@ -151,6 +155,7 @@ function socketAt(id, kind, key) {
   return [n.x + x, n.y + y];
 }
 const curve = (a, b) => { const d = Math.max(30, Math.abs(b[0] - a[0]) / 2); return `M${a[0]} ${a[1]} C${a[0] + d} ${a[1]} ${b[0] - d} ${b[1]} ${b[0]} ${b[1]}`; };
+// The lines between the nodes.
 function drawLinks() {
   const NS = "http://www.w3.org/2000/svg", out = [];
   const path = (d, c, cls = "") => { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); p.setAttribute("stroke", c); p.setAttribute("class", cls); return p; };
@@ -194,6 +199,7 @@ function roomNear(p, w = 190, hi = 170) {
   if (!best) { best = [p[0], Math.max(...taken.map(t => t[3])) + gap]; requestAnimationFrame(() => requestAnimationFrame(fitNodes)); }
   return best;
 }
+// The menu to add a node, with a search field.
 export function addMenu(x, y, free) {
   closeAdd();
   const r = $("nodes").getBoundingClientRect(), p = [(x - r.left - N.x) / N.zoom, (y - r.top - N.y) / N.zoom], find = h("input", { type: "search", placeholder: "Search nodes…", "aria-label": "Search nodes" }), list = h("div", { class: "addlist" });
@@ -211,6 +217,7 @@ export function addMenu(x, y, free) {
   find.focus();
 }
 const closeAdd = () => $("addmenu")?.remove();
+// Shows all nodes.
 export function fitNodes() {
   const g = graph(), box = $("nodes");
   if (!g?.nodes.length || !box.clientWidth) return;
@@ -251,6 +258,7 @@ provide("nodes", {
   all: () => { const g = graph(); if (N.sel.size) N.sel.clear(); else g.nodes.forEach(n => N.sel.add(n.id)); refreshNodes(); }, fit: fitNodes,
   mute: () => edit(null, () => graph().nodes.forEach(n => { if (N.sel.has(n.id) && n.type !== "output") n.muted = !n.muted; })),
 });
+// Dragging nodes, links and the background, and the editor's commands.
 export function initNodes() {
   const box = $("nodes");
   box.oncontextmenu = e => { e.preventDefault(); addMenu(e.clientX, e.clientY); };

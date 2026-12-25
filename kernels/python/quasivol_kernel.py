@@ -50,6 +50,7 @@ def _read(f, n):
 
 
 def _parse(text):
+    """Reads the settings the app sends as lines of name=value."""
     p = Settings()
     for line in text.splitlines():
         key, _, value = line.partition("=")

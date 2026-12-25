@@ -17,6 +17,7 @@ import cube  # noqa: E402
 
 
 def main():
+    """Writes what was found, or the error, into the result file."""
     ap = argparse.ArgumentParser(prog="read_cube")
     ap.add_argument("blend")
     ap.add_argument("--object")

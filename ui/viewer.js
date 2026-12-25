@@ -5,6 +5,7 @@ import { home } from "./prefs.js";
 
 const KEEP = 48;  // pictures kept in memory while playing
 
+// A window with the finished pictures of a render, to look through and play.
 export async function showPictures(job) {
   const j = S.jobs[job];
   if (!j) return;

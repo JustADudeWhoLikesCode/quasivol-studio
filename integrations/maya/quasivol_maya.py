@@ -203,6 +203,7 @@ def set_values(node, values):
 
 
 def move(node, data, mode, value_attr=None, value=lambda x: x):
+    """Places a node and sets its keyframes. value_attr: one more attribute that moves, such as a light's power."""
     def one(t):
         return dict([("translate" + a, t["position"][i]) for i, a in enumerate("XYZ")] + [("rotate" + a, t["rotation"][i]) for i, a in enumerate("XYZ")] + [("scale" + a, t["scale"][i]) for i, a in enumerate("XYZ")])
 
@@ -389,6 +390,7 @@ def add_cube(*_):
 
 
 def add_menu():
+    """The QuasiVol menu in Maya's menu bar."""
     if cmds.menu("quasivolMenu", exists=True):
         cmds.deleteUI("quasivolMenu")
     cmds.menu("quasivolMenu", label="QuasiVol", parent="MayaWindow", tearOff=False)

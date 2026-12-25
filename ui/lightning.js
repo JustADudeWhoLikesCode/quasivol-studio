@@ -41,6 +41,7 @@ export const lightningAdd = () => {
 export const lightningPanels = defaults => defaults ? [panel(1, true)] : lightnings().map(n => panel(n));
 
 const part = n => /^\s*(-?\d+)\s*(?:-|\.\.)\s*(-?\d+)\s*$/.exec(get(of(n, "frames")) || "")?.slice(1).map(Number);
+// The panel of one effect. defaults: for the settings window, without the parts that need a project.
 function panel(n, defaults) {
   const P = key => { const name = of(n, key); return { names: "settings." + name, about: SPEC[name]?.help, get: () => get(name), set: v => edit("p" + name, () => put(name, v)) }; };
   const bolt = () => get(of(n, "shape")) !== "point", scene = () => [T().start, Math.max(T().start, T().end)], range = () => part(n) || scene(), length = () => range()[1] - range()[0] + 1;

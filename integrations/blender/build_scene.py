@@ -17,6 +17,7 @@ import build  # noqa: E402
 
 
 def main():
+    """Reads the scene the app wrote, builds it in an empty file and saves that."""
     source, out = sys.argv[sys.argv.index("--") + 1:][:2]
     with open(source, encoding="utf-8") as f:
         data = json.load(f)

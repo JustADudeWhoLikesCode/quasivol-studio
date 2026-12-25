@@ -21,6 +21,7 @@ const hintOf = (panel, o) => o.hint || HINTS[`${panel}/${o.label}`] || HINTS[o.l
 
 const plain = title => title.replace(/ \d+$/, "");  // "Lightning 2" is explained like "Lightning"
 
+// A part of the side panel: a heading that opens and closes, with rows below.
 export class Panel {
   // toggle: { get, set } puts a checkbox into the heading that switches the whole panel.
   // inside: more panels, below the rows.
@@ -146,6 +147,7 @@ export function number(o) {
     if (bar && idle(bar)) bar.value = v;
   });
 }
+// Three numbers: X, Y and Z.
 export function vector(o) {
   o = bind(o);
   const boxes = ["X", "Y", "Z"].map((a, i) => {
@@ -157,6 +159,7 @@ export function vector(o) {
   const dia = diamond(o);
   return row(o, h("div", { class: "vec" + (dia ? " keyed" : ""), role: "group", "aria-label": o.label }, boxes.map((b, i) => h("span", { class: "ax" + i }, b)), dia), () => { if (dia) paintKey(dia, o.keyState(), ...boxes); o.get().forEach((v, i) => same(boxes[i], num(v, Math.abs(v) >= 100 ? 1 : Math.abs(v) >= 10 ? 2 : 3))); });
 }
+// A list to choose from.
 export function select(o) {
   o = bind(switchable(o));
   const s = h("select", {}), fill = () => {
@@ -192,6 +195,7 @@ export function path(o) {
 // Colors are linear in the project and sRGB on screen.
 export const toHex = c => "#" + c.slice(0, 3).map(x => { x = clamp(x, 0, 1); return Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)).toString(16).padStart(2, "0"); }).join("");
 export const fromHex = t => [1, 3, 5].map(i => { const x = parseInt(t.slice(i, i + 2), 16) / 255; return +(x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4).toFixed(6); });
+// A color, picked or typed as #rrggbb or as three numbers.
 export function color(o) {
   o = bind({ ...o, isColor: true });
   const b = h("input", { type: "color", "data-main": "" }), t = h("input", { type: "text", class: "hex", spellcheck: false, "aria-label": o.label + " as a code", title: "The color as a code, such as #ff8800. You can also type three numbers from 0 to 1." });
@@ -211,6 +215,23 @@ export const buttons = (list, o = {}) => {
   const els = list.map(b => h("button", { type: "button", class: b.how || "", onclick: () => Promise.resolve(b.do()).catch(complain) }, b.label));
   return { ...o, list: els.map((el, i) => [el, list[i]]), el: h("div", { class: "btns" + (o.pairs ? " pairs" : "") }, els), refresh: () => list.forEach((b, i) => { if (b.when) els[i].classList.toggle("hidden", !b.when()); if (b.off) els[i].disabled = b.off(); if (b.text) els[i].textContent = b.text(); }) };
 };
+// The card with an estimate, kept in S[at] together with the project and the settings it was made for.
+// lines: (its data, line, whether there are several files) => its rows. more: what follows them.
+export function estimateCard({ at, settings, again, lines, more = () => [] }) {
+  const el = h("div", { class: "estimate" }), line = (name, value, hint) => [h("dt", { title: hint }, name), h("dd", { title: hint }, value)];
+  let shown = null;
+  return custom(el, () => {
+    const e = S[at]?.project === S.project ? S[at] : null, old = !!e && e.of !== settings(), key = e && JSON.stringify([e.data, e.log, old]);
+    el.classList.toggle("hidden", !e);
+    if (!e || key === shown) return;
+    shown = key;
+    el.className = "estimate" + (old ? " old" : "");
+    const head = h("div", { class: "jobhead" }, h("b", {}, old ? "Estimate for the settings before" : "Estimate"), old ? h("button", { type: "button", title: "Estimates again with the settings you have now.", onclick: again }, "Again") : null,
+      h("button", { type: "button", "aria-label": "Close the estimate", title: "Close the estimate", onclick: () => { S[at] = null; shown = null; refresh(); } }, "✕"));
+    const rows = lines(e.data, line, e.data.frames > 1).flat().filter(Boolean);
+    el.replaceChildren(head, ...(rows.length ? [h("dl", {}, rows)] : []), ...more(e));
+  });
+}
 // Shortcut for a field of an object in the project: field(() => doc.scene.render, "samples", number, {...})
 export function field(object, key, make, o) {
   return make({ ...o, get: () => { const v = object(); return v ? v[key] : 0; }, set: v => edit(o.label + key, () => { object()[key] = v; if (o.after) o.after(v); }, o.structure) });

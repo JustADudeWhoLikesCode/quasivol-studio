@@ -18,6 +18,7 @@ def is_cube(obj):
 
 
 def choose(meshes, active, name):
+    """The cube to read: the named one, the active one or one that looks like it."""
     if name:
         for o in meshes:
             if o.name == name:

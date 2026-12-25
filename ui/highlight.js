@@ -27,6 +27,7 @@ function nested(text, from) {
   }
   return text.length;
 }
+// Cuts a text into [kind, text], such as ["word", "def"]. Kinds are the names of the colors in style.css.
 export function pieces(text, language) {
   const l = LANGUAGES[language], out = [];
   if (!l) return [["", text]];

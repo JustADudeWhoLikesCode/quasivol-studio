@@ -16,6 +16,7 @@ import { fromFile, filePath, fileChoices, chooseFile, openFile, setSource, reads
 // A setting that can move: slider, number, a diamond for keyframes, and a
 // button to type a formula instead.
 const CURVE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 13C6 13 6 3 14.5 3"/></svg>';
+// A setting that can move: slider, number, keyframe diamond and a field for a formula.
 function movingRow(key, more = {}) {
   const c = CHANNELS[key], id = "ch_" + key;
   const bar = h("input", { type: "range", min: c.min, max: c.max, step: c.step, "aria-label": c.label + " slider" }), box = h("input", { type: "number", step: "any", id }), dia = h("button", { type: "button", class: "dia" });
@@ -92,6 +93,7 @@ export function applyCube(d) {
   toast(`Read “${p.object || "the cube"}”: its rotation is baked into the fractal, its position and scale place the volume in the scene.${moves ? " It moves, so these are keyframes now." : ""}`, "good");
   for (const n of d.notes || []) toast(n);
 }
+// Takes rotation, position and scale from a cube in a Blender or Maya file.
 export async function importCube(file) {
   try {
     file ||= await pick({ title: "Choose a file with a cube", types: ["blend", "ma", "config"], start: S.path ? dirName(S.path) : home() });
@@ -145,6 +147,7 @@ export async function importMesh({ file, folder, again } = {}) {
     if (at === S.project) applyMesh(d, file, object);
   } catch (e) { complain(e); }
 }
+// Uses a mesh that was read. d: what the program found out about it.
 function applyMesh(d, file, object) {
   const before = F().mesh, same = hasMesh() && before?.file === file && before.object === object, moves = d.frames > 1;
   // The range follows the mesh, unless it was set by hand.
@@ -186,6 +189,7 @@ function chooseRelief(kind) {
 }
 // Projects from before the relief: the formula they used becomes it, and a sponge becomes the holes.
 const OLD = ["mesh_style", "mesh_layout", "mesh_levels", "roughness", "growth", "detail_size", "spiral"];
+// Projects of older versions: puts today's settings in place of those that are gone.
 export function renewMesh(f) {
   const s = f.settings, had = s.mesh && !s.relief;
   if (had) {
@@ -200,6 +204,7 @@ export function renewMesh(f) {
 }
 // Does the formula of the Shape panel count?
 export const wraps = () => !hasMesh() || get("relief") === "formula";
+// The panel of Fractalize.
 function meshPanel(defaults) {
   const channel = channelRow(defaults), on_ = () => defaults || hasMesh(), relief = () => on_() && get("relief") !== "none", built = () => relief() && get("relief") !== "formula";
   const laid = k => relief() && get("relief_layout") === k, holes = () => on_() && get("holes") !== "none", formed = () => built() && ["julia", "rings"].includes(get("relief"));
@@ -271,6 +276,7 @@ const inputsPanel = () => new Panel("Inputs of the file", [
   note(() => inputProblem() ? `The file has a mistake ${inputProblem()}.` : "This file asks for nothing. A line such as “input: float scale = 2 [1, 3]” in a comment makes a setting here.", { when: () => !Inputs.list.length }),
 ], { when: () => fromFile() && wraps(), now: inputsOf(() => fromFile() && wraps()) });
 
+// The side panel of the Fractal page.
 export function fractalPanels(defaults) {
   const channel = channelRow(defaults);
   const julia = () => get("julia") || (chanText("julia_mix") !== "0" && F().settings.julia_mix);

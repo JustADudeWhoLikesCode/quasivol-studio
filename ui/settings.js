@@ -28,6 +28,7 @@ export function startDoc() {
   if (s.lights) scene.lights = clone(s.lights);
   return { fractal: { settings: { ...s.fractal }, curves: {}, animated: !!s.animated }, scene };
 }
+// Keeps how new projects begin: only what differs from the factory settings.
 function keepStart(doc, more = {}) {
   const base = S.hello.defaults.scene, out = { ...pref("start"), ...more };
   for (const k of PARTS) { const d = Object.fromEntries(Object.entries(doc.scene[k]).filter(([n, v]) => differs(v, base[k][n]))); if (Object.keys(d).length) out[k] = d; else delete out[k]; }
@@ -37,6 +38,7 @@ function keepStart(doc, more = {}) {
   if (doc.fractal.animated) out.animated = true; else delete out.animated;
   setPref("start", out);
 }
+// Makes the open project's settings the start of new ones.
 function takeValues() {
   const d = clone(S.doc), now = startDoc();
   now.fractal.settings = Object.fromEntries(Object.entries(d.fractal.settings).filter(([k]) => !["output", "frames", "config"].includes(k) && !(CHANNELS[k] && isMoving(k))));
@@ -59,6 +61,7 @@ const P = (key, make, o) => make({ ...o, get: () => pref(key), set: v => { setPr
 const seconds = [[0, "Off"], [5, "Every 5 seconds"], [20, "Every 20 seconds"], [60, "Every minute"], [300, "Every 5 minutes"]];
 const found = (what, missing) => note(() => { const p = what(); return p ? "Found: " + p : missing; });
 
+// The list of shortcuts, in which each can be changed.
 function keyboard() {
   const box = h("div", {});
   let waiting = null;
@@ -87,6 +90,7 @@ function keyboard() {
   return custom(box, () => { const k = JSON.stringify(pref("keys")); if (k !== shown || !box.childElementCount) { shown = k; if (!waiting) draw(); } });
 }
 
+// The parts of the settings window: [title, explanation, panels].
 function sections() {
   const mac = !!window.webkit?.messageHandlers?.quasivol, U = { bytes: 0, count: 0 };
   const askUndo = () => api("history", {}).then(r => { Object.assign(U, r); redraw(); }).catch(() => {});
@@ -171,6 +175,7 @@ const own = { label: "Your own color", el: h("div", { class: "row" }, h("span", 
 let redraw = () => {}, resync = () => {};
 // The rows of every section, for the search under Help: [section, panel, label, description].
 export const settingRows = () => sections().flatMap(([title, , panels]) => panels.flatMap(p => (p.rows || []).filter(r => typeof r.label === "string" && r.label).map(r => [title, p.title, r.label, r.hint || HINTS[r.label] || ""])));
+// Opens the settings window, at a section or with a search.
 export function openSettings(where, find = "") {
   if (document.querySelector("dialog.settings")) return;
   const all = sections().map(([title, about, panels]) => ({ title, panels, el: h("section", { "aria-label": title }, h("h3", {}, title), about ? h("p", { class: "note" }, about) : null, panels.map(p => p.el)) }));

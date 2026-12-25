@@ -35,6 +35,7 @@ function show(f) {
   return f;
 }
 let pause = 0;
+// After every change to the text.
 function typed(f) {
   if (f.bundled && f.ed.text !== f.saved) {
     // The included formulas stay as they are; a change makes a copy of one's own.
@@ -61,6 +62,7 @@ export async function openCode(path) {
   const r = await api("kernel", { do: "read", path });
   return add({ path: r.path, text: r.text, saved: r.text, bundled: r.bundled, trusted: r.trusted });
 }
+// Files that were dropped on the editor.
 async function dropped(list) {
   for (const d of list) {
     if (!languageOf(d.name)) { toast(`${d.name} isn't a Python, C++ or Lean file.`, "bad"); continue; }
@@ -72,6 +74,7 @@ async function dropped(list) {
 }
 // The formulas that come with the app.
 export const included = () => S.hello.kernels.map(k => ({ ...k, title: k.name.replace(/\.\w+$/, "").replace(/_/g, " ").replace(/^./, c => c.toUpperCase()) }));
+// A new file, begun from one of the included formulas. Asks for the language unless it is given.
 export async function newCode(language, like) {
   if (!language) {
     const l = h("select", { "aria-label": "Language" }, LANGS.map(([v, t]) => new Option(t, v, false, v === (active?.ed.language || (fromFile() ? get("engine") : "python"))))), from = h("select", { "aria-label": "Start from" }), name = h("input", { type: "text", value: "my_formula", spellcheck: false, "aria-label": "Name" });
@@ -93,6 +96,7 @@ export async function newCode(language, like) {
   return f;
 }
 let active_name = "";
+// Closes a file, after asking about changes that aren't saved.
 async function closeCode(f = active) {
   if (!f) return;
   if (changed(f) && !(f.saved === null && !f.ed.text.trim())) {
@@ -122,6 +126,7 @@ async function write(f, path, trust) {
   forgetText(r.path); keep(); refresh();
   return true;
 }
+// Saves a file, and asks where if it is new or `as` is set. False if it wasn't saved.
 export async function saveCode(f = active, as) {
   if (!f || (f.bundled && !as)) return !!f;
   let path = as ? "" : f.path;
@@ -137,6 +142,7 @@ export async function saveCode(f = active, as) {
   return true;
 }
 let running = false;
+// Tests the open formula and shows what the program or the compiler says. A file from elsewhere is asked about first.
 async function runIt(quiet) {
   const f = active;
   if (!f || running) return;
@@ -166,6 +172,7 @@ const wanted = t => Object.fromEntries([.../\bsuggested: ([^\n]*)/.exec(t)?.[1].
 // ---------- showing the page ----------
 export const codeShown = () => !!S.settings.layout?.codeTab;
 let begun = false;
+// When the page is opened. The first time, it brings back what was open before the app closed.
 export async function enterCode() {
   if (!begun) {
     begun = true;
@@ -210,6 +217,7 @@ function state() {
 }
 function drawPlace() { $("code_place").textContent = active ? `Line ${active.ed.line}, column ${active.ed.column}` : ""; }
 let drawn = "";
+// Shows or hides the page and draws the names of the open files.
 function drawCode() {
   const page = S.page === "code";
   $("codebox").classList.toggle("hidden", !page); $("code_split").classList.toggle("hidden", !page);
@@ -250,6 +258,7 @@ function matches() {
   for (let i = t.indexOf(w); i >= 0 && out.length < 1e5; i = t.indexOf(w, i + w.length)) out.push(i);
   return out;
 }
+// Goes to the next match (by 1) or the one before (-1), around the end.
 function find(by, stay) {
   const m = matches(), e = active?.ed, q = $("cf_find").value;
   if (!e) return;
@@ -259,6 +268,7 @@ function find(by, stay) {
   e.select(m[i], m[i] + q.length);
   $("cf_count").textContent = `${i + 1} of ${m.length}`;
 }
+// Replaces the match that is selected, or all of them.
 function replace(all) {
   const e = active?.ed, q = $("cf_find").value, w = $("cf_with").value, m = matches(), back = document.activeElement;
   if (!e || !m.length) return find(1);
@@ -286,6 +296,7 @@ async function goTo() {
 }
 
 export function insertName(t) { if (active) active.ed.insert(t); }
+// Connects the page's commands, buttons and dropped files.
 export function initCode() {
   const ed = fn => () => active && fn(active.ed);
   provide("code", {

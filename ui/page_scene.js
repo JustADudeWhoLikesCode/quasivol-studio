@@ -9,6 +9,7 @@ import { cleanRate } from "./time.js";
 const scene = () => S.doc.scene;
 const choose = id => { S.selection = id; emit("select"); refresh(true); };
 const freshId = (list, base) => { let i = 1; while (list.some(x => x.id === base + i)) i++; return base + i; };
+// Adds a volume file, or a whole numbered sequence, to the scene.
 export async function addVolume(file) {
   try {
     file ||= await pick({ title: "Choose a volume: .vdb, .zip, or a frame of a sequence", types: ["vdb", "zip"], start: S.path ? dirName(S.path) : home() });
@@ -79,6 +80,7 @@ function drawList() {
 
 // The diamond of an object. One keyframe holds its place, turn, size and main value together.
 const keyedRow = s => ({ keyState: () => objectState(s()), keyClick: () => toggleObjectKey(s()) });
+// Position, rotation and scale of what is selected, or of the camera.
 function transformRows(kinds) {
   const s = () => selected(kinds === "camera" ? kinds : undefined), id = () => kinds === "camera" ? kinds : S.selection, set = (k, v) => edit("t" + id() + k, () => setTransform(s(), { [k]: v })), K = keyedRow(s);
   return [
@@ -109,6 +111,7 @@ export function cameraPanel(o) {
     f("sensorWidth", number, { label: "Sensor width", unit: "mm", min: 1, slider: false, step: 1, adv: true }),
   ], o);
 }
+// The side panel of the Scene page: the list of objects and the settings of the selected one.
 export function scenePanels() {
   const s = selected(), env = () => scene().environment, out = [], mode = m => () => env().mode === m;
   out.push(new Panel("Objects", [custom(list, drawList), buttons([

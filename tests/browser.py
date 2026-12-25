@@ -27,6 +27,7 @@ def find():
 
 
 class Page:
+    """A page in a browser without a window."""
     def __init__(self, url, size=(1400, 860)):
         self.profile = tempfile.mkdtemp(prefix="quasivol-browser-")
         self.errors = []

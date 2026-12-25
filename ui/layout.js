@@ -47,6 +47,7 @@ on("animate", () => { const e = sizes().editor; if (e?.fractal === "") delete e.
 
 function keep() { applyLayout(); refresh(true); saveState({}); }
 
+// A bar between two parts of the window, to drag or to move with the arrow keys.
 function splitter(part) {
   const bar = $(PARTS[part].bar);
   tip(bar, "Drag to resize. Double-click for the usual size.");
