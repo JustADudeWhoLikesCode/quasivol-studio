@@ -9,25 +9,31 @@
 
 ## Install
 
-The [README](../README.md#build) says how to build the app.
+Get the file for your system from the [newest release](https://github.com/JustADudeWhoLikesCode/quasivol-studio/releases/latest).
 
-* **Mac**: drag `QuasiVol Studio.app` into Applications. An app that you got from somebody else, and that isn't signed by a
-  registered developer, is stopped by macOS the first time. If you trust it, allow it under System Settings > Privacy & Security.
-* **Linux**: run `install.sh` in the folder. `install.sh --remove` removes it again.
-* **Windows**: start `QuasiVol Studio.exe`, or run `install.ps1` to have it in the Start menu.
+* **Mac**: open the `.dmg` and drag the app onto Applications. It isn't signed by a registered developer, so macOS stops it the first
+  time. If you trust it, choose **Open Anyway** under System Settings > Privacy & Security.
+* **Windows**: open the `.exe`. If Windows warns you, choose **More info > Run anyway**. The app is then in the Start menu, and can be
+  removed under Settings > Apps.
+* **Linux**: allow the `.AppImage` to run (in its Properties, or with `chmod +x`) and open it. It needs no installation. On Debian and Ubuntu
+  you can install the `.deb` instead, with `sudo apt install ./quasivol-studio_*.deb`; it adds the app to your menu.
+
+You can also [build it yourself](../README.md#build).
 
 On Linux and Windows the window is drawn by Edge, Chrome or Chromium, apart from your own tabs and settings; without one of them it is a page in your browser. Closing it ends the program.
 
 ### Update
 
-In the `quasivol-studio` folder that you downloaded with git, get the newest version and build it again:
+Get the new file and open it as before; it replaces the old version. Your projects and settings stay.
+
+If you built the app yourself, get the newest version in your `quasivol-studio` folder and build it again:
 
 ```sh
 git checkout main && git pull && make app
 ```
 
-Then install it as before: on Linux `dist/quasivol-studio/install.sh`, on a Mac drag the new app into Applications. On Windows
-use `.\build.ps1 -Package` in place of `make app`. Your projects and settings stay.
+Then install it again: on Linux `dist/quasivol-studio/install.sh`, on a Mac drag the new app into Applications. On Windows
+use `.\build.ps1 -Package` in place of `make app`.
 
 ## First steps
 

@@ -36,7 +36,6 @@ It works **offline**. Nothing is sent anywhere: the window is a page that the pr
 The files aren't signed with a paid certificate, so the first start needs a yes from you. Mac: try to open it, then choose **Open Anyway** in
 **System Settings > Privacy & Security**. Windows: **More info > Run anyway**. You can also [build it yourself](#build), which takes about a minute.
 
-
 Then:
 
 1. Open an example from the **Examples** menu, or stay with the Mandelbulb you see.
@@ -56,7 +55,7 @@ defaults and changes any keyboard shortcut.
 | | Needed | Renders on |
 | --- | --- | --- |
 | Mac | macOS 13.3 or newer, Apple or Intel (with AVX2) | graphics card (Metal) or processor |
-| Linux | 64-bit x86 with AVX2 (2013 or newer) or ARM | processor |
+| Linux | Ubuntu 22.04, Debian 12, Fedora 36 or newer; 64-bit x86 with AVX2 (2013 or newer). ARM: build it yourself | processor |
 | Windows | Windows 10 or 11, 64-bit x86 with AVX2 | processor |
 
 Optional: Python with NumPy for Python formulas, a [Lean 4](https://lean-lang.org/install) toolchain for Lean formulas,

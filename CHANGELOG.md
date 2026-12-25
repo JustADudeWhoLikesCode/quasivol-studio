@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.1.31
 
 * **Ready-made apps**: a disk image for Macs with Apple and Intel chips, a setup program for Windows, and an AppImage and a .deb for Linux.
 * On Windows and Linux the app has a window of its own instead of a page in your browser.
