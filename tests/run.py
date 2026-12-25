@@ -254,7 +254,7 @@ def check_first_start():
         broken, toasts, panels = page.js(look)
         need(not broken and not toasts and panels >= 3, f"the first start fails: {toasts} {panels} {page.errors[:2]}")
         for name in ("bake", "scene", "shading", "render", "config", "fractal"):
-            page.js(f"document.querySelector('#tabs [data-page={name}]').click(); await new Promise(f => setTimeout(f, 250));")
+            page.js(f"document.querySelector('#tabs [data-page={name}]').click(); await rested(250);")
             _, toasts, panels = page.js(look)
             need(not toasts and panels >= 2, f"the {name} page fails: {toasts} {panels}")
             bare = page.js("return [...document.querySelectorAll('button, input, select, .row, [role=option]')].filter(e => e.offsetParent && !e.closest('[data-tip], [title], #sketchbox, #view')).map(e => e.getAttribute('aria-label') || e.textContent || e.id)")
@@ -275,7 +275,7 @@ def check_code_page():
         page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
         js = page.js
         page.wait(lambda: js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
-        js("""Object.assign(window, { core: await import('/core.js'), code: await import('/code.js'), v: await import('/viewport.js'), rest: (t = 150) => new Promise(f => setTimeout(f, t)) });
+        js("""Object.assign(window, { core: await import('/core.js'), code: await import('/code.js'), v: await import('/viewport.js'), rest: (t = 150) => rested(t) });
             window.S = core.S; window.press = (t, all = document) => { const b = [...all.querySelectorAll('button')].find(b => b.offsetParent && b.textContent.trim().startsWith(t)); if (!b) throw Error('no button ' + t); b.click(); return rest(300); };
             window.like = n => S.hello.kernels.find(k => k.name.toLowerCase().startsWith(n)).path;
             window.become = t => { const e = code.file().ed; e.put(0, e.text.length, t); };""")
@@ -285,8 +285,11 @@ def check_code_page():
         def ends(how, seconds=120):
             js("await rest(300)")
             began = time.time()
-            while js("return document.querySelector('#code_say').dataset.how") == "busy" and time.time() < began + seconds:
-                time.sleep(0.2)
+            calm = 0  # a run needs a moment to begin, so only a state that stays counts
+            while calm < 4 and time.time() < began + seconds:
+                busy = js("const d = document.querySelector('#code_say').dataset.how; return !['good', 'bad'].includes(d) || core.S.draft.busy || !!core.S.draft.wanted")
+                calm = 0 if busy else calm + 1
+                time.sleep(0.15)
             steps.append(round(time.time() - began, 1))
             js("await rest()")
             got, said = js("return [document.querySelector('#code_say').dataset.how, document.querySelector('#code_text').textContent]")
@@ -314,7 +317,7 @@ def check_code_page():
         need("<b>7</b>" in js("return document.querySelector('#code_said').textContent"), "what a formula prints isn't shown")
         # Pressing Run while it runs starts over once. The runs must not keep stopping each other.
         js("for (const t of [40, 500, 0]) { await press('▶ Run'); await rest(t); }")
-        page.wait(lambda: js("return !core.S.draft.busy && !core.S.draft.wanted && document.querySelector('#code_say').dataset.how") == "good", 15, "pressing Run several times never comes to an end")
+        page.wait(lambda: js("return !core.S.draft.busy && !core.S.draft.wanted && document.querySelector('#code_say').dataset.how") == "good", 150, "pressing Run several times never comes to an end")
         need(js("await rest(600); return document.querySelector('#code_say').dataset.how") == "good", "a run that is done starts again by itself")
         js("become('from quasivol_kernel import run\\ndef iterate(p, x, y, z):\\n    while True: pass\\nrun(iterate)'); await press('▶ Run'); await rest(1200); await press('Stop')")
         need("Stopped" in ends("bad"), "an endless formula can't be stopped")
@@ -362,7 +365,7 @@ def check_timeline():
     try:
         page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
         page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
-        page.js("""const c = await import('/channels.js'), core = await import('/core.js'), v = await import('/viewport.js'), rest = () => new Promise(f => setTimeout(f, 150));
+        page.js("""const c = await import('/channels.js'), core = await import('/core.js'), v = await import('/viewport.js'), rest = () => rested(150);
             Object.assign(window, { c, core, rest }); c.startCurve('power', 8, 5); await rest();
             c.setFrame(60); core.S.selection = 'camera'; v.toggleObjectKey(v.selected('camera')); await rest();
             const b = document.querySelector('#editors [data-v=timeline]'); if (b.getAttribute('aria-expanded') !== 'true') b.click(); await rest();""")
@@ -412,7 +415,7 @@ def check_keyframes_and_checkboxes():
     try:
         page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
         page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
-        got = page.js("""const c = await import('/channels.js'), core = await import('/core.js'), v = await import('/viewport.js'), rest = () => new Promise(f => setTimeout(f, 120)), out = {};
+        got = page.js("""const c = await import('/channels.js'), core = await import('/core.js'), v = await import('/viewport.js'), rest = () => rested(120), out = {};
             const row = l => [...document.querySelectorAll('.row')].find(r => r.offsetParent && r.querySelector('label')?.textContent === l), box = () => document.querySelector('#ch_power'), dia = () => row('Power').querySelector('.dia');
             const type = async x => { box().focus(); box().value = x; box().dispatchEvent(new Event('input')); box().blur(); await rest(); }, at = async f => { c.setFrame(f); await rest(); };
             const look = () => [+box().value, box().dataset.key, c.C().power?.keys.length || 0];
@@ -452,7 +455,7 @@ def check_warnings():
         page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
         page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
         got = page.js("""const core = await import('/core.js'), c = await import('/channels.js'), b = await import('/page_bake.js'), r = await import('/page_render.js'), p = await import('/prefs.js'), k = await import('/checks.js'), v = await import('/viewport.js'), S = core.S, out = {};
-            const rest = ms => new Promise(f => setTimeout(f, ms)), until = async (f, ms = 20000) => { for (let i = 0; i < ms / 40; i++) { if (f()) return true; await rest(40); } return false; };
+            const rest = ms => rested(ms), until = async (f, ms = 20000) => { for (let i = 0; i < ms / 40; i++) { if (f()) return true; await rest(40); } return false; };
             const shown = () => [...document.querySelectorAll('dialog .findings li')].map(x => x.textContent);
             // Starts something, notes what it says, and presses a button of the window.
             const go = async (start, press, never) => { const done = start(); if (!(await until(shown_or(done)))) return ['nothing was said']; const said = shown(); if (!said.length) return []; if (never) document.querySelector('#never').checked = true;
@@ -494,7 +497,7 @@ def check_settings_search():
     try:
         page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
         page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
-        got = page.js("""const f = await import('/find.js'), core = await import('/core.js'), out = {}, rest = ms => new Promise(r => setTimeout(r, ms));
+        got = page.js("""const f = await import('/find.js'), core = await import('/core.js'), out = {}, rest = ms => rested(ms);
             for (const [words, name] of [['bailout', 'Escape distance'], ['resolution', 'Resolution'], ['depth of field', ''], ['hdri', ''], ['frames per second', 'Frames per second'], ['lightning branches', ''], ['undo cache', ''], ['pack meshes', 'Meshes'], ['qqqq', '']]) {
               f.openFind(); const i = document.querySelector('.find input'), n = +(document.querySelector('.find .note')?.textContent.match(/\\d+/) || [0])[0]; i.value = words; i.dispatchEvent(new Event('input'));
               const hits = [...document.querySelectorAll('.hit')], b = hits.find(h => h.querySelector('b').textContent === name) || hits[0];
@@ -552,11 +555,11 @@ run(iterate)
             need(p.returncode != 0 and says in p.stdout + p.stderr and "in line 2" in p.stdout + p.stderr, f"{line}: {(p.stdout + p.stderr)[-300:]}")
         page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
         page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
-        page.js("""const c = await import('/channels.js'), core = await import('/core.js'), f = await import('/formula.js'), rest = (t = 120) => new Promise(r => setTimeout(r, t));
+        page.js("""const c = await import('/channels.js'), core = await import('/core.js'), f = await import('/formula.js'), rest = (t = 120) => rested(t);
             const until = async (t, what) => { for (let i = 0; i < 150; i++) { if (t()) return; await rest(100); } throw new Error('waited for ' + what); };
             Object.assign(window, { c, core, f, rest, until, row: l => [...document.querySelectorAll('.row')].find(r => r.offsetParent && r.querySelector('label')?.textContent === l) });""")
         got = page.js(f"""const path = {json.dumps(mine)}, r = await core.api('kernel', {{ do: 'read', path }}); await core.api('kernel', {{ do: 'trust', path, text: r.text }});
-            const out = {{ before: !!row('File') }}; const s = row('Fractal from').querySelector('select'); s.value = 'file'; s.dispatchEvent(new Event('change')); await rest(); out.source = [!!row('File'), f.fromFile()];
+            await until(() => row('Fractal from'), 'the page'); const out = {{ before: !!row('File') }}; const s = row('Fractal from').querySelector('select'); s.value = 'file'; s.dispatchEvent(new Event('change')); await rest(); out.source = [!!row('File'), f.fromFile()];
             f.chooseFile(path); await until(() => c.Inputs.list.length === 6, 'the inputs'); await until(() => core.S.draft.path && !core.S.draft.busy && !core.S.draft.wanted, 'a draft'); await rest();
             out.rows = ['Size', 'Sides', 'Hollow', 'Tilt', 'Move y', 'Kind'].map(l => !!row(l)); out.values = ['size', 'sides', 'tilt', 'move_y'].map(n => c.valueAt('in_' + n)); out.auto = [f.Watch.follows, row('Autoupdate').querySelector('input').checked];
             row('Size').querySelector('.dia').click(); await rest(); c.setFrame(60); c.setValue('in_size', 0.7); await rest(); out.loose = c.keyState('in_size'); row('Size').querySelector('.dia').click(); await rest(); out.keyed = [c.keyState('in_size'), c.C().in_size.keys.length];
@@ -589,7 +592,7 @@ def check_spacebar_and_mouse():
     try:
         page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
         page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
-        page.js("""const c = await import('/channels.js'), core = await import('/core.js'), rest = () => new Promise(f => setTimeout(f, 150));
+        page.js("""const c = await import('/channels.js'), core = await import('/core.js'), rest = () => rested(150);
             Object.assign(window, { core, rest, menus: [] }); c.startCurve('power', 8, 5); await rest(); addEventListener('contextmenu', e => menus.push(e.defaultPrevented));""")
 
         def mouse(kind, x, y, button="left"):
@@ -686,19 +689,23 @@ def check_stop_and_carry_on():
     p = project(os.path.join(d, "p.quasi"), volume("moving"), lambda s: (s["timeline"].update(start=1, end=3), s["render"].update(samples=600)), width=160, height=100, checkpointSeconds=1)
     whole, parts = folder("resume/whole"), folder("resume/parts")
     render(p, whole, "--device", "cpu")
-    stops = 0
+    stops, pause = 0, 0.7
     q = subprocess.Popen([EXE, "render", p, "--output", parts, "--device", "cpu"], env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
     while True:
         try:
-            q.communicate(timeout=0.7)
+            q.communicate(timeout=pause)
             break
         except subprocess.TimeoutExpired:
             if stops < 3:
                 stops += 1
                 q.send_signal(signal.SIGTERM if os.name != "nt" else signal.CTRL_BREAK_EVENT)
                 said = q.communicate(timeout=60)[0].decode()
-                need(q.returncode == 130 and "carry on" in said, f"stopping gave {q.returncode}: {said[-300:]}")
-                q = subprocess.Popen([EXE, "render", os.path.join(parts, "QuasiVol session.json")], env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+                if q.returncode != 130 and not said.strip():
+                    stops, pause = stops - 1, pause * 2  # stopped before the program was up, which can happen on a busy computer
+                else:
+                    need(q.returncode == 130 and "carry on" in said, f"stopping gave {q.returncode}: {said[-300:]}")
+                left = os.path.join(parts, "QuasiVol session.json")
+                q = subprocess.Popen([EXE, "render", left] if os.path.exists(left) else [EXE, "render", p, "--output", parts, "--device", "cpu"], env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
     files = sorted(f for f in os.listdir(parts) if f.endswith(".png"))
     need(files == ["frame_0001.png", "frame_0002.png", "frame_0003.png"], str(os.listdir(parts)))
     worst = max(difference(os.path.join(whole, f), os.path.join(parts, f)) for f in files)

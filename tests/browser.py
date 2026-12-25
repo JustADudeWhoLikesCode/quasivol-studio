@@ -51,6 +51,9 @@ class Page:
             for d in ("Runtime", "Page", "Log"):
                 self.call(d + ".enable")
             self.call("Emulation.setDeviceMetricsOverride", width=size[0], height=size[1], deviceScaleFactor=1, mobile=False)
+            # For the tests: waits, and then until the page has been drawn again, which takes longer on a busy computer.
+            self.call("Page.addScriptToEvaluateOnNewDocument", source="""window.rested = ms => new Promise(f => setTimeout(() => {
+                const late = setTimeout(f, 5000); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(late); f(); })); }, ms));""")
             self.call("Page.navigate", url=url)
         except BaseException:
             self.close()
