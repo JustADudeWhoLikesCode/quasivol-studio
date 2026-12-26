@@ -335,6 +335,7 @@ class Studio {
   Json answer(const std::string& what, const Json& in, const HttpRequest& q) {
     if (what == "events") return events_.since(std::strtoull(q.param("after").c_str(), nullptr, 10), 20);
     if (what == "hello") return hello();
+    if (what == "old-copy") return in["remove"].boolean() ? removeOldCopy() : oldCopyInfo();
     if (what == "settings") {
       {
         std::lock_guard<std::mutex> l(m_);
@@ -429,6 +430,32 @@ class Studio {
       return Json::object();
     }
     throw Error("Unknown request " + what);
+  }
+
+  // ---- a copy that app/linux/install.sh put into the home folder
+  // It stays there when the package is installed later, with an entry of its own
+  // in the menu, so people go on opening it. Only the package looks for one.
+  static std::string oldCopy() {
+    if (std::string(kSystem) != "linux" || !isInside(executablePath(), "/usr")) return {};
+    const std::string dir = expandHome("~/.local/lib/quasivol-studio");
+    return exists(joinPath(dir, "quasivol")) && exists(joinPath(dir, "install.sh")) ? dir : std::string();
+  }
+  Json oldCopyInfo() {
+    const std::string dir = oldCopy();
+    if (dir.empty()) return Json::object();
+    std::string v;
+    runCommand({joinPath(dir, "quasivol"), "--version"}, v);
+    v = v.substr(0, v.find_first_not_of("0123456789."));
+    return Json::object().set("path", dir).set("version", v);
+  }
+  // Its own installer knows everything it put there. Projects and settings are elsewhere.
+  Json removeOldCopy() {
+    const std::string dir = oldCopy();
+    if (dir.empty()) throw Error("The other copy is gone already.");
+    std::string said;
+    runCommand({"bash", joinPath(dir, "install.sh"), "--remove"}, said);
+    if (exists(dir)) throw Error("The other copy couldn't be removed. Its folder is " + dir);
+    return Json::object();
   }
 
   // The first answer: settings, nodes, programs that were found, a rescue copy.
@@ -590,6 +617,7 @@ class Studio {
     Json s = in["settings"];
     if (const Json ask = permission(s); !ask.isNull()) return ask;
     if (jobs_.busy("bake")) throw Error("A bake is already running. Stop it first, or wait for it to finish.");
+    if (in["pack"].isObject()) return bakeAndPack(in, s);
     const std::string out = s["output"].string("");
     if (!isAbsolute(out)) throw Error("Choose where to save the volume first.");
     const std::string dir = parentPath(out);
@@ -599,6 +627,27 @@ class Studio {
     std::string err;
     const int id = jobs_.run(in["estimate"].boolean() ? "bake-estimate" : "bake", in["title"].string("Baking"), a, in["info"], err);
     if (!id) throw Error("The bake could not be started: " + err);
+    return Json::object().set("job", id);
+  }
+  // Bakes an animation into the project file: every frame is packed and deleted before the next one.
+  Json bakeAndPack(const Json& in, Json s) {
+    const Json& p = in["pack"];
+    const std::string path = p["path"].string("");
+    checkProjectPath(path);
+    if (jobs_.busy("save")) throw Error("The project is still being saved.");
+    const std::string task = joinPath(dataDir(), "work/bake-" + std::to_string(getpid())), picture = decode64(p["thumbnail"].string(""));
+    makeDirs(parentPath(task));
+    if (!writeText(task + ".json", Json::object().set("doc", p["doc"]).set("pack", p["what"]).set("thumbnail", picture.empty() ? "" : task + ".png").dump()) || (!picture.empty() && !writeText(task + ".png", picture))) throw Error("Can't write to " + dataDir());
+    s.erase("output");
+    auto a = bakeArgs(s, "bake");
+    a.erase(a.begin() + 1);
+    a.insert(a.begin() + 1, {"project", "bake", task + ".json", path});
+    std::string err;
+    Json info = in["info"];
+    info.set("pack", path);
+    const int id = jobs_.run("bake", in["title"].string("Baking"), a, info, err);
+    if (!id) throw Error("The bake could not be started: " + err);
+    remember(path);
     return Json::object().set("job", id);
   }
   // A quick low-resolution volume of one frame. A newer request replaces an older one.
@@ -892,12 +941,17 @@ class Studio {
     else remember(path);
     return Json::object().set("doc", p.doc).set("notes", strings(p.notes)).set("example", example);
   }
+  void checkProjectPath(const std::string& path) {
+    if (!isAbsolute(path)) throw Error("Choose where to save the project.");
+    if (isInside(path, resource("examples")) && env("QUASIVOL_DEVELOP").empty()) throw Error("Save your version of an example in a folder of your own.");
+    // It would be replaced again when the bake is done, by the project as it was when the bake began.
+    if (jobs_.packing(path)) throw Error("A bake is going into this file. Wait until it is done, or save under another name.");
+  }
   // Saves a project, and forgets its rescue copy.
   Json save(const Json& in) {
     std::string path = in["path"].string("");
-    if (!isAbsolute(path)) throw Error("Choose where to save the project.");
-    if (fileExt(path) != "quasi") path += ".quasi";
-    if (isInside(path, resource("examples")) && env("QUASIVOL_DEVELOP").empty()) throw Error("Save your version of an example in a folder of your own.");
+    if (!path.empty() && fileExt(path) != "quasi") path += ".quasi";
+    checkProjectPath(path);
     const PackOptions o = PackOptions::from(in["pack"]);
     const std::string thumb = decode64(in["thumbnail"].string(""));
     const Json doc = in["doc"];

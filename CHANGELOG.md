@@ -1,5 +1,14 @@
 # Changes
 
+## 0.1.351
+
+* **Linux: the menu opens the new version.** A copy installed earlier with `install.sh` hid the package's entry in the applications menu. The entry has a name of its own now,
+  and the app offers to remove the older copy. Projects and settings stay.
+* **Bake, pack, delete** for animations: with *Pack each frame, then delete it* on the Bake page, every frame goes into the project file, is checked there, and its loose file is deleted
+  before the next one is made. Long animations need far less disk space. A stop keeps the finished frames in a file of their own.
+* Fixed: while an animation is baked, the count of frames was one too low.
+* Fixed: a change made in the moment after opening a project could count as saved.
+
 ## 0.1.35
 
 * **A new look**: black and lime green, in the Ubuntu font. Settings have checkboxes, and what doesn't apply is grey. The pages are icons beside the side panel.

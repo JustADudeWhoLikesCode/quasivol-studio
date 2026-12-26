@@ -6,10 +6,11 @@ import "./hints.js";
 import { entry, provide, shortcutList } from "./shortcuts.js";
 import { openSettings, startDoc } from "./settings.js";
 import { S, $, h, api, emit, dialog, toast, complain, pick, clearUndo, undo, redo, canUndo, canRedo, baseName, dirName, bytes, touch, refresh, on, history, limits, quietly, snapshot, markSaved, markChanged } from "./core.js";
-import { View, thumbnail, liveScene, ensureDraft, isBaked } from "./viewport.js";
+import { View, thumbnail, liveScene, ensureDraft, isBaked, contentKey } from "./viewport.js";
 import { addFractal, addVolume } from "./page_scene.js";
 import { importCube, applyCube, importMesh, renewMesh } from "./page_fractal.js";
-import { SPEC, A } from "./channels.js";
+import { SPEC, A, T } from "./channels.js";
+import { hasLightning, lightningKey } from "./lightning.js";
 import { cleanRate } from "./time.js";
 import { codeShown } from "./code.js";
 import { openFind } from "./find.js";
@@ -114,9 +115,8 @@ export async function save(as) {
       if (!path) return false;
     }
     if (packsLarge(pack) && (await checkPack(pack)) !== true) return false;
-    const doc = whole();
-    doc.pack = pack; doc.scene.timeline.current = S.frame;
-    doc.view = { target: View.target, distance: View.distance, angles: View.angles, focal: View.focal, hidden: [...A.hidden], locked: [...A.locked] };
+    const doc = withView(whole());
+    doc.pack = pack;
     quietly(() => { S.doc.pack = pack; });
     const at = { project: S.project, doc: snapshot() };
     S.saving = true; refresh();
@@ -126,16 +126,37 @@ export async function save(as) {
     return true;
   } catch (e) { complain(e); return false; } finally { S.saving = false; refresh(); }
 }
+// ---- baking into the project file, frame by frame (from the Bake page)
+// Where the project is. One without a file gets one first. null: the person changed their mind.
+export async function projectPlace() {
+  if (S.path) return S.path;
+  const p = await pick({ mode: "save", title: "Save the project with its frames as", types: ["quasi"], name: S.name + ".quasi", start: home() });
+  return p ? p.replace(/(\.quasi)?$/i, ".quasi") : null;
+}
+// The project as the bake will save it: like save(), but the fractal is what is being made.
+export async function projectToBake(path) {
+  quietly(() => { S.doc.pack = { ...packing(), sequences: true }; });
+  if (await losesPacked(packing())) throw new Error("A packed volume would be left out. Tick its kind under What to pack in Scene Config.");
+  const doc = whole(), f = doc.scene.volumes.find(v => v.id === "fractal");
+  if (!f) throw new Error("The fractal isn't in the scene. Add it on the Scene page first.");
+  f.path = "baking:";
+  const [a, b] = [T().start, Math.max(T().start, T().end)];
+  doc.fractal.baked = { path: "", key: contentKey(), animated: true, first: a, last: b };
+  if (hasLightning()) doc.fractal.baked.lightning = lightningKey();
+  return { path, doc: withView(doc), what: packing(), thumbnail: thumbnail() };
+}
+on("saved-by-bake", ({ r, at }) => { saved(r, at, `${r.frames} frames are baked and packed into ${baseName(r.path)} (${bytes(r.bytes)}).`); if (!S.dirty) api("autosave", { clear: true }).catch(() => {}); });
+const withView = doc => { doc.scene.timeline.current = S.frame; doc.view = { target: View.target, distance: View.distance, angles: View.angles, focal: View.focal, hidden: [...A.hidden], locked: [...A.locked] }; return doc; };
 const waiting = new Map(), savedInfo = new Map();
 // After saving: takes over the new name and the new places of packed files.
-function saved(r, at) {
+function saved(r, at, say = `Saved ${baseName(r.path)} (${bytes(r.bytes)}).`) {
   if (at.project !== S.project) return;
   S.path = r.path; S.name = baseName(r.path).replace(/\.quasi$/i, ""); S.savedAt = Date.now();
   // Packed volumes are read from the project from now on.
   takePaths(r.doc); putPaths(r.doc, at.doc);
   markSaved(at.doc);
   if (pref("undoKeep")) api("history", { path: S.path, data: history.save(S.doc), limit: limits.bytes }).catch(complain);
-  toast(`Saved ${baseName(r.path)} (${bytes(r.bytes)}).`, "good");
+  toast(say, "good");
   refresh(true);
 }
 on("job-end", j => {

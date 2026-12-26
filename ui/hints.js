@@ -98,6 +98,7 @@ export const HINTS = {
   "Write a table of the results (.csv)": "Saves size, time and voxel count of every frame in a table beside the files.",
   "ZIP every … frames": "Collects this many finished frames in one ZIP file. 0 makes no ZIP files.",
   "ZIP every … GB": "Starts a new ZIP file before the current one gets larger than this. 0 is no limit.",
+  "Pack each frame, then delete it": "Puts every finished frame into the project file, checks it, and deletes the loose file. Long animations need far less disk space.",
   "Delete frames once zipped": "Removes the single files after their ZIP file is written and checked. Saves space.",
   "Repeated frames in a ZIP": "How frames that are the same are stored. Links take no space, but Windows can't unpack them.",
   // Fractal: bake

@@ -51,8 +51,10 @@ jobs:
       - name: Test the package for Debian and Ubuntu
         run: |
           sudo apt-get install -y ./dist/*.deb
-          desktop-file-validate /usr/share/applications/quasivol-studio.desktop || true
+          desktop-file-validate /usr/share/applications/quasivol-studio-app.desktop || true
           xvfb-run -a python3 tests/app_window.py quasivol open
+          QUASIVOL=/usr/bin/quasivol python3 tests/run.py "older copy" | tee "$RUNNER_TEMP/older.txt"
+          grep -q "^ok .*older copy" "$RUNNER_TEMP/older.txt"
           sudo apt-get remove -y quasivol-studio && test ! -e /usr/lib/quasivol-studio
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:

@@ -1,13 +1,14 @@
 // The Bake page: turns the fractal into a volume file. Its resolution and format,
 // what it will cost, and how far it is.
 import { home, pref, setPref } from "./prefs.js";
-import { S, h, api, edit, touch, refresh, toast, complain, pick, num, bytes, duration, baseName, dirName, on, emit, bind, quietly, fingerprint } from "./core.js";
+import { S, h, api, edit, touch, refresh, toast, complain, pick, num, bytes, duration, baseName, dirName, on, emit, bind, quietly, fingerprint, snapshot } from "./core.js";
 import { Panel, number, select, check, text, path, note, buttons, custom, estimateCard } from "./controls.js";
 import { F, T, GRIDS, get, put, isAnim, isMoving, CHANS, anyMoves, meshMoves, setAnimated } from "./channels.js";
 import { fractalSettings, contentKey, isBaked, retryDraft } from "./viewport.js";
 import { P, channelRow } from "./page_fractal.js";
 import { askKernel } from "./formula.js";
-import { lightningKey, rememberBaked, lightningChanged } from "./lightning.js";
+import { lightningKey, lightningChanged } from "./lightning.js";
+import { projectPlace, projectToBake } from "./files.js";
 import { jobBoxes } from "./jobs.js";
 import { checkBake, keyLoose } from "./checks.js";
 import { meshExportPanel, exportMesh } from "./mesh_export.js";
@@ -28,14 +29,17 @@ async function chooseOutput() {
   if (p) edit(null, () => { F().output = p; });
   return p;
 }
+// Whether each frame goes into the project file and is deleted, before the next one is made.
+const packs = () => isAnim() && !!F().packFrames;
 // Starts a bake or an estimate, after the checks. then: what to do when it is done.
 export async function bake({ estimate, then } = {}) {
   try {
-    if (!F().output && !estimate && !(await chooseOutput())) return null;
+    const into = packs() && !estimate ? await projectPlace() : "";
+    if (into === null || (!into && !F().output && !estimate && !(await chooseOutput()))) return null;
     if (!estimate) {
       if (running()) throw new Error("A bake is already running. Stop it first, or wait for it to finish.");
-      const same = isBaked() && F().baked.path === outputPath() && F().baked.of === fingerprint(settingsKey());
-      const go = await checkBake({ path: outputPath(), same, settingsKey, estimate: () => bake({ estimate: true }) });
+      const same = isBaked() && (into ? F().baked.path.startsWith(into + "::") : F().baked.path === outputPath()) && F().baked.of === fingerprint(settingsKey());
+      const go = await checkBake({ path: into ? "" : outputPath(), same, settingsKey, estimate: () => bake({ estimate: true }) });
       if (go?.path) edit(null, () => { F().output = go.path.replace(/_#+(?=\.vdb$)/i, ""); });
       else if (go === "key") keyLoose();
       else if (go === "one") edit(null, () => setAnimated(false));
@@ -44,22 +48,33 @@ export async function bake({ estimate, then } = {}) {
     }
     const settings = fractalSettings();
     settings.output = estimate ? "" : outputPath();
-    if (estimate) { delete settings.output; settings.preflight = true; settings.output = outputPath() || S.hello.data + "/work/estimate" + (isAnim() ? "_####" : "") + ".vdb"; }
+    if (estimate) { delete settings.output; settings.preflight = true; settings.output = (packs() ? S.path && S.path + "_####.vdb" : outputPath()) || S.hello.data + "/work/estimate" + (isAnim() ? "_####" : "") + ".vdb"; }
     const [a, b] = [T().start, Math.max(T().start, T().end)], body = { settings, estimate, title: estimate ? "Estimating the bake" : `Baking ${baseName(settings.output)}`, info: { key: contentKey(), path: settings.output, animated: isAnim(), first: a, last: b, project: S.project, then, of: settingsKey(), lightning: lightningKey() } };
+    if (into) Object.assign(body, { title: `Baking into ${baseName(into)}`, pack: await projectToBake(into) });
+    const at = into && { project: S.project, doc: snapshot() };
     let r = await api("bake", body);
     if (r.ask) { if (!(await askKernel(r))) return null; r = await api("bake", body); }
+    if (into) begun.set(r.job, at);
     return r.job;
   } catch (e) { complain(e); return null; }
 }
+const begun = new Map();  // the project as it was when a bake into it began, by job
 on("job-end", j => {
+  const into = j.kind === "bake" && j.info.pack, packed = j.result.packed;
+  if (into && packed && !packed.complete) toast(`Finished frames, ${packed.frames} of them, are kept in “${baseName(packed.path)}”. The project itself is as it was.`);
   if (j.kind === "bake" && j.state === "done" && j.info.project === S.project) {
-    const done = j.result.done || {};
-    quietly(() => { F().baked = { path: done.path || j.info.path, key: j.info.key, animated: j.info.animated, first: j.info.first, last: j.info.last, of: fingerprint(j.info.of) }; rememberBaked(j.info.lightning); });
+    const done = j.result.done || {}, baked = { path: into ? "" : done.path || j.info.path, key: j.info.key, animated: j.info.animated, first: j.info.first, last: j.info.last, of: fingerprint(j.info.of) };
+    if (j.info.lightning) baked.lightning = j.info.lightning;
+    quietly(() => { F().baked = baked; });
+    // The bake has saved the project too, as it was when it began.
+    const at = begun.get(j.id);
+    if (into && packed && at) { at.doc.fractal.baked = structuredClone(baked); emit("saved-by-bake", { r: packed, at }); }
     touch(true);
     if (done.voxels === 0) toast("The bake is empty: nothing in this area belongs to the fractal. Look at the area to bake, the inputs and the escape distance.", "bad");
-    else toast(`The volume is baked and placed in the scene: ${named(F().baked.path)}`, "good");
+    else if (!into) toast(`The volume is baked and placed in the scene: ${named(F().baked.path)}`, "good");
     if (j.info.then) emit("baked", j.info.then);
   }
+  begun.delete(j.id);
   if (j.kind === "bake-estimate" && j.state === "done") {
     S.estimate = { project: j.info.project, of: j.info.of, data: j.result.estimate || {}, log: j.log };
     api("forget", { id: j.id });
@@ -88,7 +103,7 @@ const bakeCard = () => estimateCard({ at: "estimate", settings: settingsKey, aga
 // ---------- the page ----------
 // defaults: for the settings panel, without the parts that need a project.
 export function bakePanels(defaults) {
-  const channel = channelRow(defaults), animated = defaults ? () => true : isAnim, noZip = () => !animated() || !(+get("zip_every") || +get("zip_every_gb"));
+  const channel = channelRow(defaults), animated = defaults ? () => true : isAnim, single = () => !animated() || (!defaults && packs()), noZip = () => single() || !(+get("zip_every") || +get("zip_every_gb"));
   const size = { label: "Resolution", min: 64, max: 2048, step: 16, whole: true, hardMin: 16, hardMax: 8192, ...P("resolution") };
   const grids = custom(h("div", { class: "row" }, h("span", { class: "gate" }), h("label", {}, "What to store"), h("div", { class: "checks" }, ["density", "trap", "iteration", "glow"].map(g => {
     const b = h("input", { type: "checkbox", value: g });
@@ -99,14 +114,15 @@ export function bakePanels(defaults) {
     const b = F().baked;
     if (S.draft.ask && !isBaked()) return "This project's formula hasn't run yet. Draw it to be asked about it.";
     if (S.draft.error && !isBaked()) return S.draft.error.split("\n\n")[0];
-    if (isBaked()) return `Baked: ${named(b.path)}`;
+    if (isBaked()) return b.path.includes("::") ? "Baked, and packed in the project file." : `Baked: ${named(b.path)}`;
     return b && b.path ? "Settings changed since the last bake. The scene shows a quick draft." : "Not baked yet. The scene shows a quick draft at low resolution.";
   });
   return [
     new Panel("Bake", [
       !defaults && status,
       !defaults && note("The lightning changed since this bake. This app shows it as it is now; bake again to have it in Blender and Maya.", { how: "warn", when: () => isBaked() && lightningChanged() }),
-      !defaults && path({ label: "Save the volume as", mode: "save", types: ["vdb"], placeholder: "Chosen when you bake", get: () => F().output || "", set: v => edit(null, () => { F().output = v; }), name: () => S.name + ".vdb", start: () => S.path ? dirName(S.path) : home() }),
+      !defaults && note(() => `Each frame is packed into ${S.path ? baseName(S.path) : "the project file"}, checked, and its loose file deleted. This also saves the project.`, { when: packs }),
+      !defaults && path({ label: "Save the volume as", when: () => !packs(), mode: "save", types: ["vdb"], placeholder: "Chosen when you bake", get: () => F().output || "", set: v => edit(null, () => { F().output = v; }), name: () => S.name + ".vdb", start: () => S.path ? dirName(S.path) : home() }),
       !defaults && buttons([{ label: "Bake", how: "primary", do: () => bake(), off: () => running() }, { label: "Estimate size and time", off: () => running(), do: () => bake({ estimate: true }) }, { label: "Show file", when: isBaked, do: () => api("reveal", { path: F().baked.path }) }, { label: "Draw the draft again", when: () => !isBaked() && !!(S.draft.error || S.draft.ask), do: () => S.draft.ask ? askKernel(S.draft.ask) : retryDraft() }]),
       !defaults && custom(jobBoxes.bake),
       !defaults && bakeCard(),
@@ -132,15 +148,16 @@ export function bakePanels(defaults) {
       number({ label: "Compression level", min: 1, max: 9, step: 1, whole: true, adv: true, off: () => get("compression") !== "zip", ...P("zip_level") }),
     ]),
     new Panel("Frames", [
-      note(() => isAnim() ? `Frames ${T().start} to ${Math.max(T().start, T().end)} are baked, one file for each.` : "One file is baked. Animate the fractal on the Fractal page to bake a sequence.", { when: () => !defaults }),
+      note(() => isAnim() ? `Frames ${T().start} to ${Math.max(T().start, T().end)} are baked, ${!defaults && packs() ? "one after the other" : "one file for each"}.` : "One file is baked. Animate the fractal on the Fractal page to bake a sequence.", { when: () => !defaults }),
       note("Nothing moves yet, so all of them will be the same.", { when: () => !defaults && isAnim() && !anyMoves() }),
       !defaults && buttons([{ label: "Bake one file instead", do: () => edit(null, () => setAnimated(false)) }], { when: () => isAnim() && !anyMoves() }),
       !defaults && note("Only the rotation moves. The same can be had with one file: bake without animation, then turn the volume with keyframes on the Scene page.", { when: () => { const m = isAnim() ? CHANS.filter(isMoving) : []; return m.length && !meshMoves() && m.every(k => k.startsWith("rotation_")); } }),
+      !defaults && check({ label: "Pack each frame, then delete it", names: "fractal.packFrames", off: () => !isAnim(), get: () => !!F().packFrames, set: v => edit(null, () => { F().packFrames = v; }) }),
       number({ label: "Every Nth frame", none: 1, some: 2, min: 1, slider: false, step: 1, whole: true, off: () => !animated(), ...P("step") }),
-      check({ label: "Skip frames that are already there", off: () => !animated(), ...P("resume") }),
-      check({ label: "Write a table of the results (.csv)", adv: true, off: () => !animated(), ...P("report") }),
-      number({ label: "ZIP every … frames", none: 0, some: 24, min: 0, slider: false, step: 1, whole: true, adv: true, off: () => !animated(), ...P("zip_every") }),
-      number({ label: "ZIP every … GB", none: 0, some: 10, min: 0, slider: false, step: 1, adv: true, off: () => !animated(), ...P("zip_every_gb") }),
+      check({ label: "Skip frames that are already there", off: single, ...P("resume") }),
+      check({ label: "Write a table of the results (.csv)", adv: true, off: single, ...P("report") }),
+      number({ label: "ZIP every … frames", none: 0, some: 24, min: 0, slider: false, step: 1, whole: true, adv: true, off: single, ...P("zip_every") }),
+      number({ label: "ZIP every … GB", none: 0, some: 10, min: 0, slider: false, step: 1, adv: true, off: single, ...P("zip_every_gb") }),
       check({ label: "Delete frames once zipped", adv: true, off: noZip, ...P("zip_delete") }),
       select({ label: "Repeated frames in a ZIP", options: [["link", "Links (macOS, Linux)"], ["copy", "Full copies (Windows)"]], adv: true, off: noZip, ...P("zip_repeats") }),
     ]),

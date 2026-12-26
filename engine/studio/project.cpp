@@ -9,6 +9,8 @@
 #include <map>
 #include <set>
 
+#include "../bake/bake_main.h"
+#include "../bake/common.h"
 #include "../bake/zipper.h"
 #include "../mesh/mesh.h"
 #include "../platform/platform.h"
@@ -65,6 +67,7 @@ PackOptions PackOptions::from(const Json& j) {
 
 namespace {
 bool isPacked(const std::string& path) { return path.find("::") != std::string::npos; }
+int zipLevel(const PackOptions& o) { return o.compression == 0 ? 0 : o.compression == 1 ? 1 : o.compression == 2 ? 6 : 9; }
 // Whether a volume's place holds several frames. A file that is missing counts as one.
 bool hasFrames(const std::string& path) {
   try {
@@ -240,8 +243,104 @@ OpenedProject openProject(const std::string& path) {
   return r;
 }
 
-// Writes to a temporary file and swaps it in at the end, so a stop never costs the old project.
-Json saveProject(const std::string& path, Json doc, const std::string& thumbnail, const PackOptions& o, const CancelFlag* cancel, const Progress& progress) {
+namespace {
+// Puts one volume into the archive. With a precision or a good compression, the small-block
+// compression inside the VDB is undone first (and values rounded): the ZIP then finds much more to save.
+bool packFrame(mb::ZipWriter& zip, mb::ThreadPool& pool, const BlobRef& b, const std::string& name, const std::string& temp, const PackOptions& o, const CancelFlag* cancel,
+               const std::function<void(double)>& tell, std::string& err) {
+  const int level = zipLevel(o), steps = o.precision == 0 ? 0 : o.precision == 1 ? 1023 : 255;
+  if (steps == 0 && o.compression < 2) return zip.addData(pool, b->data(), b->size(), name, tell, err, level);
+  const VdbFile v(b);
+  int fd = px::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  if (fd < 0) throw Error("Can't write in the folder " + parentPath(temp) + ".");
+  char e[VT_ERR_LEN] = "";
+  std::function<void(double)> half = [&](double q) { tell(q * 0.6); };
+  const int ok = vt_vdb_repack(v.handle(), steps, o.compression >= 1, cpuCount(), cancel ? &cancel->value : nullptr,
+                               [](void* u, double q) { (*static_cast<std::function<void(double)>*>(u))(q); }, &half,
+                               [](void* u, const void* p, size_t k) -> int32_t {
+                                 const char* c = static_cast<const char*>(p);
+                                 while (k) {
+                                   const auto w = px::write(*static_cast<int*>(u), c, std::min<size_t>(k, 1 << 26));
+                                   if (w <= 0) return 0;
+                                   c += w, k -= size_t(w);
+                                 }
+                                 return 1;
+                               },
+                               &fd, nullptr, e);
+  px::close(fd);
+  const bool added = ok && zip.addFile(pool, temp, name, [&](double q) { tell(0.6 + 0.4 * q); }, err, level);
+  removeFile(temp);
+  if (!ok) {
+    checkCancel(cancel);
+    throw Error(e);
+  }
+  return added;
+}
+
+// The frames of a running bake, while a project is being written.
+struct LiveFrames {
+  std::function<int(mb::FrameTaker&)> bake;
+  int code = 1;             // what it ended with
+  std::vector<int> frames;  // what is packed
+  std::string path;         // where the project went
+};
+// One message for the app, as the bake sends them.
+void send(const char* event, Json j) {
+  j.set("event", event);
+  std::printf("@%s\n", j.dump().c_str());
+  std::fflush(stdout);
+}
+// Packs a frame, reads it back, and only then deletes the file.
+class FramePacker : public mb::FrameTaker {
+ public:
+  FramePacker(mb::ZipWriter& zip, mb::ThreadPool& pool, std::string folder, std::string temp, const PackOptions& o, LiveFrames& now)
+      : zip_(zip), pool_(pool), folder_(std::move(folder)), temp_(std::move(temp)), o_(o), now_(now) {}
+  bool take(int frame, int count, const std::string& path, std::string& err) override {
+    CancelFlag stop;
+    double sent = 0;
+    const auto tell = [&](double q) {
+      if (mb::g_interrupted.load()) stop.cancel();
+      if (mb::nowSeconds() - sent < 0.15) return;
+      sent = mb::nowSeconds();
+      send("progress", Json::object().set("frame", frame).set("index", int(now_.frames.size()) + 1).set("count", count).set("phase", "Packing").set("fraction", q));
+    };
+    bool ok = false;
+    try {
+      const BlobRef b = Blob::map(path);
+      if (packFrame(zip_, pool_, b, name(path), temp_, o_, &stop, tell, err) && !(ok = zip_.checkLast(err))) zip_.removeLast();
+    } catch (Cancelled&) {
+      err = "interrupted";
+    } catch (std::exception& e) {
+      err = e.what();
+    }
+    // Also when it failed: a full disk needs the room, and the frame can be baked again.
+    removeFile(path);
+    if (ok) now_.frames.push_back(frame);
+    return ok;
+  }
+  bool repeat(int frame, const std::string& path, const std::string& same, std::string& err) override {
+    if (!zip_.addLink(name(path), fileName(name(same)), err)) return false;
+    now_.frames.push_back(frame);
+    return true;
+  }
+
+ private:
+  std::string name(const std::string& path) const { return folder_ + safeName(fileName(path)); }
+  mb::ZipWriter& zip_;
+  mb::ThreadPool& pool_;
+  std::string folder_, temp_;
+  const PackOptions& o_;
+  LiveFrames& now_;
+};
+// A name beside the project for the frames of a stopped bake.
+std::string partialName(const std::string& path, int first, int last) {
+  const std::string base = joinPath(parentPath(path), fileStem(path)) + (first == last ? " frame " + std::to_string(first) : " frames " + std::to_string(first) + "-" + std::to_string(last));
+  std::string p = base + ".quasi";
+  for (int i = 2; exists(p); i++) p = base + " (" + std::to_string(i) + ").quasi";
+  return p;
+}
+
+Json writeProject(const std::string& path, Json doc, const std::string& thumbnail, const PackOptions& o, const CancelFlag* cancel, const Progress& progress, LiveFrames* now) {
   const std::string folder = parentPath(path);
   if (!isDir(folder)) throw Error("The folder " + folder + " doesn't exist.");
   doc.erase("path");
@@ -296,7 +395,7 @@ Json saveProject(const std::string& path, Json doc, const std::string& thumbnail
   eachPath(doc, [&](Json& h, const char* key, bool volume) {
     const std::string p = h[key].string("");
     if (p.empty()) return;
-    const bool pack = wanted(o, p, volume);
+    const bool pack = p == kLiveFrames || wanted(o, p, volume);
     if (!pack && !isPacked(p)) {
       h.set(key, relativeTo(p, folder));
       return;
@@ -359,27 +458,34 @@ Json saveProject(const std::string& path, Json doc, const std::string& thumbnail
   need(zip.open(path + ".saving", err));
   const std::string mime = "application/vnd.quasivol.project";
   need(zip.addData(pool, mime.data(), mime.size(), "mimetype", tick, err, 0));
-  const std::string text = doc.dump(1) + "\n";
-  need(zip.addData(pool, text.data(), text.size(), "project.json", tick, err, 6));
+  const auto addSettings = [&] {
+    const std::string text = doc.dump(1) + "\n";
+    need(zip.addData(pool, text.data(), text.size(), "project.json", tick, err, 6));
+  };
+  if (!now) addSettings();  // otherwise at the end, when it is known how far the bake came
   if (!thumbnail.empty() && o.thumbnail) need(zip.addData(pool, thumbnail.data(), thumbnail.size(), "thumbnail.png", tick, err, 0));
 
+  std::stable_partition(items.begin(), items.end(), [](const Item& i) { return i.source != kLiveFrames; });  // the bake comes last
   std::vector<std::unique_ptr<FrameSource>> sources;
   double files = 0, done = 0;
   for (const Item& i : items) {
-    sources.push_back(i.volume ? std::make_unique<FrameSource>(i.source) : nullptr);
-    files += i.volume ? double(sources.back()->frames.size()) : 1;
+    sources.push_back(i.volume && i.source != kLiveFrames ? std::make_unique<FrameSource>(i.source) : nullptr);
+    files += sources.back() ? double(sources.back()->frames.size()) : 1;
   }
-  const int level = o.compression == 0 ? 0 : o.compression == 1 ? 1 : o.compression == 2 ? 6 : 9;
-  const int steps = o.precision == 0 ? 0 : o.precision == 1 ? 1023 : 255;
   for (size_t n = 0; n < items.size(); n++) {
     const Item& it = items[n];
     auto step = [&](const std::string& what, double f) {
       checkCancel(cancel);
       if (progress) progress("Packing " + what, (done + f) / files);
     };
+    if (it.source == kLiveFrames) {
+      FramePacker packer(zip, pool, it.folder, path + ".packing", o, *now);
+      now->code = now->bake(packer);
+      continue;
+    }
     if (!it.volume) {
       const BlobRef b = openBytes(it.source);
-      need(zip.addData(pool, b->data(), b->size(), it.folder, tick, err, level));
+      need(zip.addData(pool, b->data(), b->size(), it.folder, tick, err, zipLevel(o)));
       done++;
       continue;
     }
@@ -392,58 +498,62 @@ Json saveProject(const std::string& path, Json doc, const std::string& thumbnail
         continue;
       }
       written[key] = fileName(name);
-      const BlobRef b = sources[n]->open(f, cancel);
-      std::string temp;
-      if (steps > 0 || o.compression >= 2) {
-        // Undo the small-block compression inside the VDB (and round, if asked):
-        // the ZIP then finds much more to save.
-        const VdbFile v(b);
-        temp = path + ".packing";
-        const int fd = px::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        if (fd < 0) throw Error("Can't write in the folder " + folder + ".");
-        char e[VT_ERR_LEN] = "";
-        std::function<void(double)> cb = [&](double q) { step(fileName(name), q * 0.6); };
-        struct Out {
-          int fd;
-        } out{fd};
-        std::string stopped;
-        // A callback must not throw through the packer.
-        std::function<void(double)> quiet = [&](double q) {
-          if (stopped.empty()) try { cb(q); } catch (Cancelled&) { stopped = "Stopped."; }
-        };
-        const int ok = vt_vdb_repack(v.handle(), steps, o.compression >= 1, cpuCount(), cancel ? &cancel->value : nullptr,
-                                     [](void* u, double q) { (*static_cast<std::function<void(double)>*>(u))(q); }, &quiet,
-                                     [](void* u, const void* p, size_t k) -> int32_t {
-                                       const char* c = static_cast<const char*>(p);
-                                       while (k) {
-                                         const auto w = px::write(static_cast<Out*>(u)->fd, c, std::min<size_t>(k, 1 << 26));
-                                         if (w <= 0) return 0;
-                                         c += w, k -= size_t(w);
-                                       }
-                                       return 1;
-                                     },
-                                     &out, nullptr, e);
-        px::close(fd);
-        if (!ok || !stopped.empty()) {
-          removeFile(temp);
-          checkCancel(cancel);
-          throw Error(e);
-        }
-      }
-      const auto cb = [&](double q) {
-        if (progress && !(cancel && cancel->on())) progress("Packing " + fileName(name), (done + (temp.empty() ? q : 0.6 + 0.4 * q)) / files);
+      const std::string file = fileName(name);
+      const auto tell = [&](double q) {
+        if (progress && !(cancel && cancel->on())) progress("Packing " + file, (done + q) / files);
       };
-      const bool ok = temp.empty() ? zip.addData(pool, b->data(), b->size(), name, cb, err, level) : zip.addFile(pool, temp, name, cb, err, level);
-      if (!temp.empty()) removeFile(temp);
-      need(ok);
+      step(file, 0);
+      need(packFrame(zip, pool, sources[n]->open(f, cancel), name, path + ".packing", o, cancel, tell, err));
       done++;
     }
   }
   sources.clear();
   checkCancel(cancel);
-  need(zip.finish(pool, path, !items.empty(), [&](double) {}, err));
+  std::string to = path;
+  if (now) {
+    if (now->frames.empty()) return live;  // nothing to keep: what was begun is removed
+    mb::g_interrupted = false;             // the stop was for the bake, what it made is still written
+    if (now->code != 0) {
+      to = partialName(path, now->frames.front(), now->frames.back());
+      if (Json& f = doc.at("fractal"); f["baked"].isObject()) f.at("baked").set("first", now->frames.front()).set("last", now->frames.back());
+      doc.set("name", stem(to));
+    }
+    addSettings();
+    now->path = to;
+  }
+  need(zip.finish(pool, to, !items.empty() && !now, [&](double) {}, err));  // a bake's frames were checked one by one
   live.set("path", path);
   return live;
+}
+}  // namespace
+
+// Writes to a temporary file and swaps it in at the end, so a stop never costs the old project.
+Json saveProject(const std::string& path, Json doc, const std::string& thumbnail, const PackOptions& o, const CancelFlag* cancel, const Progress& progress) {
+  return writeProject(path, std::move(doc), thumbnail, o, cancel, progress, nullptr);
+}
+
+BakedInto bakeIntoProject(const std::string& path, const Json& doc, const std::string& thumbnail, const PackOptions& o, std::vector<std::string> options) {
+  // The loose frames are on the project's disk, in a folder that is gone afterwards.
+  const std::string folder = path + ".frames";
+  for (const char* s : {"--resume=off", "--zip_every=0", "--zip_every_gb=0", "--report=off"}) options.push_back(s);
+  options.push_back("--output=" + joinPath(folder, safeName(fileStem(path)) + "_####.vdb"));
+  if (!makeDirs(folder)) throw Error("Can't write in the folder " + parentPath(path) + ".");
+  LiveFrames now;
+  now.bake = [&](mb::FrameTaker& t) {
+    std::string name = "bake";
+    std::vector<char*> argv{name.data()};
+    for (std::string& s : options) argv.push_back(s.data());
+    return bakeMain(int(argv.size()), argv.data(), &t);
+  };
+  struct Clean {
+    std::string folder;
+    ~Clean() { removeFile(folder); }  // only if it is empty
+  } clean{folder};
+  BakedInto r;
+  r.doc = writeProject(path, doc, thumbnail, o, nullptr, {}, &now);
+  r.code = now.code, r.path = now.path, r.frames = int(now.frames.size());
+  if (r.frames) r.first = now.frames.front(), r.last = now.frames.back();
+  return r;
 }
 
 // Copies packed files into a folder and points the project to them.
@@ -518,6 +628,21 @@ int projectMain(const std::vector<std::string>& args) {
       saveProject(joinPath(out, fileStem(args[1]) + ".quasi"), doc, "", PackOptions{}, nullptr, {});
       return 0;
     }
+    // For the app: "bake TASK.json OUT.quasi OPTIONS", with the document, what to pack and the picture in the task.
+    if (cmd == "bake" && args.size() > 2) {
+      Json task;
+      std::string err;
+      if (!Json::parse(readText(args[1]), task, err)) throw Error("The bake can't be read: " + err);
+      const std::string picture = task["thumbnail"].string("");
+      const BakedInto r = bakeIntoProject(args[2], task["doc"], picture.empty() ? "" : readText(picture), PackOptions::from(task["pack"]), {args.begin() + 3, args.end()});
+      if (!r.path.empty()) {
+        Json volumes = Json::array();
+        for (const Json& v : r.doc["scene"]["volumes"].items()) volumes.push(Json::object().set("id", v["id"]).set("path", v["path"]));
+        const Json places = Json::object().set("volumes", volumes).set("environment", Json::object().set("hdriPath", r.doc["scene"]["environment"]["hdriPath"]));
+        send("packed", Json::object().set("path", r.path).set("bytes", double(fileSize(r.path))).set("complete", r.code == 0).set("frames", r.frames).set("first", r.first).set("last", r.last).set("doc", Json::object().set("scene", places)));
+      }
+      return r.code;
+    }
     const bool asked = !args.empty() && (args[0] == "--help" || args[0] == "-h");
     std::fprintf(asked ? stdout : stderr,
                  "usage: quasivol project info FILE.quasi\n"
@@ -526,6 +651,7 @@ int projectMain(const std::vector<std::string>& args) {
                  "       quasivol project unpack FILE.quasi FOLDER\n");
     return asked ? 0 : 2;
   } catch (std::exception& e) {
+    if (cmd == "bake") send("error", Json::object().set("message", e.what()));
     std::fprintf(stderr, "error: %s\n", e.what());
     return 1;
   }

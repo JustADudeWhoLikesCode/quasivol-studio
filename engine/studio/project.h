@@ -3,6 +3,8 @@
 #pragma once
 
 #include <functional>
+#include <string>
+#include <vector>
 
 #include "../render/device.h"
 #include "json.h"
@@ -38,6 +40,18 @@ using Progress = std::function<void(const std::string& what, double fraction)>;
 // The document as it is after saving: with packed volumes, they are now read from the project.
 Json saveProject(const std::string& path, Json doc, const std::string& thumbnailPng, const PackOptions& o, const CancelFlag* cancel, const Progress& progress);
 
+// The same while an animation is being baked: each frame is packed, read back and deleted
+// before the next one is made. The project is replaced only when all of them are in it.
+// After a stop, the frames so far are saved beside it, in a file of their own.
+struct BakedInto {
+  int code = 1;                   // what the bake ended with, 0 for all frames
+  std::string path;               // the file that was written, empty if no frame was finished
+  int frames = 0, first = 0, last = 0;
+  Json doc;                       // as saveProject gives it
+};
+constexpr const char* kLiveFrames = "baking:";  // the place of the volume that these frames become
+BakedInto bakeIntoProject(const std::string& path, const Json& doc, const std::string& thumbnailPng, const PackOptions& o, std::vector<std::string> bakeOptions);
+
 // Every file the project uses: {kind, name, path, bytes, frames, missing, inside}. The kinds are the names in PackOptions.
 Json projectFiles(const Json& doc);
 
@@ -45,7 +59,7 @@ Json projectFiles(const Json& doc);
 // returns the document that uses them.
 Json unpackProject(Json doc, const std::string& folder, const CancelFlag* cancel, const Progress& progress);
 
-// Command line: quasivol project info|pack|unpack ...
+// Command line: quasivol project info|pack|unpack ... The app itself also uses "bake".
 int projectMain(const std::vector<std::string>& args);
 
 }  // namespace qv

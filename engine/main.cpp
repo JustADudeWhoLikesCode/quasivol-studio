@@ -13,7 +13,7 @@
 #include "studio/video.h"
 #include "version.h"
 
-int bakeMain(int argc, char** argv);
+#include "bake/bake_main.h"
 namespace qv {
 int selfTest(const std::vector<std::string>& args);
 }

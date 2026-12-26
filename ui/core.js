@@ -102,8 +102,9 @@ export function refresh(structure = false) {
 let kept = null, keepNext = false;
 export function markSaved(doc) { kept = doc || null; keepNext = !doc; S.dirty = false; }  // without doc: as it is once the page has settled
 export function markChanged() { kept = null; keepNext = false; S.dirty = true; }
+const settle = () => { kept = structuredClone(S.doc); keepNext = false; S.dirty = false; };
 function compare() {
-  if (keepNext) { kept = structuredClone(S.doc); keepNext = false; S.dirty = false; }
+  if (keepNext) settle();
   else if (kept) S.dirty = diff(kept, S.doc).length > 0;
 }
 
@@ -122,6 +123,7 @@ let inside = false;  // an edit made of several smaller ones is one step
 export function edit(key, fn, structure = false) {
   if (S.scope) { fn(S.doc); S.scope.changed(); return; }
   if (inside) return void fn(S.doc);
+  if (keepNext) settle();  // a change before the page was drawn is not part of what was saved
   const t = performance.now();
   if (key === null || key !== lastEdit.key || t - lastEdit.at > 900) remember();
   lastEdit = { key, at: t };

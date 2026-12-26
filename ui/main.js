@@ -25,6 +25,7 @@ import { provide, press, run, comboOf, keysOf, command } from "./shortcuts.js";
 import { pref, setPref, applyPrefs } from "./prefs.js";
 import { initTips } from "./tips.js";
 import { initFind } from "./find.js";
+import { checkOldCopy } from "./checks.js";
 import { initOverlay } from "./overlay.js";
 
 let panels = [], shape = "", playing = false, preview = "sketch";
@@ -296,6 +297,7 @@ async function start() {
   }
   drawJobs();
   document.body.classList.add("ready");
+  checkOldCopy().catch(complain);
 }
 start().catch(e => { document.body.classList.add("ready", "broken"); complain(e); });
 export { emit };

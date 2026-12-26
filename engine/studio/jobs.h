@@ -51,6 +51,7 @@ class Jobs {
   std::string picture(int id, int frame);
   std::vector<int> pictures(int id);
   bool busy(const char* kind = nullptr);
+  bool packing(const std::string& project);  // whether a bake is going into this project file
   Json get(int id);
 
  private:

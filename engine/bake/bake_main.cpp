@@ -27,6 +27,7 @@
 #include "fractal.h"
 #include "kernel.h"
 #include "params.h"
+#include "bake_main.h"
 #include "threadpool.h"
 #include "vdb.h"
 #include "zipper.h"
@@ -628,7 +629,7 @@ FrameOutcome renderFrame(ThreadPool& pool, const ParamSet& params, const FramePa
       const double all = ph == 1 ? double(live.nodesTotal) : double(live.bricksActive.load());
       const double f = all > 0 ? (ph == 1 ? double(live.nodesScanned) : double(live.bricksDone.load())) / all : 0;
       qv::Json j = qv::Json::object();
-      j.set("frame", fp.frame).set("index", int(index)).set("count", int(count)).set("phase", ph == 1 ? "scan" : "evaluate").set("fraction", f);
+      j.set("frame", fp.frame).set("index", int(index) + 1).set("count", int(count)).set("phase", ph == 1 ? "scan" : "evaluate").set("fraction", f);
       const double eta = ph == 2 && f > 0.003 ? el * (1 - f) / f : -1;
       if (eta >= 0) {
         const double perFrame = animDone > 0 ? (nowSeconds() - el - animStart) / animDone : el + eta;
@@ -1024,13 +1025,13 @@ class FrameZips {
 };
 
 // The whole bake: read the settings, find the box, estimate, then one frame after another.
-int runBake(int argc, char** argv);
+int runBake(int argc, char** argv, FrameTaker* taker);
 
 }  // namespace
 
-int bakeMain(int argc, char** argv) {
+int bakeMain(int argc, char** argv, FrameTaker* taker) {
   try {
-    return runBake(argc, argv);
+    return runBake(argc, argv, taker);
   } catch (const std::exception& e) {  // such as a mesh file that is missing in the middle of an animation
     con.endLive();
     return failed(e.what());
@@ -1038,7 +1039,7 @@ int bakeMain(int argc, char** argv) {
 }
 
 namespace {
-int runBake(int argc, char** argv) {
+int runBake(int argc, char** argv, FrameTaker* taker) {
   qv::onStopRequest(onSignal);
 
   Cli cli;
@@ -1199,6 +1200,13 @@ int runBake(int argc, char** argv) {
     const FrameParams fp = params.evaluate(frames[i]);
     FrameOutcome& group = rendered[groupOf[i]];
     started = std::max(started, groupOf[i] + 1);
+    if (taker && group.ok) {  // its file is gone already
+      const std::string path = params.outputPath(fp.frame);
+      if (!taker->repeat(fp.frame, path, group.path, err)) return failed(sfmt("frame %d: %s", fp.frame, err.c_str()));
+      event("frame", qv::Json::object().set("frame", fp.frame).set("index", int(i)).set("path", path).set("bytes", double(group.fileBytes)).set("voxels", double(group.active)).set("seconds", 0));
+      ++written, ++linked;
+      continue;
+    }
     // Of the files already written, only the one the next frame repeats is still needed.
     auto keep = [&] {
       return i + 1 < frames.size() && rendered[groupOf[i + 1]].ok ? rendered[groupOf[i + 1]].path : std::string();
@@ -1247,6 +1255,7 @@ int runBake(int argc, char** argv) {
                   fp.rotX, fp.rotY, fp.rotZ);
       report.add(fp.frame, row);
     }
+    if (taker && !taker->take(fp.frame, int(frames.size()), r.path, err)) return g_interrupted.load() ? stopped("interrupted") : failed(sfmt("frame %d: %s", fp.frame, err.c_str()));
     if (zips.on()) {
       const std::string source = r.link == LinkKind::Failed ? "" : group.path;
       if (!zips.add(fp.frame, r.path, groupOf[i], source, keep(), err)) return zipFailed();

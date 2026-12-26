@@ -34,6 +34,8 @@ class ZipWriter {
   // A symbolic link to another entry of the same archive.
   bool addLink(const std::string& name, const std::string& target, std::string& err);
   void removeLast();
+  // Unpacks the entry added last and compares its checksum, before its source is deleted.
+  bool checkLast(std::string& err) const;
 
   // Writes the directory. With verify, unpacks every entry again and compares checksums.
   bool finish(ThreadPool& pool, const std::string& finalPath, bool verify,
@@ -52,6 +54,7 @@ class ZipWriter {
   bool writeAll(const void* data, size_t n, uint64_t at, std::string& err);
   std::string localHeader(const Entry& e) const;
   std::string directory() const;
+  bool readsBack(const Entry& e) const;
   bool check(ThreadPool& pool, const std::function<void(double)>& progress, std::string& err);
 
   int fd_ = -1;

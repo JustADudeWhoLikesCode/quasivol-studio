@@ -240,6 +240,12 @@ bool Jobs::busy(const char* kind) {
     if (j->state == "running" && (!kind || j->kind == kind)) return true;
   return false;
 }
+bool Jobs::packing(const std::string& project) {
+  std::lock_guard<std::mutex> l(m_);
+  for (const auto& [id, j] : jobs_)
+    if (j->state == "running" && j->info["pack"].string("") == project) return true;
+  return false;
+}
 Json Jobs::get(int id) {
   std::lock_guard<std::mutex> l(m_);
   const auto i = jobs_.find(id);

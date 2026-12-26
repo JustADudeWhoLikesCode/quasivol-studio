@@ -251,6 +251,7 @@ def check_first_start():
         page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
         page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
         look = "const t = [...document.querySelectorAll('.toast')].map(e => e.innerText).join(' | '); return [document.body.classList.contains('broken'), t, document.querySelectorAll('#panels .panel').length];"
+        page.js("await rested(250); return 1")  # the panels come with the first drawing
         broken, toasts, panels = page.js(look)
         need(not broken and not toasts and panels >= 3, f"the first start fails: {toasts} {panels} {page.errors[:2]}")
         for name in ("bake", "scene", "shading", "render", "config", "fractal"):
@@ -774,6 +775,102 @@ def check_projects():
     return ", ".join(f"{k} {v // 1000} KB" for k, v in sizes.items())
 
 
+def check_bake_into_project():
+    """Bakes frame by frame into the project file: nothing loose is left, a stop keeps what is done, and the old file stays until the end."""
+    d = folder("into")
+    shape = ("--resolution=64", "--frames=1-6", "--power=4+4*t", "--no-color")
+    late = lambda s: s["timeline"].update(start=1, end=6)
+    loose = project(os.path.join(d, "loose.quasi"), volume("moving"), late)
+    with zipfile.ZipFile(loose) as z:
+        doc = json.loads(z.read("project.json"))
+    doc["scene"]["volumes"][0].update(id="fractal", path="baking:")
+    doc["fractal"] = {"settings": {}, "baked": {"path": "", "key": "[]", "animated": True, "first": 1, "last": 6}}
+    task = os.path.join(d, "task.json")
+
+    def into(out, *options, pack={}, ok=True):
+        with open(task, "w", encoding="utf8") as f:
+            json.dump({"doc": doc, "pack": dict({"sequences": True, "compression": "balanced"}, **pack), "thumbnail": ""}, f)
+        r = run(EXE, "project", "bake", task, out, "--events", *options, ok=ok)
+        events = [json.loads(line[1:]) for line in r.stdout.splitlines() if line.startswith("@")]
+        left = [f for f in os.listdir(d) if f.endswith((".frames", ".saving", ".packing"))]
+        need(not left, f"left behind: {left}")
+        return r.returncode, next((e for e in events if e["event"] == "packed"), None)
+
+    render(loose, folder("into/a"), "--device", "cpu", "--frames", "1-6x5")
+    for name, pack in (("balanced", {}), ("none", {"compression": "none"}), ("rounded", {"precision": "high"})):
+        out = os.path.join(d, name + ".quasi")
+        with open(out, "w") as f:
+            f.write("the old project")
+        code, said = into(out, *shape, pack=pack)
+        need(code == 0 and said["complete"] and said["frames"] == 6 and said["path"] == out, str(said))
+        with zipfile.ZipFile(out) as z:
+            need(z.testzip() is None and sum(n.endswith(".vdb") for n in z.namelist()) == 6, str(z.namelist()))
+            need(z.namelist()[0] == "mimetype" and WORK not in z.read("project.json").decode(), "the settings name folders of this computer")
+        render(out, folder("into/" + name), "--device", "cpu", "--frames", "1-6x5")
+        for n in ("frame_0001.png", "frame_0006.png"):
+            x = difference(os.path.join(d, "a", n), os.path.join(d, name, n))
+            need(x <= (0.6 if name == "rounded" else 0), f"{name}: {n} differs by {x}")
+    # Frames that look the same are calculated and stored once.
+    same = os.path.join(d, "same.quasi")
+    code, said = into(same, "--resolution=64", "--frames=1-6", "--power=6+2*floor(frame/4)", "--no-color")
+    with zipfile.ZipFile(same) as z:
+        links = [i for i in z.infolist() if i.external_attr >> 16 == 0o120777]
+    need(code == 0 and said["frames"] == 6 and len(links) == 4, f"{len(links)} links")
+    render(same, folder("into/same"), "--device", "cpu", "--frames", "1-6")
+    pictures = [os.path.join(d, "same", f"frame_{i:04d}.png") for i in (1, 3, 4, 6)]
+    need(difference(pictures[0], pictures[1]) == 0 and difference(pictures[2], pictures[3]) == 0 and difference(pictures[1], pictures[2]) > 0.3, "the repeated frames are wrong")
+
+
+def check_bake_into_project_from_the_page():
+    """The Bake button with "Pack each frame, then delete it": saves, stops, bakes again, and guards the file meanwhile."""
+    if not browser.find():
+        raise Skip("needs Chrome, Chromium or Edge")
+    d = folder("into page")
+    path = os.path.join(d, "mine.quasi").replace("\\", "/")
+    s, page = Server(), None
+    state = "const core = await import('/core.js'), v = await import('/viewport.js'); return {path: core.S.path, dirty: core.S.dirty, baked: v.isBaked(), at: core.S.doc.fractal.baked?.path || '', jobs: Object.values(core.S.jobs).filter(j => j.kind === 'bake').map(j => [j.state, j.result.frames || 0, j.result.packed?.path || '', j.result.error || ''])};"
+
+    def bake_and(until, resolution, message, seconds=120):
+        page.js(f"""const core = await import('/core.js'), ch = await import('/channels.js'), b = await import('/page_bake.js'); core.S.settings.quiet = ['repeat', 'replace', 'large', 'time', 'memory', 'open', 'shape'];
+            core.edit(null, () => {{ ch.setAnimated(true); ch.put('power', '4+4*t'); ch.put('resolution', '{resolution}'); ch.put('preflight', false); ch.T().start = 1; ch.T().end = 12; core.S.doc.fractal.packFrames = true; }}, true);
+            window.job = await b.bake(); return window.job;""")
+        page.wait(lambda: until(page.js(state)), seconds, message + ": " + str(page.js(state)))
+        return page.js(state)
+    try:
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 60, "the page didn't get ready")
+        page.js(f"const core = await import('/core.js'); core.S.path = {json.dumps(path)}; core.S.settings.quiet = ['large']; return 1")
+        got = bake_and(lambda g: g["baked"] and not g["dirty"] and g["jobs"] and g["jobs"][-1][0] == "done", 48, "the bake wasn't saved")
+        need(got["at"] == path + "::volumes/1/", str(got))
+        need(os.listdir(d) == ["mine.quasi"], f"loose files are left: {os.listdir(d)}")
+        with zipfile.ZipFile(path) as z:
+            need(sum(n.endswith(".vdb") for n in z.namelist()) == 12, str(z.namelist()))
+        # Opened again it is still the baked one.
+        got = page.js(f"const f = await import('/files.js'); await f.open({json.dumps(path)}, true); " + state)
+        need(got["baked"] and not got["dirty"], "after opening it again: " + str(got))
+        before = open(path, "rb").read()
+        # Stopped in the middle: the project is untouched, and what was done is beside it.
+        page.js("const core = await import('/core.js'); for (const j of Object.values(core.S.jobs)) if (j.state !== 'running') await core.api('forget', {id: j.id}); return 1")
+        bake_and(lambda g: any(j[0] == "running" and j[1] >= 2 for j in g["jobs"]), 448, "it didn't get to the second frame")
+        said = s.ask("/api/save", {"path": path, "doc": {}, "pack": {}})[1]
+        need(b"bake is going into this file" in said, "a save in between wasn't refused: " + str(said))
+        page.js("const core = await import('/core.js'); await core.api('stop', {id: window.job}); return 1")
+        page.wait(lambda: all(j[0] != "running" for j in page.js(state)["jobs"]), 60, "it didn't stop")
+        got = page.js(state)
+        need(open(path, "rb").read() == before, "the project changed although the bake was stopped")
+        beside = sorted(f for f in os.listdir(d) if f != "mine.quasi")
+        need(got["dirty"], "changes right after opening count as saved")
+        need(len(beside) == 1 and beside[0].startswith("mine frame") and got["jobs"][-1][0] == "stopped", f"{beside} {got}")
+        with zipfile.ZipFile(os.path.join(d, beside[0])) as z:
+            last = json.loads(z.read("project.json"))["fractal"]["baked"]["last"]
+            need(z.testzip() is None and sum(n.endswith(".vdb") for n in z.namelist()) == last, f"{last} frames: {z.namelist()}")
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
+        s.close()
+
+
 def check_sequences_and_zips():
     """Numbered files and those inside a ZIP show the same."""
     d = folder("sequences")
@@ -876,6 +973,48 @@ def check_only_this_computer_and_this_page():
         page = s.ask("/")[1].decode()
         need(not re.search(r"(src|href)=.https?:", page), "the page loads something from outside")
     finally:
+        s.close()
+
+
+def check_older_copy_on_linux():
+    """The installed package notices a copy from install.sh, and removes it when asked, but nothing else."""
+    if platform.system() != "Linux" or not os.path.realpath(EXE).startswith("/usr/"):
+        raise Skip("only for the installed Linux package")
+    home = folder("home")
+    source, share = os.path.join(home, "download"), os.path.join(home, ".local", "share")
+    env = dict(ENV, HOME=home, XDG_DATA_HOME=share)
+    os.makedirs(source)
+    for f in ("install.sh", "quasivol-studio.desktop", "quasivol-studio.xml", "quasivol-studio.png"):
+        shutil.copy(os.path.join(ROOT, "app", "linux", f), source)
+    with open(os.path.join(source, "quasivol"), "w") as f:
+        f.write("#!/bin/sh\necho 0.1.2\n")
+    os.chmod(os.path.join(source, "quasivol"), 0o755)
+    mine = os.path.join(share, "quasivol-studio", "settings.json")
+    os.makedirs(os.path.dirname(mine))
+    with open(mine, "w") as f:
+        f.write("{}")
+    entry, copy_, command = (os.path.join(home, ".local", *p) for p in (("share", "applications", "quasivol-studio.desktop"), ("lib", "quasivol-studio"), ("bin", "quasivol")))
+    s = Server(env=env)
+    page = None
+    try:
+        need(json.loads(s.ask("/api/old-copy", {})[1]) == {}, "found a copy where there is none")
+        need(b"gone already" in s.ask("/api/old-copy", {"remove": True})[1], "removed a copy that isn't there")
+        run("bash", os.path.join(source, "install.sh"), env=env)
+        need(os.path.exists(entry) and os.path.exists(copy_) and os.path.lexists(command), "the old copy wasn't installed")
+        need(not os.path.exists("/usr/share/applications/" + os.path.basename(entry)), "the old entry hides the package's one")
+        need(json.loads(s.ask("/api/old-copy", {})[1]) == {"path": copy_, "version": "0.1.2"}, "the old copy wasn't noticed")
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        page.wait(lambda: page.js("return !!document.querySelector('dialog[open] #never')"), 60, "nothing was asked")
+        need("0.1.2" in page.js("return document.querySelector('dialog[open]').textContent"), "the version isn't named")
+        page.js("document.querySelector('dialog[open] .actions .primary').click(); return 1")
+        page.wait(lambda: not os.path.exists(copy_), 30, "the old copy is still there")
+        page.wait(lambda: page.js("return document.body.textContent.includes('The other copy was removed')"), 30, "the page doesn't say so")
+        need(not os.path.exists(entry) and not os.path.lexists(command), "parts of the old copy are left")
+        need(os.path.exists(mine) and os.path.exists(source), "something else was removed")
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
         s.close()
 
 

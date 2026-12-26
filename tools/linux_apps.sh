@@ -37,7 +37,8 @@ mkdir -p "$D/DEBIAN" "$D/usr/bin" "$D/usr/lib" "$D/usr/share/applications" "$D/u
 cp -R "$APP" "$D/usr/lib/quasivol-studio"
 rm "$D/usr/lib/quasivol-studio/install.sh"
 ln -s ../lib/quasivol-studio/quasivol "$D/usr/bin/quasivol"
-cp app/linux/quasivol-studio.desktop "$D/usr/share/applications/"
+# Not the name install.sh uses: an entry in the home folder hides the system's one of the same name.
+cp app/linux/quasivol-studio.desktop "$D/usr/share/applications/quasivol-studio-app.desktop"
 cp app/linux/quasivol-studio.xml "$D/usr/share/mime/packages/"
 cp app/linux/quasivol-studio.png "$D/usr/share/icons/hicolor/256x256/apps/"
 cp LICENSE "$D/usr/share/doc/quasivol-studio/copyright"

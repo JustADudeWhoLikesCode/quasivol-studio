@@ -26,6 +26,9 @@ On Linux and Windows the window is drawn by Edge, Chrome or Chromium, apart from
 
 Get the new file and open it as before; it replaces the old version. Your projects and settings stay.
 
+On Linux, a version you built and installed with `install.sh` stays beside the `.deb`, and the menu may still open it. The app offers to remove it when
+it starts. You can also do it yourself: `bash ~/.local/lib/quasivol-studio/install.sh --remove`, then open a new terminal.
+
 If you built the app yourself, get the newest version in your `quasivol-studio` folder and build it again:
 
 ```sh
@@ -311,6 +314,10 @@ The **Bake** page calculates the volume and saves it as an OpenVDB file, which o
 
 * **Animations** are saved as one file per frame, `name_0001.vdb` and so on.
 * **Stopping** keeps the finished frames. Tick *Skip frames that are already there* to go on.
+* **Pack each frame, then delete it** is for long animations. Every frame is put into the project file, read back to check it, and its loose file is deleted before the next
+  one is made, so the disk only has to hold the project and one frame. The bake also saves the project. *Compression* and *Precision* are those under **What to pack** in Scene Config.
+  The project file is replaced only when all frames are done. If you stop, the finished ones are kept beside it, as `name frames 1-37.quasi`, and the project stays as it was. If the
+  computer itself fails, the frames of that bake are lost. For Blender and Maya, copy the frames out with **File > Unpack the volumes**.
 * **ZIP every … frames** or *GB* (Advanced) collects the frames in ZIP files. The app opens those directly.
 * **Precision** *16-bit* is enough for nearly everything; *32-bit* doubles the size.
 

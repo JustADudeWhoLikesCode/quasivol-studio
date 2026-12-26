@@ -84,7 +84,7 @@ such as `.blend` and FBX, need Blender installed to be read.
 **Does it use my graphics card?** For the final picture, on a Mac yes. On Windows and Linux it uses the processor for now. Baking always uses the processor.
 
 **How large and slow are the files?** A Mandelbulb with 512 voxels per side takes about 21 MB and under a second, with 1024 about 117 MB and 4 seconds, on an Apple M4. Every
-doubling is about six times as much. *Estimate size and time* tells you before you start.
+doubling is about six times as much. *Estimate size and time* tells you before you start. Animations can be packed frame by frame into the project file to save disk space.
 
 **Can I use my own formula?** Yes, in Python, C++ or Lean 4. It can ask for values, which then appear as settings with sliders and keyframes. [How to](docs/KERNELS.md)
 

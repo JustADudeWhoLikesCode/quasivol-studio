@@ -16,7 +16,6 @@ export const lightningKey = () => hasLightning() ? JSON.stringify([Object.entrie
 // For the engine and for Blender and Maya. The first draws the flashes, the others need them baked.
 export const lightningFor = () => hasLightning() ? { settings: settings(), frames: `${T().start}-${Math.max(T().start, T().end)}`, baked: !!F().baked?.lightning } : undefined;
 export const lightningChanged = () => hasLightning() && !!F().baked?.path && (F().baked.lightning || "") !== lightningKey();
-export const rememberBaked = key => { if (key) F().baked.lightning = key; };
 
 // ---------- the stack ----------
 const take = n => own(n).map(k => [k.slice(prefix(n).length), F().settings[k]]);

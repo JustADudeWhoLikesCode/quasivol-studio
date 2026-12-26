@@ -14,13 +14,35 @@ import { pref, setPref } from "./prefs.js";
 export async function ask(title, findings) {
   const quiet = pref("quiet"), list = findings.filter(f => f && (f.stop || f.always || !quiet.includes(f.id)));
   if (!list.length) return true;
-  const stop = list.some(f => f.stop), silence = list.filter(f => !f.stop && !f.always), never = h("input", { type: "checkbox", id: "never" });
+  const stop = list.some(f => f.stop), silence = list.filter(f => !f.stop && !f.always), [never, neverRow] = neverAgain();
   const fixes = list.filter(f => f.fix && (!stop || f.stop)).map(f => f.fix);
   const answer = await dialog(title, [h("ul", { class: "findings" }, list.map(f => h("li", { class: f.stop || f.always ? "bad" : "" }, f.text))),
-    silence.length && !stop ? h("div", { class: "row check", title: "Leaves out these warnings from now on. Settings > Warnings brings them back." }, never, h("label", { for: "never" }, "Never show again")) : null],
+    silence.length && !stop ? neverRow : null],
     [[stop ? "Close" : "Cancel", undefined], ...fixes, ...(stop ? [] : [["Proceed anyway", true, fixes.length ? "" : "primary"]])].map((b, i, all) => i === all.length - 1 && !b[2] && fixes.length === 0 ? [b[0], b[1], "primary"] : b));
-  if (answer !== undefined && never.checked) setPref("quiet", [...new Set([...quiet, ...silence.map(f => f.id)])]);
+  if (answer !== undefined && never.checked) silenceAll(silence.map(f => f.id));
   return answer;
+}
+// The checkbox under a warning, and the row it is in.
+function neverAgain() {
+  const box = h("input", { type: "checkbox", id: "never" });
+  return [box, h("div", { class: "row check", title: "Leaves out these warnings from now on. Settings > Warnings brings them back." }, box, h("label", { for: "never" }, "Never show again"))];
+}
+const silenceAll = ids => setPref("quiet", [...new Set([...pref("quiet"), ...ids])]);
+
+// ---------- a second copy of the app ----------
+// On Linux an earlier build can still be in the home folder after the package was
+// installed. Its entry in the menu opens the old version, so the app offers to remove it.
+export async function checkOldCopy() {
+  if (S.hello.system !== "linux" || pref("quiet").includes("old-copy")) return;
+  const old = await api("old-copy");
+  if (!old.path) return;
+  const [never, neverRow] = neverAgain();
+  const yes = await dialog("There are two copies of QuasiVol Studio", [
+    h("p", {}, `${old.version ? `Version ${old.version}` : "Another version"} is still in your home folder. Your applications menu may open it instead of this one, version ${S.hello.version}.`),
+    h("p", { class: "note" }, `Removing it deletes ${old.path} and its menu entry. Your projects and settings stay.`), neverRow],
+    [["Keep both", false], ["Remove the other copy", true, "primary"]]);
+  if (yes) { await api("old-copy", { remove: true }); toast("The other copy was removed. The menu now opens this one."); }
+  else if (yes === false && never.checked) silenceAll(["old-copy"]);
 }
 
 // ---------- what can be wrong ----------
@@ -78,10 +100,12 @@ export async function checkBake(o) {
   const gone = await missing(["mesh", "meshFrames", "code"], "on the Fractal page");
   if (gone) return ask("This can't be baked", [gone]);
   const range = isAnim() ? [T().start, Math.max(T().start, T().end)] : [0, 0], step = Math.max(1, +F().settings.step || 1);
-  const look = await api("bake-look", { path: o.path, first: range[0], last: range[1], step }), resume = isAnim() && /^(true|on|1)$/.test(String(F().settings.resume)), many = look.count > 1;
+  // Without a path the frames go into the project file.
+  const count = Math.floor((range[1] - range[0]) / step) + 1, look = o.path ? await api("bake-look", { path: o.path, first: range[0], last: range[1], step }) : { count, there: o.same ? count : 0 }, resume = isAnim() && /^(true|on|1)$/.test(String(F().settings.resume)), many = look.count > 1;
   const same = look.there === look.count && o.same, found = [unkeyed("bake")];
-  if (same) found.push({ id: "repeat", text: `${many ? `All ${look.count} files are` : "This file is"} there already, baked with exactly these settings. Baking again gives the same result.` });
+  if (same) found.push({ id: "repeat", text: `${!o.path ? "The project has these frames" : many ? `All ${look.count} files are` : "This file is"} there already, baked with exactly these settings. Baking again gives the same result.` });
   else if (look.there && resume) found.push({ id: "mixed", text: `${look.there} of ${look.count} frames are there already and will be skipped. If you changed settings since, old and new frames mix.`, fix: ["Use a new name", "rename"] });
+  else if (!o.path && (F().baked?.path || "").includes("::")) found.push({ id: "replace", text: "The frames that are packed in the project now will be replaced once all new ones are done." });
   else if (look.there) found.push({ id: "replace", text: `${many ? `${look.there} files` : `“${baseName(o.path)}”`} from another bake will be replaced.`, fix: ["Use a new name", "rename"] });
   if (isAnim() && range[1] > range[0] && !anyMoves() && !hasLightning()) found.push({ id: "still", text: `Nothing moves, so all ${look.count} files will be the same.`, fix: ["Bake one file", "one"] });
   if (!same) found.push(...tooLarge(await measured(o.settingsKey, o.estimate)));

@@ -309,6 +309,48 @@ void ZipWriter::removeLast() {
   entries_.pop_back();
 }
 
+// Unpacks one entry from the disk again and compares it with what was put in.
+bool ZipWriter::readsBack(const Entry& e) const {
+  std::vector<unsigned char> in(kBlock), out(kBlock);
+  const std::string want = localHeader(e);
+  std::string have(want.size(), '\0');
+  bool ok = readAll(fd_, have.data(), have.size(), e.offset) && have == want;
+  uLong crc = crc32(0, nullptr, 0);
+  uint64_t size = 0, left = e.packed, at = e.dataOffset;
+  z_stream z{};
+  ok = ok && inflateInit2(&z, -15) == Z_OK;
+  int r = Z_OK;
+  while (ok && left > 0 && !g_interrupted.load(std::memory_order_relaxed)) {
+    const size_t n = size_t(std::min<uint64_t>(left, in.size()));
+    if (!readAll(fd_, in.data(), n, at)) ok = false;
+    at += n;
+    left -= n;
+    if (e.stored) {
+      crc = crc32(crc, in.data(), uInt(n));
+      size += n;
+      continue;
+    }
+    z.next_in = in.data();
+    z.avail_in = uInt(n);
+    do {
+      z.next_out = out.data();
+      z.avail_out = uInt(out.size());
+      r = inflate(&z, Z_NO_FLUSH);
+      if (r != Z_OK && r != Z_STREAM_END && r != Z_BUF_ERROR) ok = false;
+      const size_t got = out.size() - z.avail_out;
+      crc = crc32(crc, out.data(), uInt(got));
+      size += got;
+    } while (ok && r != Z_STREAM_END && (z.avail_in > 0 || z.avail_out == 0));
+  }
+  inflateEnd(&z);
+  return ok && size == e.size && uint32_t(crc) == e.crc && (e.stored || r == Z_STREAM_END);
+}
+bool ZipWriter::checkLast(std::string& err) const {
+  const bool ok = !entries_.empty() && readsBack(entries_.back());
+  if (!ok) err = g_interrupted.load() ? "interrupted" : "a frame doesn't read back correctly from '" + part_ + "'";
+  return ok;
+}
+
 // Reads the finished ZIP file again and compares every checksum.
 bool ZipWriter::check(ThreadPool& pool, const std::function<void(double)>& progress, std::string& err) {
   std::vector<std::string> names;
@@ -321,42 +363,10 @@ bool ZipWriter::check(ThreadPool& pool, const std::function<void(double)>& progr
   parallelFor(
       pool, entries_.size(), 1,
       [&](size_t b, size_t end, int) {
-        std::vector<unsigned char> in(kBlock), out(kBlock);
         for (size_t i = b; i < end && bad < 0 && !g_interrupted.load(); ++i) {
-          const Entry& e = entries_[i];
-          const std::string want = localHeader(e);
-          std::string have(want.size(), '\0');
-          bool ok = readAll(fd_, have.data(), have.size(), e.offset) && have == want && names[i] == e.name;
-          uLong crc = crc32(0, nullptr, 0);
-          uint64_t size = 0, left = e.packed, at = e.dataOffset;
-          z_stream z{};
-          ok = ok && inflateInit2(&z, -15) == Z_OK;
-          int r = Z_OK;
-          while (ok && left > 0 && !g_interrupted.load(std::memory_order_relaxed)) {
-            const size_t n = size_t(std::min<uint64_t>(left, in.size()));
-            if (!readAll(fd_, in.data(), n, at)) ok = false;
-            at += n;
-            left -= n;
-            if (e.stored) {
-              crc = crc32(crc, in.data(), uInt(n));
-              size += n;
-              continue;
-            }
-            z.next_in = in.data();
-            z.avail_in = uInt(n);
-            do {
-              z.next_out = out.data();
-              z.avail_out = uInt(out.size());
-              r = inflate(&z, Z_NO_FLUSH);
-              if (r != Z_OK && r != Z_STREAM_END && r != Z_BUF_ERROR) ok = false;
-              const size_t got = out.size() - z.avail_out;
-              crc = crc32(crc, out.data(), uInt(got));
-              size += got;
-            } while (ok && r != Z_STREAM_END && (z.avail_in > 0 || z.avail_out == 0));
-          }
-          inflateEnd(&z);
+          const bool ok = names[i] == entries_[i].name && readsBack(entries_[i]);
           if (g_interrupted.load()) return;
-          if (!ok || size != e.size || uint32_t(crc) != e.crc || (!e.stored && r != Z_STREAM_END)) bad = int(i);
+          if (!ok) bad = int(i);
           done.fetch_add(1);
         }
       },
