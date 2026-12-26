@@ -559,7 +559,7 @@ run(iterate)
         page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
         page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
         page.js("""const c = await import('/channels.js'), core = await import('/core.js'), f = await import('/formula.js'), rest = (t = 120) => rested(t);
-            const until = async (t, what) => { for (let i = 0; i < 150; i++) { if (t()) return; await rest(100); } throw new Error('waited for ' + what); };
+            const until = async (t, what) => { const end = performance.now() + 90000; while (performance.now() < end) { if (t()) return; await rest(100); } throw new Error('waited for ' + what); };  // slow computers need 20 s for a first Python draft
             Object.assign(window, { c, core, f, rest, until, row: l => [...document.querySelectorAll('.row')].find(r => r.offsetParent && r.querySelector('label')?.textContent === l) });""")
         got = page.js(f"""const path = {json.dumps(mine)}, r = await core.api('kernel', {{ do: 'read', path }}); await core.api('kernel', {{ do: 'trust', path, text: r.text }});
             await until(() => row('Fractal from'), 'the page'); const out = {{ before: !!row('File') }}; const s = row('Fractal from').querySelector('select'); s.value = 'file'; s.dispatchEvent(new Event('change')); await rest(); out.source = [!!row('File'), f.fromFile()];
