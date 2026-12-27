@@ -128,6 +128,9 @@ main { flex: 1; display: flex; min-height: 0; }
 #tldock { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--panel); position: relative; }
 #tl_names { flex: none; width: clamp(96px, 24%, 190px); overflow: hidden; position: relative; border-right: 1px solid var(--line); background: var(--panel); }
 #tl_names::before { content: ""; position: absolute; inset: 0 0 auto; height: 40px; background: var(--panel); z-index: 1; }
+#chanlist .chanrow:not(.folder) { padding-left: 18px; }
+.chanrow.folder { font-weight: 500; color: var(--muted); } .chanrow.folder:hover { color: var(--ink); } .chanrow .fold { width: 9px; flex: none; font-size: 10px; }
+.chanadd { width: 100%; margin-top: 6px; font-size: 12px; } .addeffects { display: flex; gap: 6px; }
 #tl_list { padding-top: 40px; } #tl_list .chanrow { height: 24px; padding: 0 8px; }
 #tl_info { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } #tl_out, #tl_in { min-width: 28px; }
 /* The pages, as a strip of icons beside their settings, in the order of the work. */
@@ -216,6 +219,7 @@ input[data-key=moves] { background: #123012; border-color: var(--anim); } input[
 #jobs { display: grid; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); } .jobbox { display: grid; gap: 8px; } .jobbox:empty { display: none; } .job .note { white-space: pre-line; }
 .estimate { border: 1px solid var(--line); padding: 8px 10px; background: var(--panel); } .estimate.old dl { opacity: .5; }
 .estimate dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 6px 0 0; } .estimate dt { color: var(--muted); } .estimate dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; } .estimate .bad { margin: 6px 0 0; }
+.costbox { display: grid; gap: 4px; margin-top: 6px; } canvas.costs { width: 100%; height: 44px; display: block; cursor: pointer; border: 1px solid var(--line); }
 .jobhead { display: flex; gap: 6px; align-items: center; }
 .jobhead b { flex: 1; overflow-wrap: anywhere; }
 .jobhead button { padding: 2px 8px; }

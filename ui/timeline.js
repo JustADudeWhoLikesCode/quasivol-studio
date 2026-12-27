@@ -1,7 +1,7 @@
 // The timeline: the keyframes of the whole project, one row for everything
 // that moves, and the range of frames that is played, baked and rendered.
 import { KEY_COLOR, S, $, h, on, emit, edit, remember, restore, snapshot, touch, refresh, toast, dropLoose } from "./core.js";
-import { A, C, T, CHANS, CHANNELS, isAnim, isMoving, hasMesh, meshMoves, frameRange, valueAt, putKey, removeKeys, commitCurve, setFrame, selectNone as noCurveKeys, round4 } from "./channels.js";
+import { A, C, T, CHANS, CHANNELS, nameOf, isAnim, isMoving, hasMesh, meshMoves, frameRange, valueAt, putKey, removeKeys, commitCurve, setFrame, selectNone as noCurveKeys, round4 } from "./channels.js";
 import { selected, dropKeys, keyObject } from "./viewport.js";
 import { nextKeyId, tidy } from "./curves.js";
 import { provide } from "./shortcuts.js";
@@ -22,7 +22,7 @@ function rows() {
   const out = [];
   if (isAnim()) {
     if (hasMesh() && meshMoves()) out.push({ id: "mesh", kind: "bar", name: "Mesh", color: "#a0b49f", keys: [], says: "moves by itself" });
-    for (const k of CHANS) if (isMoving(k)) out.push({ id: "c:" + k, key: k, kind: C()[k] ? "curve" : "bar", name: CHANNELS[k].label, color: CHANNELS[k].color, keys: C()[k]?.keys || [], locked: A.locked.has(k), says: "a formula" });
+    for (const k of CHANS) if (isMoving(k)) out.push({ id: "c:" + k, key: k, kind: C()[k] ? "curve" : "bar", name: nameOf(k), color: CHANNELS[k].color, keys: C()[k]?.keys || [], locked: A.locked.has(k), says: "a formula" });
   }
   for (const id of things()) {
     const s = selected(id), keys = s?.o.keys || [];
@@ -185,8 +185,8 @@ function activate(r) {
   refresh();
 }
 function status(list) {
-  const p = picked(), f = p.map(([k]) => at(k)), n = list.reduce((s, r) => s + r.keys.length, 0), over = !V.op && V.my >= HEAD && hit(V.mx, V.my)[0];
-  $("tl_info").textContent = V.op?.says || (over ? `${over[1].name}, ${T().display === "frames" ? "frame " : ""}${say(at(over[0]))}${"v" in over[0] ? `: ${tidy(over[0].v, 3)}${CHANNELS[over[1].key].unit || ""}` : ""}` : p.length ? `${p.length} of ${n} selected, ${T().display === "frames" ? "frame " : ""}${say(Math.min(...f))}${Math.max(...f) > Math.min(...f) ? "–" + say(Math.max(...f)) : ""}` : `${n} keyframe${n === 1 ? "" : "s"}`);
+  const p = picked(), f = p.map(([k]) => at(k)), n = list.reduce((s, r) => s + r.keys.length, 0), here = !V.op && V.my >= HEAD ? stacks(V.mx, V.my) : [], i = Math.max(0, current(here)), over = here[i]?.[0];
+  $("tl_info").textContent = V.op?.says || (over ? `${over[1].name}, ${T().display === "frames" ? "frame " : ""}${say(at(over[0]))}${"v" in over[0] ? `: ${tidy(over[0].v, 3)}${CHANNELS[over[1].key].unit || ""}` : ""}${here.length > 1 ? ` (${i + 1} of ${here.length} here, click for the next)` : ""}` : p.length ? `${p.length} of ${n} selected, ${T().display === "frames" ? "frame " : ""}${say(Math.min(...f))}${Math.max(...f) > Math.min(...f) ? "–" + say(Math.max(...f)) : ""}` : `${n} keyframe${n === 1 ? "" : "s"}`);
   $("tl_copy").disabled = $("tl_delete").disabled = !p.length; $("tl_range").classList.toggle("hidden", !(r => r && (r[0] !== T().start || r[1] !== T().end))(rangeOfKeys()));
 }
 let start = "";
@@ -200,13 +200,19 @@ function drawStart() {
 }
 
 // ---------- mouse ----------
-function hit(x, y) {
+// The keyframes under the mouse, nearest first, as a list of what one click selects:
+// in the row for all, those of a frame together, and after them each one by itself.
+function stacks(x, y) {
   const list = rows(), i = Math.floor((y - HEAD + V.top) / ROW), r = i === 0 ? null : list[i - 1], near = [];
   for (const q of i === 0 ? free() : r && !r.locked && r.kind !== "bar" ? [r] : []) for (const k of q.keys) { const d = Math.abs(X(at(k)) - x); if (d < 7) near.push([d, k, q]); }
-  if (!near.length) return [];
   near.sort((p, q) => p[0] - q[0]);
-  return near.filter(n => Math.abs(at(n[1]) - at(near[0][1])) < 1e-6).map(n => [n[1], n[2]]);
+  const frames = new Map();
+  for (const [, k, q] of near) { const f = tidy(at(k), 3); frames.set(f, [...(frames.get(f) || []), [k, q]]); }
+  return [...frames.values()].flatMap(g => g.length > 1 ? [g, ...g.map(one => [one])] : [g]);
 }
+// Which of them is what is selected now, and nothing else. -1: none.
+const current = list => { const n = picked().length; return list.findIndex(g => g.length === n && g.every(([k]) => chosen(k))); };
+function hit(x, y) { const l = stacks(x, y); return l[Math.max(0, current(l))] || []; }
 const edge = (x, y) => { if (y < BAR - 2 || y > HEAD) return ""; const [a, b] = frameRange(), p = Math.abs(X(a) - 3 - x), q = Math.abs(X(b) + 3 - x); return Math.min(p, q) > 8 ? "" : p < q ? "start" : "end"; };
 // Ends a drag. ok: keep the result.
 function finish(ok) {
@@ -238,13 +244,14 @@ export function initTimeline() {
     const side = edge(V.mx, V.my);
     if (side) { V.op = { type: "range", side, before: snapshot() }; remember(); return; }
     if (V.my < HEAD) { V.op = { type: "scrub" }; return setFrame(F(V.mx), true); }
-    const list = rows(), i = Math.floor((V.my - HEAD + V.top) / ROW), row = i === 0 ? { id: "all" } : list[i - 1], on = hit(V.mx, V.my);
+    const list = rows(), i = Math.floor((V.my - HEAD + V.top) / ROW), row = i === 0 ? { id: "all" } : list[i - 1], here = stacks(V.mx, V.my), now = current(here), on = here[Math.max(0, now)] || [];
     if (row && row.id !== V.row) activate(row);
     if (!on.length) { V.op = { type: "box", sx: V.mx, sy: V.my, add: e.shiftKey }; return; }
     const had = on.every(([k]) => chosen(k));
     if (e.shiftKey) { for (const [k] of on) choose(k, !had); refresh(); if (had) return; }
     else if (!had) { none(); for (const [k] of on) choose(k, true); refresh(); }
-    V.op = { type: "press", sx: V.mx, only: had && !e.shiftKey ? on.map(([k]) => k) : null };
+    // Clicked again without dragging: the next one that lies in the same place.
+    V.op = { type: "press", sx: V.mx, only: had && !e.shiftKey ? (now < 0 ? on : here[(now + 1) % here.length]).map(([k]) => k) : null };
   };
   cv.onpointermove = e => {
     const px = V.mx, py = V.my; pos(e);

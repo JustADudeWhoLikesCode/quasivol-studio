@@ -7,9 +7,9 @@
 #include <string>
 #include <vector>
 
-namespace mb {
+#include "effects.h"
 
-struct GridOutput;
+namespace mb {
 
 enum class FlashShape { Bolt, Point, Both };
 
@@ -41,11 +41,11 @@ struct Flash {
   float light = 0;    // brightness now
   float grown = 1;    // how much of the bolt's length is there, 0 to 1
   bool bolt = true;
+  LightningSettings look;  // the settings of the frame it began in
   bool operator==(const Flash&) const = default;
 };
 
 // One of the effects of a frame. A project can have several, each with settings and a grid of its own.
-constexpr int kMostLightning = 12;
 struct LightningEffect {
   int number = 1;
   LightningSettings settings;
@@ -54,7 +54,7 @@ struct LightningEffect {
 };
 
 // The flashes that shine at a frame of an animation from `first` to `last`.
-std::vector<Flash> flashesAt(const LightningSettings& s, int frame, int first, int last);
+std::vector<Flash> flashesAt(const Track<LightningSettings>& s, int frame, int first, int last);
 
 // Where the fractal is solid, in cells of a 128th of the longest side. Hidden lightning asks it how to stay inside.
 class SolidMap {
@@ -79,8 +79,5 @@ class SolidMap {
 // markBox keeps the corners of the box, so that all grids of a file cover the same space.
 void drawFlashes(const LightningSettings& s, const std::vector<Flash>& flashes, const double lo[3], const double hi[3], bool markBox,
                  bool half, int zipLevel, GridOutput& out, const SolidMap* solid = nullptr);
-
-// The same as a small VDB file in memory, for the live view and renders.
-std::vector<uint8_t> flashesFile(const LightningSettings& s, const std::vector<Flash>& flashes, const double lo[3], const double hi[3], const SolidMap* solid = nullptr);
 
 }  // namespace mb

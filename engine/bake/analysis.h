@@ -33,6 +33,7 @@ struct Estimate {
   std::vector<double> gridBytes;
   double fileBytes = 0;
   double iterations = 0, seconds = 0;
+  double effectSeconds = 0;  // the part of it for the in-house effects
   double toolPeakBytes = 0, blenderBytes = 0;
   double trialSeconds = 0;
 };
@@ -41,5 +42,8 @@ struct Estimate {
 // predicted render time) and extrapolates their counts to full size.
 Estimate estimateFrame(ThreadPool& pool, const FrameParams& fp, const VolumeGeometry& geo, uint64_t baseMemory,
                        const std::function<void(const std::string&)>& status);
+
+// How much work a frame is compared with others, from a tiny version of it.
+double quickCost(ThreadPool& pool, const FrameParams& fp, const VolumeGeometry& geo, int size = 0);
 
 }  // namespace mb

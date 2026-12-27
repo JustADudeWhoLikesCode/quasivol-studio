@@ -5,7 +5,7 @@ import { entry, provide, hintFor } from "./shortcuts.js";
 import { pref, setPref } from "./prefs.js";
 import { HINTS, PARTS } from "./hints.js";
 import { hidden, toggle } from "./layout.js";
-import { A, C, hasMesh, CHANS, CHANNELS, isAnim, editable, bakeChannel, frameRange, ctxAt, chanText, valueAt, isMoving, shownChans, eachSel, changed, commitCurve, selectNone, putKey, startCurve, setAnimated, insertKeys, deleteSelected, setFrame, round4 } from "./channels.js";
+import { A, C, hasMesh, CHANS, CHANNELS, nameOf, inFolders, folderOf, isAnim, editable, bakeChannel, frameRange, ctxAt, chanText, valueAt, isMoving, shownChans, eachSel, changed, commitCurve, selectNone, putKey, startCurve, setAnimated, insertKeys, deleteSelected, setFrame, round4 } from "./channels.js";
 
 function setMode(mode) { remember(); eachSel(k => { k.mode = mode; }); changed(); }
 function setEase(e) { remember(); eachSel(k => { k.ease = e; }); changed(); }
@@ -254,7 +254,7 @@ export function refreshGraph() {
   G.dirty = true; drawGraph(); refreshKeyPanel(); drawChannels();
   $("g_snap").setAttribute("aria-pressed", pref("keySnap")); $("g_norm").setAttribute("aria-pressed", G.norm); $("g_near").setAttribute("aria-pressed", G.near);
   const ready = graphReady();
-  $("g_tip").textContent = !ready ? "" : G.op && G.op.hint ? G.op.hint : shownChans().length ? "" : `All curves are hidden. ${hintFor("graph", "channel.show")} shows them.`;
+  $("g_tip").textContent = !ready ? "" : G.op && G.op.hint ? G.op.hint : G.stack ? G.stack : shownChans().length ? "" : `All curves are hidden. ${hintFor("graph", "channel.show")} shows them.`;
   $("g_start").classList.toggle("hidden", ready);
   for (const id of ["gm_view", "gm_select", "gm_channel", "gm_key", "g_near", "g_snap", "g_norm", "g_fit"]) $(id).disabled = !ready;
   if (!ready) drawStart();
@@ -272,6 +272,7 @@ function goal(key) {
   const step = Math.max(c.step, far > 2 ? 1 : 0);
   return +(Math.round((v + far <= c.max ? v + far : v - far) / step) * step).toFixed(4);
 }
+const byFolder = (keys, on) => inFolders(keys).map(([name, list]) => h("optgroup", { label: name }, list.map(k => new Option(CHANNELS[k].label, k, false, k === on))));
 // What the empty editor says, with a button to begin.
 function drawStart() {
   const box = $("g_start"), off = CHANS.some(isMoving), key = CHANNELS[A.ch] ? A.ch : "power", state = [off, key, off ? "" : round4(valueAt(key)), S.project, hasMesh()].join();
@@ -280,7 +281,7 @@ function drawStart() {
   if (off) return box.replaceChildren(h("b", {}, "The animation is switched off"), h("p", { class: "note" }, "The curves are still there."),
     h("button", { type: "button", class: "primary", onclick: () => { edit(null, () => setAnimated(true), true); requestAnimationFrame(() => fitView()); } }, "Switch it on"));
   const field = (label, value) => h("input", { type: "number", step: "any", value, title: label === "First value" ? "The value at the first frame" : "The value at the last frame", "aria-label": label }), from = field("First value", round4(valueAt(key))), to = field("Last value", goal(key));
-  const which = h("select", { "aria-label": "Setting", title: "The setting that should move", onchange: e => { A.ch = e.target.value; start.kind = ""; e.target.blur(); refresh(); } }, CHANS.filter(k => !CHANNELS[k].mesh || hasMesh()).map(k => new Option(CHANNELS[k].label, k, false, k === key)));
+  const which = h("select", { "aria-label": "Setting", title: "The setting that should move", onchange: e => { A.ch = e.target.value; start.kind = ""; e.target.blur(); refresh(); } }, byFolder(CHANS.filter(k => !CHANNELS[k].mesh || hasMesh()), key));
   const go = () => {
     if (from.value === "" || to.value === "") return;
     startCurve(key, +from.value, +to.value);
@@ -306,6 +307,12 @@ function pick(x, y) {
   if (best) return best;
   for (const key of shownChans()) if (Math.abs(vY(key, valueAt(key, gF(x))) - y) < 7) best = { key, part: "curve" };
   return best;
+}
+// The keyframes that lie on top of each other at a place, nearest first.
+function stack(x, y) {
+  const near = [];
+  for (const key of editable()) for (const k of C()[key].keys) { const d = Math.hypot(gX(k.f) - x, vY(key, k.v) - y); if (d < 9) near.push([d, { key, k, part: "s" }]); }
+  return near.sort((p, q) => p[0] - q[0]).map(n => n[1]);
 }
 const nothingSelected = () => { let n = 0; eachSel(() => n++); return !n; };
 // Starts moving, turning or scaling keyframes, a selection box or a shift of the view.
@@ -459,18 +466,23 @@ const COMMANDS = {
   "key.smooth": smoothKeys, "key.clean": cleanKeys, "key.simplify": () => menu("Simplify, allowing an error of", list([[0.5, "0.5%"], [1, "1%"], [3, "3%"], [5, "5%"], [10, "10%"]], simplifyKeys)), "key.sample": sampleKeys, "key.jump": jumpToSelected,
   "tool.pivot": () => menu("Pivot for scaling and rotating", PIVOTS.map(([v, n]) => ({ label: n, on: G.pivot === v, do: () => { G.pivot = v; refresh(); } }))), "tool.proportional": () => { G.near = !G.near; refresh(); }, "tool.snap": () => flip("keySnap"),
 };
-// The channel list: click picks a curve, double-click selects its keyframes.
+// The channel list, in folders: click picks a curve, double-click selects its keyframes.
 function drawChannels() {
-  const box = $("chanlist"), all = CHANS.filter(isMoving), key = JSON.stringify([all.map(k => [k, !!C()[k], A.hidden.has(k), A.locked.has(k), !!C()[k]?.keys.some(q => q.s)]), A.ch]);
+  const box = $("chanlist"), all = CHANS.filter(isMoving), rest = CHANS.filter(k => !isMoving(k) && (!CHANNELS[k].mesh || hasMesh()));
+  const key = JSON.stringify([all.map(k => [k, !!C()[k], A.hidden.has(k), A.locked.has(k), !!C()[k]?.keys.some(q => q.s)]), A.ch, [...A.closed], rest.length, isAnim()]);
   if (box.dataset.key !== key) {
     box.dataset.key = key;
-    box.replaceChildren(...all.map(k => {
-      const n = CHANNELS[k], turn = (set, e) => { e.stopPropagation(); set.has(k) ? set.delete(k) : set.add(k); refresh(); };
-      return h("div", { class: "chanrow" + (A.ch === k ? " on" : "") + (A.hidden.has(k) ? " off" : ""), role: "option", "aria-selected": A.ch === k, tabIndex: 0, title: "Click to choose this curve. Double-click selects all its keyframes.", onclick: () => { A.ch = k; refresh(); }, ondblclick: () => { A.ch = k; if (!A.locked.has(k)) pickKeys((q, i, K, x) => x === k); }, onkeydown: e => { if (e.key === "Enter") { A.ch = k; refresh(); } } },
-        h("i", { style: { background: n.color } }), h("span", { class: "grow" }, n.label), h("span", { class: "unit", "data-value": k }), C()[k] ? null : h("span", { class: "unit", title: "A formula moves this setting" }, "ƒ"),
-        h("button", { type: "button", title: "Lock: the curve can be seen but not changed", "aria-label": "Lock " + n.label, "aria-pressed": A.locked.has(k), onclick: e => turn(A.locked, e) }, chanIcon(A.locked.has(k) ? "locked" : "open")),
-        h("button", { type: "button", title: "Show or hide this curve. It keeps moving.", "aria-label": "Show " + n.label, "aria-pressed": !A.hidden.has(k), onclick: e => turn(A.hidden, e) }, chanIcon(A.hidden.has(k) ? "hidden" : "shown")));
-    }), ...(all.length ? [] : [h("p", { class: "note" }, "Settings that move are listed here.")]));
+    const button = (set, keys, name, what, icons, on) => h("button", { type: "button", title: what, "aria-label": `${on ? "Lock" : "Show"} ${name}`, "aria-pressed": on ? keys.every(k => set.has(k)) : !keys.every(k => set.has(k)), onclick: e => { e.stopPropagation(); const every = keys.every(k => set.has(k)); for (const k of keys) every ? set.delete(k) : set.add(k); refresh(); } }, chanIcon(icons[+keys.every(k => set.has(k))]));
+    const tools = (keys, name, many) => [button(A.locked, keys, name, many ? "Locks or unlocks everything in this folder" : "Lock: the curve can be seen but not changed", ["open", "locked"], true), button(A.hidden, keys, name, many ? "Shows or hides everything in this folder. It keeps moving." : "Show or hide this curve. It keeps moving.", ["shown", "hidden"], false)];
+    const row = k => { const n = CHANNELS[k]; return h("div", { class: "chanrow" + (A.ch === k ? " on" : "") + (A.hidden.has(k) ? " off" : ""), role: "option", "aria-selected": A.ch === k, tabIndex: 0, title: "Click to choose this curve. Double-click selects all its keyframes.", onclick: () => { A.ch = k; refresh(); }, ondblclick: () => { A.ch = k; if (!A.locked.has(k)) pickKeys((q, i, K, x) => x === k); }, onkeydown: e => { if (e.key === "Enter") { A.ch = k; refresh(); } } },
+      h("i", { style: { background: n.color } }), h("span", { class: "grow" }, n.label), h("span", { class: "unit", "data-value": k }), C()[k] ? null : h("span", { class: "unit", title: "A formula moves this setting" }, "ƒ"), ...tools([k], nameOf(k))); };
+    const folder = ([name, keys]) => {
+      const shut = A.closed.has(name), turn = () => { shut ? A.closed.delete(name) : A.closed.add(name); refresh(); };
+      return [h("div", { class: "chanrow folder" + (keys.every(k => A.hidden.has(k)) ? " off" : ""), role: "button", tabIndex: 0, "aria-expanded": !shut, title: "Click to open or close this folder. Double-click selects all keyframes in it.", onclick: turn, ondblclick: () => pickKeys((q, i, K, x) => keys.includes(x) && !A.locked.has(x)), onkeydown: e => { if (e.key === "Enter" && e.target === e.currentTarget) turn(); } },
+        h("span", { class: "fold" }, shut ? "▸" : "▾"), h("span", { class: "grow" }, name), shut ? h("span", { class: "unit" }, String(keys.length)) : null, ...tools(keys, name, true)), ...(shut ? [] : keys.map(row))];
+    };
+    const more = h("select", { class: "chanadd", "aria-label": "Make another value move", title: "Gives another value a first curve over all frames, which you can then bend.", onchange: e => { const k = e.target.value; e.target.blur(); if (!k) return; A.closed.delete(folderOf(k)); startCurve(k, round4(valueAt(k)), goal(k)); requestAnimationFrame(() => fitView()); } }, new Option("+ Move another value…", ""), byFolder(rest));
+    box.replaceChildren(...inFolders(all).flatMap(folder), ...(all.length ? [] : [h("p", { class: "note" }, "Settings that move are listed here.")]), ...(all.length && isAnim() && rest.length ? [more] : []));
   }
   for (const v of box.querySelectorAll("[data-value]")) v.textContent = tidy(valueAt(v.dataset.value), 2);
 }
@@ -505,15 +517,23 @@ export function initGraph() {
     if (e.button === 2) return menu("Keyframes", [entry("graph", "key.insert"), entry("graph", "key.duplicate"), entry("graph", "key.delete"), "-", entry("graph", "key.mode"), entry("graph", "key.ease"), entry("graph", "key.handles"), entry("graph", "channel.extend"), "-", entry("graph", "key.snap"), entry("graph", "key.mirror"), "-", ...everything()]);
     if (G.my < G.T || G.mx < G.L) { emit("pause"); beginOp("scrub", { drag: true }); return setFrame(gF(G.mx), true); }
     if (e.ctrlKey || e.metaKey) return addAtMouse();
-    const hit = pick(G.mx, G.my);
+    G.stack = "";
+    let hit = pick(G.mx, G.my), next = null;
     if (!hit) return beginOp("box", { drag: true, add: e.shiftKey });
+    if (hit.part === "s" && !e.shiftKey) {
+      // Of several in the same place, the selected one is dragged, and a click goes on to the next one.
+      const here = stack(G.mx, G.my), i = here.findIndex(h => h.k.s);
+      let n = 0; eachSel(() => n++);
+      if (here.length > 1) G.stack = `${here.length} keyframes lie here. Click again for the next one.`;
+      if (n === 1 && i >= 0 && here.length > 1) { hit = here[i]; next = here[(i + 1) % here.length]; }
+    }
     A.ch = hit.key;
     if (hit.part === "curve") { if (!e.shiftKey) selectNone(); return refresh(); }
     const was = hit.k[hit.part];
     if (e.shiftKey) hit.k[hit.part] = !was;
     else if (!was) { selectNone(); hit.k[hit.part] = true; if (hit.part !== "s") hit.k.s = false; }
     refresh();
-    if (hit.k[hit.part]) G.press = { x: G.mx, y: G.my, only: was && !e.shiftKey ? hit : null };
+    if (hit.k[hit.part]) G.press = { x: G.mx, y: G.my, only: was && !e.shiftKey ? next || hit : null };
   };
   cv.onpointermove = e => {
     const px = G.mx, py = G.my;
@@ -537,7 +557,7 @@ export function initGraph() {
   };
   cv.onpointerup = e => {
     at(e);
-    if (G.press && G.press.only) { const h = G.press.only; selectNone(); h.k[h.part] = true; refresh(); }   // plain click on a selected key keeps just that one
+    if (G.press && G.press.only) { const h = G.press.only; selectNone(); A.ch = h.key; h.k[h.part] = true; refresh(); }   // plain click on a selected key keeps just that one
     G.press = null;
     if (G.op?.type === "circle") G.op.down = false;
     if (G.op && G.op.drag) endOp(true);
@@ -596,7 +616,7 @@ function refreshKeyPanel() {
   if (!k) {
     const formula = isMoving(A.ch) && !C()[A.ch];
     p.innerHTML = `<b></b><div class="note">${formula ? "This channel is driven by a formula. Press ⇢◆ beside it to turn it into keyframes." : "Click a keyframe to see and type its exact values."}</div>`;
-    p.firstChild.textContent = CHANNELS[A.ch].label;
+    p.firstChild.textContent = nameOf(A.ch);
     return;
   }
   const opt = (list, v) => list.map(([x, n]) => `<option value="${x}"${x === v ? " selected" : ""}>${n}</option>`).join("");
@@ -608,7 +628,7 @@ function refreshKeyPanel() {
     ${hl ? `<label>Left handle</label><select data-a="tl">${opt(HANDLE_OPTS, k.tl)}</select><label></label><span style="display:flex;gap:4px"><input type="number" step="any" data-a="l0" value="${tidy(k.l[0], 2)}"><input type="number" step="any" data-a="l1" value="${tidy(k.l[1], 4)}"></span>` : ""}
     ${hr ? `<label>Right handle</label><select data-a="tr">${opt(HANDLE_OPTS, k.tr)}</select><label></label><span style="display:flex;gap:4px"><input type="number" step="any" data-a="r0" value="${tidy(k.r[0], 2)}"><input type="number" step="any" data-a="r1" value="${tidy(k.r[1], 4)}"></span>` : ""}
     <label>Outside</label><select data-a="extend">${opt(EXTEND_OPTS.map(([v, n]) => [v, n.replace(" extrapolation", "")]), C()[A.ch].extend)}</select>`;
-  p.firstChild.textContent = CHANNELS[A.ch].label;
+  p.firstChild.textContent = nameOf(A.ch);
   let name = "";
   for (const c of p.children) {
     if (c.tagName === "LABEL") name = c.textContent || name;

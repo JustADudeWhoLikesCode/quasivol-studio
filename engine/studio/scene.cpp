@@ -391,34 +391,47 @@ Scene Scene::standard() {
   s.lights.push_back(sun);
   return s;
 }
-// Each lightning effect is a volume of its own, in the same place as the fractal. Its file is drawn when it is needed.
-static void addLightning(Scene& s, const Json& l) {
+// Each effect is a volume of its own, in the same place as the fractal. Its file is drawn when it is needed.
+static void addEffects(Scene& s, const Json& l) {
   const auto f = std::find_if(s.volumes.begin(), s.volumes.end(), [](const VolumeObject& v) { return v.id == "fractal" && !v.path.empty(); });
   if (!l.isObject() || f == s.volumes.end()) return;
   const VolumeObject fractal = *f;
-  for (int n = 1; n <= mb::kMostLightning; n++) {
-    const std::string name = mb::lightningName(n);
-    if (const Json& on = l["settings"][name]; on.string("") != "on" && !on.boolean(false)) continue;
-    // Its settings, under the names of the first effect: the volume stays the same if effects change places.
-    Json own = Json::object();
-    double color[3] = {0.55, 0.72, 1};
-    for (const auto& [k, v] : l["settings"].members()) {
-      if (k == name + "_color") std::sscanf(v.string("").c_str(), "%lf %lf %lf", color, color + 1, color + 2);
-      else if (k == name || k.rfind(name + "_", 0) == 0) own.set("lightning" + k.substr(name.size()), v);
+  for (const mb::EffectKind kind : {mb::EffectKind::Lightning, mb::EffectKind::Drip, mb::EffectKind::Smoke})
+    for (int n = 1; n <= mb::kMostEffects; n++) {
+      const std::string name = mb::effectName(kind, n), first = mb::effectName(kind, 1);
+      if (const Json& on = l["settings"][name]; on.string("") != "on" && !on.boolean(false)) continue;
+      // Its settings, under the names of the first effect: the volume stays the same if effects change places.
+      Json own = Json::object();
+      double color[3] = {0.55, 0.72, 1};
+      if (kind == mb::EffectKind::Smoke) color[0] = color[1] = 0.8, color[2] = 0.82;
+      for (const auto& [k, v] : l["settings"].members()) {
+        if (k == name + "_color") std::sscanf(v.string("").c_str(), "%lf %lf %lf", color, color + 1, color + 2);
+        else if (k == name || k.rfind(name + "_", 0) == 0) own.set(first + k.substr(name.size()), v);
+      }
+      VolumeObject v = fractal;
+      v.id = name, v.name = first + " " + std::to_string(n), v.interpolation = {};
+      v.name[0] = char(std::toupper(v.name[0]));
+      v.path = "effect:" + Json::object().set("around", fractal.path).set("settings", own).set("frames", l["frames"].string("1")).dump();
+      if (kind == mb::EffectKind::Drip) {
+        // It is the same stuff as the fractal.
+        for (Node& node : v.graph.nodes)
+          if (const auto o = node.options.find("grid"); node.type == "grid" && o != node.options.end() && o->second == "density") o->second = "drip";
+      } else {
+        // The grid holds how bright or thick it is, the material adds the color.
+        const Json tint = Json::array().push(color[0]).push(color[1]).push(color[2]);
+        Json graph;
+        std::string err;
+        Json::parse(kind == mb::EffectKind::Lightning
+          ? R"({"nodes":[{"id":1,"type":"output"},{"id":2,"type":"emission","values":{"color":[1,1,1],"strength":[1]}},{"id":3,"type":"grid","options":{"grid":"lightning"}}],
+              "links":[{"from":3,"output":"value","to":2,"input":"strength"},{"from":2,"output":"shader","to":1,"input":"volume"}]})"
+          : R"({"nodes":[{"id":1,"type":"output"},{"id":2,"type":"principled","values":{"color":[1,1,1],"density":[1],"strength":[0]}},{"id":3,"type":"grid","options":{"grid":"smoke"}},{"id":4,"type":"math","values":{"a":[1],"b":[10]},"options":{"op":"Multiply"}}],
+              "links":[{"from":3,"output":"value","to":4,"input":"a"},{"from":4,"output":"value","to":2,"input":"density"},{"from":2,"output":"shader","to":1,"input":"volume"}]})", graph, err);
+        graph.at("nodes").items()[1].at("values").set("color", tint);
+        Reader r{graph};
+        visit(r, v.graph);
+      }
+      s.volumes.push_back(std::move(v));
     }
-    VolumeObject v = fractal;
-    v.id = name, v.name = "Lightning " + std::to_string(n), v.interpolation = {};
-    v.path = "lightning:" + Json::object().set("around", fractal.path).set("settings", own).set("frames", l["frames"].string("1")).dump();
-    // The grid holds the brightness, the material adds the color.
-    Json graph;
-    std::string err;
-    Json::parse(R"({"nodes":[{"id":1,"type":"output"},{"id":2,"type":"emission","values":{"color":[1,1,1],"strength":[1]}},{"id":3,"type":"grid","options":{"grid":"lightning"}}],
-      "links":[{"from":3,"output":"value","to":2,"input":"strength"},{"from":2,"output":"shader","to":1,"input":"volume"}]})", graph, err);
-    graph.at("nodes").items()[1].at("values").set("color", Json::array().push(color[0]).push(color[1]).push(color[2]));
-    Reader r{graph};
-    visit(r, v.graph);
-    s.volumes.push_back(std::move(v));
-  }
 }
 
 // A whole scene from a project.
@@ -433,7 +446,7 @@ Scene Scene::from(const Json& j) {
       std::sort(o.keys.begin(), o.keys.end(), [](const Key& a, const Key& b) { return a.frame < b.frame; });
     }
   };
-  addLightning(s, j["lightning"]);
+  addEffects(s, j["lightning"]);
   fix(s.volumes, "volume");
   fix(s.lights, "light");
   std::sort(s.camera.keys.begin(), s.camera.keys.end(), [](const Key& a, const Key& b) { return a.frame < b.frame; });

@@ -159,6 +159,12 @@ class Maya(unittest.TestCase):
         q.import_scene(dict(scene, lightning={"baked": True, "settings": {"lightning2": True, "lightning2_color": "0 0.5 1"}}))
         shader = [n for n, (k, _) in fake.nodes.items() if k == "aiStandardVolume"][1]
         self.assertEqual([fake.values[shader + "." + k] for k in ("emissionChannel", "emissionMode", "density")], ["lightning2", 1, 0.0])
+        # Drops are made of the fractal's stuff, smoke has its own, and what isn't baked is told.
+        q.cmds = fake = FakeMaya()
+        q.import_scene(dict(scene, lightning={"baked": q.baked_effects('[[["drip","on"],["drip_size","1"],["smoke2","on"]],0]'), "settings": {"drip": True, "smoke2": "on", "smoke2_color": "0.1 0.2 0.3", "lightning": True}}))
+        own, drip, smoke = [n for n, (k, _) in fake.nodes.items() if k == "aiStandardVolume"]
+        self.assertEqual([fake.values[n + ".densityChannel"] for n in (own, drip, smoke)], ["density", "drip", "smoke2"])
+        self.assertEqual((fake.values[drip + ".density"], fake.values[smoke + ".density"], list(fake.values[smoke + ".scatterColor"])), (fake.values[own + ".density"], 10.0, [0.1, 0.2, 0.3]))
 
     def test_frame_rate(self):
         for fps, unit, said in ((24, None, None), (30, "ntsc", "now 30"), (23.976, "23.976fps", "now 23.976"), (17.5, None, "keeps")):

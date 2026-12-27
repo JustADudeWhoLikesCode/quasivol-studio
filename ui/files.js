@@ -10,7 +10,7 @@ import { View, thumbnail, liveScene, ensureDraft, isBaked, contentKey } from "./
 import { addFractal, addVolume } from "./page_scene.js";
 import { importCube, applyCube, importMesh, renewMesh } from "./page_fractal.js";
 import { SPEC, A, T } from "./channels.js";
-import { hasLightning, lightningKey } from "./lightning.js";
+import { hasEffects, effectsKey } from "./effects.js";
 import { cleanRate } from "./time.js";
 import { codeShown } from "./code.js";
 import { openFind } from "./find.js";
@@ -142,11 +142,11 @@ export async function projectToBake(path) {
   f.path = "baking:";
   const [a, b] = [T().start, Math.max(T().start, T().end)];
   doc.fractal.baked = { path: "", key: contentKey(), animated: true, first: a, last: b };
-  if (hasLightning()) doc.fractal.baked.lightning = lightningKey();
+  if (hasEffects()) doc.fractal.baked.lightning = effectsKey();
   return { path, doc: withView(doc), what: packing(), thumbnail: thumbnail() };
 }
 on("saved-by-bake", ({ r, at }) => { saved(r, at, `${r.frames} frames are baked and packed into ${baseName(r.path)} (${bytes(r.bytes)}).`); if (!S.dirty) api("autosave", { clear: true }).catch(() => {}); });
-const withView = doc => { doc.scene.timeline.current = S.frame; doc.view = { target: View.target, distance: View.distance, angles: View.angles, focal: View.focal, hidden: [...A.hidden], locked: [...A.locked] }; return doc; };
+const withView = doc => { doc.scene.timeline.current = S.frame; doc.view = { target: View.target, distance: View.distance, angles: View.angles, focal: View.focal, hidden: [...A.hidden], locked: [...A.locked], closed: [...A.closed] }; return doc; };
 const waiting = new Map(), savedInfo = new Map();
 // After saving: takes over the new name and the new places of packed files.
 function saved(r, at, say = `Saved ${baseName(r.path)} (${bytes(r.bytes)}).`) {

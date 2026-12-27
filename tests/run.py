@@ -394,6 +394,18 @@ def check_timeline():
         now("undo", [1, 80], [60], [1, 120])
         drag(120.4, 100, 30)
         now("dragging the end of the range", [1, 80], [60], [1, 100])
+        # keyframes in the same place take turns
+        page.js("""const k = await import('/channels.js'); k.startCurve('twist' in k.CHANNELS ? 'twist' : 'phi_phase', 0, 90); c.C().power.keys[0].f = 1; c.selectNone(); await rest();""")
+        picked = lambda: page.js("await rest(); return Object.entries(c.C()).map(([n, x]) => [n, x.keys.filter(k => k.s).map(k => k.f)]).filter(x => x[1].length)")
+        turns = []
+        for _ in range(4):
+            drag(1, 1, 40 + 12)
+            turns.append(picked())
+        need(len(turns[0]) == 2 and len(turns[1]) == 1 and len(turns[2]) == 1 and turns[1] != turns[2] and turns[3] == turns[0], f"keyframes on top of each other don't take turns: {turns}")
+        # going back to the start while it plays starts again from there, and it goes on playing
+        went = page.js("""const out = [], wait = ms => new Promise(r => setTimeout(r, ms)); c.setFrame(60); document.querySelector('#t_play').click(); await wait(400); out.push(core.S.frame);
+            document.querySelector('#t_start').click(); await wait(300); out.push(core.S.frame); await wait(400); out.push(core.S.frame); document.querySelector('#t_play').click(); await rest(); return out;""")
+        need(went[0] > 60 and went[1] < 40 and went[1] < went[2] < 60, f"restarting while it plays: {went}")
         page.js("const t = await import('/time.js'); t.setRate(23.976); document.querySelector('#tabs [data-page=config]').click(); await rest();")
         need(page.js("return [...document.querySelectorAll('#panels select')].some(e => e.value === '23.976')"), "Scene Config doesn't show the frame rate")
         bare = page.js("return [...document.querySelectorAll('button, input, select, .row, [role=option]')].filter(e => e.offsetParent && !e.closest('[data-tip], [title], #sketchbox, #view')).map(e => e.id || e.textContent)")
@@ -1497,6 +1509,79 @@ print("hidden", len(spots), sum(look.getValue(tuple(round(x) for x in solid.tran
     need(spots > 200 and seen == 0, f"{seen} of {spots} voxels of hidden lightning are outside the fractal")
     dark, bright = (sum(read_png(os.path.join(d, f"blender_{i}.png"))[3]) for i in (0, 1))
     need(bright > dark * 1.02, f"Blender shows no flashes: {dark} and {bright}")
+    return "also in Blender"
+
+
+def check_effects():
+    """Drip and smoke keep to their box and frames, dissolve, follow their keyframes and show in the app and in Blender."""
+    d = folder("effects")
+    on = ["-r", "64", "--drip=on", "--smoke=on"]
+
+    def sizes(name, *options, frames="1-12", key="drip_bytes"):
+        return [int(r[key]) for r in bake(os.path.join(d, name + "_####.vdb"), "-r", "64", "-f", frames, *options)]
+
+    jobs = {
+        "same": lambda: need(sizes("a", *on) == sizes("b", *on), "the same settings give other drops"),
+        "seed": lambda: need(sizes("c", *on) != sizes("e", *on, "--drip_seed=5"), "another arrangement changes nothing"),
+        "part": lambda: (lambda x: need(x[0] == x[3] == x[-1] and max(x[5:14]) > 2 * x[0], f"drops outside their frames: {x}"))(sizes("f", "--drip=on", "--drip_frames=6-10", "--drip_dissolve=0.2", "--drip_every=3", frames="1-24")),
+        "keys": lambda: (lambda x: need(x[-1] > 3 * x[0], f"the smoke doesn't follow its keyframes: {x}"))(sizes("g", "--smoke=on", "--smoke_amount=keys(1 0, 12 3)", key="smoke_bytes")),
+        "rate": lambda: (lambda x: need(sum(x[10:]) > 2 * sum(x[:10]), f"the lightning doesn't follow its keyframes: {x}"))(sizes("h", "--lightning=on", "--lightning_rate=keys(1 0, 20 6)", frames="1-20", key="lightning_bytes")),
+        "several": lambda: need(all(x > 1000 for x in sizes("i", "--drip=on", "--drip3=on", "--drip3_axis=+x", frames="4", key="drip3_bytes")), "the third drip effect is empty"),
+    }
+    for bad in ("--drip_axis=down", "--drip_every=0", "--smoke_noise=2", "--smoke_dissolve=0", "--smoke_frames=x", "--drip_size=keys(1 0.1, 12 5)", "--smoke13=on"):
+        jobs[bad] = lambda bad=bad: need((lambda p: p.returncode != 0 and re.search("drip|smoke", p.stdout + p.stderr))(run(EXE, "bake", "--no-color", "-q", *on, "-f", "1-12", bad, "-o", os.path.join(d, "bad_####.vdb"), ok=False)), f"{bad} was accepted")
+
+    # The estimate knows which frames take the longest.
+    def costs():
+        p = run(EXE, "bake", "--no-color", "--events", "--estimate", "-r", "256", "-f", "1-30", "--iterations=keys(1 4, 15 60, 30 4)", "-o", os.path.join(d, "cost_####.vdb"))
+        e = next(json.loads(l[1:]) for l in p.stdout.splitlines() if l.startswith('@') and '"costs"' in l)["costs"]
+        s = e["seconds"]
+        need(len(s) == 30 and e["first"] == 1 and 9 <= s.index(max(s)) <= 19 and max(s) > 1.5 * s[0], f"the wrong frames are said to take the longest: {e}")
+
+    # The app draws them by itself: the volume here has none in it.
+    def picture(name, settings):
+        file, out = os.path.join(d, name + ".quasi"), folder("effects/" + name)
+        project(file, volume(), lambda s: (s["volumes"][0].update(id="fractal"), s["timeline"].update(start=1, end=60)))
+        with zipfile.ZipFile(file) as z:
+            doc = json.loads(z.read("project.json"))
+        doc["fractal"] = {"settings": settings}
+        with zipfile.ZipFile(file, "w") as z:
+            z.writestr("project.json", json.dumps(doc))
+        return read_png(os.path.join(out, render(file, out, "--device", "cpu", "--frames", "30")[0]))[3]
+
+    looks = {"plain": {}, "drip": {"drip": True, "drip_size": "0.3", "drip_points": "30"}, "smoke": {"smoke": "on", "smoke_amount": "keys(1 1, 60 9)", "smoke_sources": "200"}, "none": {"smoke": "on", "smoke_amount": "0"}}
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        done = [pool.submit(f) for f in (*jobs.values(), costs)]
+        seen = dict(zip(looks, pool.map(lambda n: picture(n, looks[n]), looks)))
+        for f in done:
+            f.result()
+    far = {n: sum(abs(x - y) for x, y in zip(seen[n], seen["plain"])) / len(seen[n]) for n in looks}
+    need(far["drip"] > 1 and far["smoke"] > 2 and far["none"] < 0.5, f"the effects aren't seen: {far}")
+
+    blender = os.environ.get("BLENDER") or shutil.which("blender") or "/Applications/Blender.app/Contents/MacOS/Blender"
+    if not os.path.exists(blender):
+        return "Blender isn't here to look at them"
+    baked = os.path.join(d, "still.vdb")
+    bake(baked, *on, "--report=off", "--drip_extend=0.5", "--smoke_extend=0.25")
+    script = os.path.join(d, "look.py")
+    with open(script, "w", encoding="utf8") as f:
+        f.write(f"""import bpy, sys, json, openvdb
+sys.path.insert(0, {os.path.join(ROOT, "integrations", "blender", "quasivol_studio")!r})
+import build
+data = json.load(open({project_json(os.path.join(d, "blender.json"), baked, ["drip", "smoke"])!r}))
+data["scene"]["lightning"]["settings"] = {{"drip": True, "smoke": "on", "lightning": "on"}}
+print("notes", build.build(bpy.context.scene, data["scene"], frame=1))
+print("volumes", sorted(v.name for v in bpy.data.volumes))
+solid, drip, smoke = (openvdb.read({baked!r}, n) for n in ("density", "drip", "smoke"))
+box = lambda g: [[g.transform.indexToWorld(p)[i] for p in g.evalActiveVoxelBoundingBox()] for i in range(3)]
+s, a, b = box(solid), box(drip), box(smoke)
+side = max(h - l for l, h in s)
+print("boxes", (s[2][0] - a[2][0]) / side, (a[2][1] - s[2][1]) / side, max(max(s[i][0] - b[i][0], b[i][1] - s[i][1]) for i in range(3)) / side)
+""")
+    said = run(blender, "--background", "--factory-startup", "--python-exit-code", "1", "--python", script).stdout
+    need("Drip" in said and "Smoke" in said and "lightning isn't in the baked files" in said, said[-800:])
+    below, above, around = map(float, re.search(r"boxes (\S+) (\S+) (\S+)", said).groups())
+    need(0.1 < below < 0.52 and above < 0.03 and 0.05 < around < 0.27, f"the drops or the smoke leave their box: {below}, {above}, {around}")
     return "also in Blender"
 
 

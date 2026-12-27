@@ -129,7 +129,7 @@ def load_project(path, folder):
         v["path"] = real(v.get("path", ""))
     scene["environment"]["hdriPath"] = real(scene["environment"].get("hdriPath", ""))
     f = doc.get("fractal") or {}
-    scene["lightning"] = {"settings": f.get("settings") or {}, "baked": bool((f.get("baked") or {}).get("lightning"))}
+    scene["lightning"] = {"settings": f.get("settings") or {}, "baked": baked_effects((f.get("baked") or {}).get("lightning"))}
     return scene
 
 
@@ -246,27 +246,56 @@ def set_frame_rate(fps):
     return "Maya has no frame rate of %g; the scene keeps its own" % round(fps, 3)
 
 
-def lightning_effects(settings):
-    """[(grid, color)] of the lightning effects that are switched on: "lightning", "lightning2", ..."""
+EFFECT_COLORS = {"lightning": "0.55 0.72 1", "drip": "1 1 1", "smoke": "0.8 0.8 0.82"}
+
+
+def baked_effects(key):
+    """The grids of the effects that are in the baked files, from what the project notes about its bake."""
+    try:
+        return [k for k, v in json.loads(key)[0] if v == "on" and re.fullmatch(r"(lightning|drip|smoke)\d*", k)]
+    except (ValueError, TypeError, IndexError):
+        return []
+
+
+def switched_on(settings):
+    """[(kind, grid, color)] of the effects that are switched on; the grids are called "drip", "drip2", ..."""
     found = []
-    for n in range(1, 13):
-        name = "lightning" + (str(n) if n > 1 else "")
-        if settings.get(name) in (True, "on"):
-            color = [float(x) for x in str(settings.get(name + "_color") or "0.55 0.72 1").split()]
-            found.append((name, color if len(color) == 3 else [1.0, 1.0, 1.0]))
+    for kind, usual in EFFECT_COLORS.items():
+        for n in range(1, 13):
+            name = kind + (str(n) if n > 1 else "")
+            if settings.get(name) in (True, "on"):
+                color = [float(x) for x in str(settings.get(name + "_color") or usual).split()]
+                found.append((kind, name, color if len(color) == 3 else [1.0, 1.0, 1.0]))
     return found
 
 
-def lightning(scene, notes):
-    """The flashes: the fractal's files once more for each effect, shining where its grid says so."""
+def missing_effects(names, notes):
+    if names:
+        notes.append("%s %s in the baked files; bake again to have %s here" % (" and ".join(names), "isn't" if len(names) == 1 else "aren't", "it" if len(names) == 1 else "them"))
+
+
+def effects(scene, notes):
+    """The in-house effects: the fractal's files once more for each, with a material for its grid."""
     l, fractal = scene.get("lightning") or {}, next((v for v in scene["volumes"] if v.get("id") == "fractal"), None)
-    effects = lightning_effects(l.get("settings") or {})
-    if not effects or not fractal:
+    if not fractal:
         return []
-    if not l.get("baked"):
-        notes.append("the lightning isn't in the baked files; bake again with lightning switched on")
-        return []
-    return [dict(fractal, id=grid, name=("Lightning " + grid[9:]).strip(), glow={"grid": grid, "color": color}) for grid, color in effects]
+    found, missing, there = [], [], l.get("baked")
+    for kind, grid, color in switched_on(l.get("settings") or {}):
+        if there and (not isinstance(there, list) or grid in there):
+            found.append(dict(fractal, id=grid, name=(kind.capitalize() + " " + grid[len(kind):]).strip(), effect=(kind, grid, color)))
+        else:
+            missing.append(grid)
+    missing_effects(missing, notes)
+    return found
+
+
+def effect_material(kind, grid, color, graph):
+    if kind == "drip":  # the same stuff as the fractal
+        material, more = simple_material(graph)
+        return dict(material, grid=grid if material["grid"] == "density" else material["grid"]), []
+    if kind == "smoke":
+        return {"grid": grid, "density": 10.0, "color": color, "anisotropy": 0.0, "strength": 0.0, "emission": [1.0] * 3}, []
+    return {"grid": grid, "density": 0.0, "color": [0.0] * 3, "anisotropy": 0.0, "strength": 1.0, "emission": color}, []
 
 
 def import_scene(scene, name="QuasiVol"):
@@ -275,7 +304,7 @@ def import_scene(scene, name="QuasiVol"):
         cmds.loadPlugin("mtoa")
     notes, mode = [n for n in [set_frame_rate(scene["timeline"]["fps"])] if n], scene["timeline"]["interpolation"]
     top = cmds.group(empty=True, name=name)
-    for v in scene["volumes"] + lightning(scene, notes):
+    for v in scene["volumes"] + effects(scene, notes):
         if not v.get("path"):
             continue
         path, first = sequence(v["path"])
@@ -293,8 +322,9 @@ def import_scene(scene, name="QuasiVol"):
             cmds.setAttr(inner + ".translate", *[-a for a in origin], type="double3")
             holder = inner
         shape = cmds.createNode("aiVolume", name=node + "Shape", parent=holder)
-        glow = v.get("glow")
-        material, more = ({"grid": glow["grid"], "density": 0.0, "color": [0.0] * 3, "anisotropy": 0.0, "strength": 1.0, "emission": glow["color"]}, []) if glow else simple_material(v["graph"])
+        effect = v.get("effect")
+        glow = bool(effect) and effect[0] == "lightning"
+        material, more = effect_material(*effect, graph=v["graph"]) if effect else simple_material(v["graph"])
         notes += ["%s: %s" % (v["name"], n) for n in more]
         set_values(shape, {"filename": path, "grids": material["grid"]})
         if first is not None:

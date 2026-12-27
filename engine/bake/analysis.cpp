@@ -9,6 +9,7 @@
 #include <mutex>
 
 #include "common.h"
+#include "draw_effects.h"
 #include "fractal.h"
 #include "vdb.h"
 
@@ -199,11 +200,12 @@ namespace {
 struct TrialResult {
   bool ok = false;
   double seconds = 0, iterations = 0;
+  double effectSeconds = 0, effectBytes = 0;  // these have voxels of their own, so they don't grow with the volume
   std::vector<double> leaves, tiles, active, bufBytes, nodes4;
 };
 
 // Bakes the same shape with fewer voxels and keeps only the counts. Two of these show how everything grows.
-TrialResult runTrial(ThreadPool& pool, const FrameParams& fp, const VolumeGeometry& geo, int fullRes, int res) {
+TrialResult runTrial(ThreadPool& pool, const FrameParams& fp, const VolumeGeometry& geo, int fullRes, int res, bool effects = false) {
   TrialResult tr;
   VolumeGeometry g = geo;
   g.h = geo.h * double(fullRes) / double(res);
@@ -230,6 +232,13 @@ TrialResult runTrial(ThreadPool& pool, const FrameParams& fp, const VolumeGeomet
     tr.active.push_back(double(go.stats.activeVoxels));
     tr.bufBytes.push_back(double(go.buffers.size()));
     tr.nodes4.push_back(double(go.stats.nodes4));
+  }
+  if (effects) {
+    const size_t own = grids.size();
+    const double t1 = nowSeconds();
+    addEffects(fp, g, fp.half, fp.zip ? fp.zipLevel : 0, grids);
+    tr.effectSeconds = grids.size() > own ? nowSeconds() - t1 : 0;
+    for (size_t i = own; i < grids.size(); ++i) tr.effectBytes += double(grids[i].buffers.size()) + double(grids[i].stats.leaves) * 64;
   }
   tr.ok = true;
   return tr;
@@ -265,7 +274,7 @@ Estimate estimateFrame(ThreadPool& pool, const FrameParams& fp, const VolumeGeom
     if (!b.ok || g_interrupted.load()) return est;
   }
   if (status) status(sfmt("trial render at %d voxels", r2));
-  const TrialResult c = runTrial(pool, fp, geo, N, r2);
+  const TrialResult c = runTrial(pool, fp, geo, N, r2, true);
   if (!c.ok || g_interrupted.load()) return est;
   est.trialSeconds = nowSeconds() - t0;
   est.trialRes[0] = r1;
@@ -329,7 +338,9 @@ Estimate estimateFrame(ThreadPool& pool, const FrameParams& fp, const VolumeGeom
   est.iterations = c.iterations * std::pow(s, Dw);
   const double rate = c.iterations / std::max(1e-3, c.seconds);
   // Plus writing the file and the fixed per-frame setup.
-  est.seconds = est.iterations / std::max(1.0, rate) + est.fileBytes / 2e9 + 0.01;
+  est.fileBytes += c.effectBytes;
+  est.effectSeconds = c.effectSeconds;
+  est.seconds = est.iterations / std::max(1.0, rate) + est.fileBytes / 2e9 + 0.01 + c.effectSeconds;
   // Leaf data stays in RAM (4 MB chunks) until it is copied into the file,
   // up to memory_limit; beyond that it goes to a temporary file.
   const double inFlight = std::min(est.fileBytes, fp.memoryLimitGB * 1e9) + double(G) * 4e6;
@@ -340,6 +351,11 @@ Estimate estimateFrame(ThreadPool& pool, const FrameParams& fp, const VolumeGeom
   est.blenderBytes = blender;
   est.valid = true;
   return est;
+}
+
+double quickCost(ThreadPool& pool, const FrameParams& fp, const VolumeGeometry& geo, int size) {
+  const TrialResult t = runTrial(pool, fp, geo, geo.maxDim(), size > 0 ? size : std::clamp(geo.maxDim() / 4, 24, 56), size > 0);
+  return t.ok ? std::max(1.0, t.iterations) : 0;
 }
 
 }  // namespace mb

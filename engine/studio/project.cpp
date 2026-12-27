@@ -98,7 +98,7 @@ Json projectFiles(const Json& given) {
   std::set<std::string> seen;
   eachPath(doc, [&](Json& h, const char* key, bool volume) {
     const std::string p = h[key].string("");
-    if (p.empty() || p.rfind("lightning:", 0) == 0 || !seen.insert(p).second) return;
+    if (p.empty() || p.rfind("effect:", 0) == 0 || !seen.insert(p).second) return;
     const std::string name = volume ? h["name"].string(fileName(p)) : fileName(p);
     if (!volume) return add("images", name, p, double(fileSize(p)), 1, !isPacked(p) && !exists(p));
     try {

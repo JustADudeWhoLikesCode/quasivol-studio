@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#include "../bake/params.h"
+#include "../bake/draw_effects.h"
 #include "../render/device.h"
 #include "../studio/scene.h"
 #include "vt_core.h"
@@ -62,7 +62,7 @@ int64_t frameNumber(const std::string& name);
 
 class FrameSource {
  public:
-  // "lightning:{…}" is drawn when it is asked for: the flashes of the settings, around the volume named in it.
+  // "effect:{…}" is drawn when it is asked for: an in-house effect with its settings, on the volume named in it.
   // "file.vdb", "folder", "folder/name_####.vdb", "file.zip", or "project.quasi::volumes/1/"
   explicit FrameSource(const std::string& path);
   std::string summary;
@@ -87,18 +87,14 @@ class FrameSource {
   std::shared_ptr<ZipArchive> archive(const std::string& zip, const CancelFlag* c);
   Place resolve(Place p, const CancelFlag* c, int depth = 0);
 
-  // Lightning: its settings, and the space of the volume it belongs to.
+  // An effect: its settings, and the volume it belongs to.
   struct Drawn {
     mb::ParamSet params;
     std::unique_ptr<FrameSource> around;
-    std::string key;  // the volume's frame that `lo` and `hi` are from
-    double lo[3], hi[3];
-    std::unique_ptr<mb::SolidMap> solid;  // only for hidden lightning
-    std::string solidKey;                 // the frame it is from
+    std::string grid;  // its name
   };
-  void openLightning(const std::string& json);
-  mb::LightningEffect measured(int frame, const CancelFlag* c);  // and fills lo and hi
-  void findSolid(int frame, double inset, const CancelFlag* c);
+  void openEffect(const std::string& json);
+  std::shared_ptr<mb::FractalShape> shapeAt(int frame, const CancelFlag* c);  // of the volume around it
   std::unique_ptr<Drawn> drawn_;
 
   std::string path_;

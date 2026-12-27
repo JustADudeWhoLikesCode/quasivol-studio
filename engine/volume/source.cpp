@@ -124,8 +124,8 @@ int ZipArchive::findFile(const std::string& name) const {
 
 // Decides by the path what it is: a file, a folder, a numbered sequence or a ZIP.
 FrameSource::FrameSource(const std::string& path) : path_(path) {
-  if (path.rfind("lightning:", 0) == 0) {
-    openLightning(path.substr(10));
+  if (path.rfind("effect:", 0) == 0) {
+    openEffect(path.substr(7));
     return;
   }
   if (const size_t in = path.find("::"); in != std::string::npos) {
@@ -288,7 +288,7 @@ FrameSource::Place FrameSource::resolve(Place p, const CancelFlag* c, int depth)
 bool FrameSource::stored(int frame, SequenceEnd end, int& out) const {
   if (drawn_) {
     const mb::FrameParams p = drawn_->params.evaluate(frame);
-    return out = frame, !p.lightning.empty() && !p.lightning[0].flashes.empty();
+    return out = frame, (!p.lightning.empty() && !p.lightning[0].flashes.empty()) || (!p.drip.empty() && !p.drip[0].drops.empty()) || (!p.smoke.empty() && !p.smoke[0].breaths.empty());
   }
   const int first = frames.front(), last = frames.back();
   // Holes in a sequence show the frame before them.
@@ -305,10 +305,15 @@ bool FrameSource::stored(int frame, SequenceEnd end, int& out) const {
 std::string FrameSource::contentKey(int f) {
   const std::lock_guard<std::mutex> g(lock_);
   if (drawn_) {
-    // Which flashes there are and how far they have come, for the box they are in.
-    std::string key = path_;
-    for (const mb::Flash& x : measured(f, nullptr).flashes) key += mb::sfmt("|%d %.5g %.5g", x.index, double(x.light), double(x.grown));
-    return key + "|" + drawn_->key;
+    // Frames in which the flashes are equally bright and grown are equal. Drops and smoke move in every frame.
+    int stored = 0;
+    drawn_->around->stored(f, SequenceEnd::hold, stored);
+    const std::string key = path_ + "|" + drawn_->around->contentKey(stored);
+    const mb::FrameParams p = drawn_->params.evaluate(f);
+    if (p.lightning.empty() || drawn_->params.animatedNames().size()) return key + "|" + std::to_string(f);
+    std::string flashes;
+    for (const mb::Flash& x : p.lightning[0].flashes) flashes += mb::sfmt("|%d %.5g %.5g", x.index, double(x.light), double(x.grown));
+    return key + flashes;
   }
   const Place p = resolve(places_.at(f), nullptr);
   if (p.file.empty()) {
@@ -325,9 +330,10 @@ std::string FrameSource::contentKey(int f) {
 BlobRef FrameSource::open(int f, const CancelFlag* c) {
   if (drawn_) {
     const std::lock_guard<std::mutex> g(lock_);
-    const mb::LightningEffect l = measured(f, c);
-    if (l.settings.hidden) findSolid(f, l.settings.inset, c);
-    return Blob::own(mb::flashesFile(l.settings, l.flashes, drawn_->lo, drawn_->hi, l.settings.hidden ? drawn_->solid.get() : nullptr));
+    // One at a time works on the shape of a fractal; the others find it finished.
+    static std::mutex drawing;
+    const std::lock_guard<std::mutex> one(drawing);
+    return Blob::own(mb::effectsFile(drawn_->params.evaluate(f), *shapeAt(f, c)));
   }
   std::shared_ptr<ZipArchive> a;
   Place p;
@@ -348,80 +354,86 @@ uint64_t FrameSource::bytes(int stored) const {
   return e < 0 ? 0 : outer_->entries[size_t(e)].size;
 }
 std::string FrameSource::frameName(int f) const {
-  if (drawn_) return "lightning";
+  if (drawn_) return drawn_->grid;
   const Place& p = places_.at(f);
   return fileName(p.file.empty() ? p.entry : p.file);
 }
 
-// ------------------------------------------------------------------ lightning
+// ------------------------------------------------------------------ effects
 
-static bool isLightning(const std::string& grid) { return grid.rfind("lightning", 0) == 0; }
+static bool isEffect(const std::string& grid) {
+  mb::EffectKind kind;
+  int number;
+  std::string setting;
+  return mb::isEffect(grid, kind, number, setting);
+}
 
-// {"around": the volume's path, "settings": {"lightning": "on", ...}, "frames": "1-48"}
-void FrameSource::openLightning(const std::string& text) {
+// {"around": the volume's path, "settings": {"drip": "on", ...}, "frames": "1-48"}
+void FrameSource::openEffect(const std::string& text) {
   Json j;
   std::string err;
-  if (!Json::parse(text, j, err)) throw Error("The settings of the lightning can't be read.");
+  if (!Json::parse(text, j, err)) throw Error("The settings of the effect can't be read.");
   drawn_ = std::make_unique<Drawn>();
   auto set = [&](const std::string& name, const std::string& value) {
-    if (!drawn_->params.set(name, value, mb::ParamSet::kCommandLine, err)) throw Error("Lightning: " + err);
+    if (!drawn_->params.set(name, value, mb::ParamSet::kCommandLine, err)) throw Error("Effect: " + err);
   };
   set("frames", j["frames"].string("1"));
   for (const auto& [k, v] : j["settings"].members())
-    if (k.rfind("lightning", 0) == 0) set(k, v.isString() ? v.string() : v.dump());
-  if (!drawn_->params.finalize(err)) throw Error("Lightning: " + err);
+    if (isEffect(k)) set(k, v.isString() ? v.string() : v.dump());
+  if (!drawn_->params.finalize(err)) throw Error("Effect: " + err);
   drawn_->around = std::make_unique<FrameSource>(j["around"].string());
   frames = {drawn_->params.frameStart()};
-  summary = "Lightning";
-}
-// The flashes of a frame, and the box of the fractal they belong to.
-mb::LightningEffect FrameSource::measured(int frame, const CancelFlag* c) {
-  Drawn& d = *drawn_;
-  int stored = 0;
-  d.around->stored(frame, SequenceEnd::hold, stored);
-  if (const std::string key = d.around->contentKey(stored); key != d.key) {
-    const VdbFile file(d.around->open(stored, c));
-    d.key.clear();
-    for (const VTGridInfo& g : file.grids) {
-      if (!g.hasBBox || isLightning(g.name)) continue;
-      const Affine m = Affine::from(g.indexToWorld);
-      const double3 a = m.point(d3(g.bboxMin[0], g.bboxMin[1], g.bboxMin[2])), b = m.point(d3(g.bboxMax[0], g.bboxMax[1], g.bboxMax[2]));
-      for (int i = 0; i < 3; i++) d.lo[i] = std::min(a[i], b[i]), d.hi[i] = std::max(a[i], b[i]);
-      d.key = key;
-      break;
-    }
-    if (d.key.empty()) throw Error("The size of the volume with the lightning is unknown.");
-  }
-  const mb::FrameParams p = d.params.evaluate(frame);
-  return p.lightning.empty() ? mb::LightningEffect{} : p.lightning[0];
+  const std::vector<std::string> names = mb::effectNames(drawn_->params.evaluate(frames[0]));
+  drawn_->grid = names.empty() ? "effect" : names[0];
+  summary = drawn_->grid, summary[0] = char(std::toupper(summary[0]));
 }
 
-// Where the fractal is filled at a frame, so that hidden lightning can stay inside.
-void FrameSource::findSolid(int frame, double inset, const CancelFlag* c) {
-  Drawn& d = *drawn_;
-  if (d.solid && d.solidKey == d.key) return;
+// The fractal at a frame: its box, and where it is filled. The last few are kept for all effects, so that
+// trying out their settings doesn't load the volume again.
+std::shared_ptr<mb::FractalShape> FrameSource::shapeAt(int frame, const CancelFlag* c) {
+  FrameSource& around = *drawn_->around;
   int stored = 0;
-  d.around->stored(frame, SequenceEnd::hold, stored);
-  const VdbFile file(d.around->open(stored, c));
-  // The same grid that gave the box.
-  int index = 0;
-  while (index < int(file.grids.size()) && (!file.grids[size_t(index)].hasBBox || isLightning(file.grids[size_t(index)].name))) index++;
-  if (index == int(file.grids.size()) || file.grids[size_t(index)].channels != 1) return;
-  struct Loaded : VTGridData {
-    Loaded() : VTGridData{} {}
-    ~Loaded() { vt_grid_free(this); }
-  } data;
-  char err[VT_ERR_LEN] = "";
-  if (!vt_grid_load(file.handle(), index, 0, VT_PRECISION_AUTO, size_t(512) << 20, cpuCount(), c ? &c->value : nullptr, [](void*, double) {}, nullptr, &data, err)) {
-    checkCancel(c);
-    throw Error(err);
+  around.stored(frame, SequenceEnd::hold, stored);
+  static std::vector<std::pair<std::string, std::shared_ptr<mb::FractalShape>>> kept;  // open() lets in one at a time
+  const std::string key = around.contentKey(stored);
+  auto it = std::find_if(kept.begin(), kept.end(), [&](const auto& k) { return k.first == key; });
+  std::shared_ptr<mb::FractalShape> shape;
+  if (it != kept.end()) {
+    shape = it->second;
+    kept.erase(it);
+  } else {
+    shape = std::make_shared<mb::FractalShape>();
+    const VdbFile file(around.open(stored, c));
+    const auto g = std::find_if(file.grids.begin(), file.grids.end(), [](const VTGridInfo& x) { return x.hasBBox && !isEffect(x.name); });
+    if (g == file.grids.end()) throw Error("The size of the volume with the effect is unknown.");
+    const Affine m = Affine::from(g->indexToWorld);
+    const double3 a = m.point(d3(g->bboxMin[0], g->bboxMin[1], g->bboxMin[2])), b = m.point(d3(g->bboxMax[0], g->bboxMax[1], g->bboxMax[2]));
+    for (int i = 0; i < 3; i++) shape->lo[i] = std::min(a[i], b[i]), shape->hi[i] = std::max(a[i], b[i]);
   }
-  const Affine in = Affine::from(file.grids[size_t(index)].indexToWorld).inverse();
-  d.solid = std::make_unique<mb::SolidMap>(d.lo, d.hi, inset, [&](const double p[3]) {
-    const double3 v = in.point(d3(p[0], p[1], p[2]));
-    return std::fabs(vt_grid_value(&data, int(std::lround(v.x)), int(std::lround(v.y)), int(std::lround(v.z))) - data.background) > 1e-6f;
-  });
-  d.solidKey = d.key;
+  shape->look = [&around, stored, c]() -> mb::Filled {
+    const VdbFile file(around.open(stored, c));
+    // The same grid that gave the box.
+    int index = 0;
+    while (index < int(file.grids.size()) && (!file.grids[size_t(index)].hasBBox || isEffect(file.grids[size_t(index)].name))) index++;
+    if (index == int(file.grids.size()) || file.grids[size_t(index)].channels != 1) return [](const double[3]) { return false; };
+    struct Loaded : VTGridData {
+      Loaded() : VTGridData{} {}
+      ~Loaded() { vt_grid_free(this); }
+    };
+    auto data = std::make_shared<Loaded>();
+    char err[VT_ERR_LEN] = "";
+    if (!vt_grid_load(file.handle(), index, 0, VT_PRECISION_AUTO, size_t(512) << 20, cpuCount(), c ? &c->value : nullptr, [](void*, double) {}, nullptr, data.get(), err)) {
+      checkCancel(c);
+      throw Error(err);
+    }
+    return [data, in = Affine::from(file.grids[size_t(index)].indexToWorld).inverse()](const double p[3]) {
+      const double3 v = in.point(d3(p[0], p[1], p[2]));
+      return std::fabs(vt_grid_value(data.get(), int(std::lround(v.x)), int(std::lround(v.y)), int(std::lround(v.z))) - data->background) > 1e-6f;
+    };
+  };
+  kept.push_back({key, shape});
+  if (kept.size() > 12) kept.erase(kept.begin());
+  return shape;
 }
 
 // ------------------------------------------------------------------ VDB

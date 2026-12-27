@@ -2,7 +2,7 @@
 import { KEY_COLOR, S, $, h, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast, saveState } from "./core.js";
 import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves, put, setAnimated } from "./channels.js";
 import { allPanels } from "./controls.js";
-import { hasLightning, lightnings } from "./lightning.js";
+import { hasEffects, effectCount } from "./effects.js";
 import { initGraph, refreshGraph, fitView, graphModal, graphReady } from "./graph.js";
 import { initSketch, drawSketch, lookFrom } from "./sketch.js";
 import { View, initViewport, update, frames, frameSelected, toggleCamera, overlay, viewModal, selected, isBaked } from "./viewport.js";
@@ -56,7 +56,7 @@ on("loaded", () => { borrowed = S.page === "render"; if (borrowed) View.camera =
 const MAKERS = { fractal: fractalPanels, code: codePanels, bake: bakePanels, scene: scenePanels, shading: shadingPanels, render: renderPanels, config: configPanels };
 // Makes the side panel anew, if the page or the selection changed. Panels stay open or closed as they were.
 function buildPanels() {
-  const s = selected(), place = S.config ? "config" : S.page, key = [place, S.selection, s && s.kind, s && s.o.kind, S.project, lightnings().length].join();
+  const s = selected(), place = S.config ? "config" : S.page, key = [place, S.selection, s && s.kind, s && s.o.kind, S.project, effectCount()].join();
   if (key === shape) return;
   shape = key;
   for (const p of allPanels(panels)) opened[S.lastPage + (p.as || p.title)] = p.el.open;
@@ -104,7 +104,7 @@ on("change", () => {
   $("sketchbox").classList.toggle("hidden", !sketch); $("view").classList.toggle("hidden", sketch);
   $("graphdock").classList.toggle("hidden", !graph); $("nodes").classList.toggle("hidden", !nodes); $("tldock").classList.toggle("hidden", !line);
   for (const id of ["dock", "splitter"]) $(id).classList.toggle("off", !graph && !nodes && !line);
-  const moves = isAnim() || hasLightning() || !onShape(), count = isAnim() ? CHANS.filter(isMoving).length : 0;
+  const moves = isAnim() || hasEffects() || !onShape(), count = isAnim() ? CHANS.filter(isMoving).length : 0;
   for (const b of $("editors").querySelectorAll("button")) b.setAttribute("aria-expanded", b.dataset.v === open);
   $("ed_count").textContent = count || ""; tip($("ed_count"), count === 1 ? "One setting moves" : `${count} settings move`);
   $("ed_hint").textContent = !open && !count && !moves && S.page === "fractal" ? "Make any setting move over time" : "";
@@ -178,21 +178,25 @@ function keyFrames() {
   if (onShape()) for (const c of Object.values(C())) for (const k of c.keys) all.add(Math.round(k.f));
   return [...all];
 }
-let t0 = 0, f0 = 1;
+let t0 = 0, f0 = 1, shown = 0;  // when and where it started, and the frame that playing showed last
 function play(yes) {
   const [a, b] = frameRange();
   playing = yes && b > a; t0 = performance.now(); f0 = Math.min(Math.max(S.frame, a), b);
   if (playing && T().playback === "once" && f0 === b) f0 = a;
+  shown = S.frame;
   if (playing) requestAnimationFrame(tick);
   refresh();
 }
 // One moment of playback.
 function tick(now) {
   if (!playing) return;
-  const [a, b] = frameRange(), n = b - a + 1, how = T().playback, gone = Math.max(0, f0 - a + Math.floor((now - t0) / 1000 * rate() * (T().speed || 1)));
+  const [a, b] = frameRange(), n = b - a + 1, how = T().playback;
+  // Somebody went to another frame meanwhile, such as back to the start: it plays on from there.
+  if (S.frame !== shown) { f0 = shown = Math.min(Math.max(S.frame, a), b); t0 = now; }
+  const gone = Math.max(0, f0 - a + Math.floor((now - t0) / 1000 * rate() * (T().speed || 1)));
   if (n < 2) return play(false);
   const turn = 2 * n - 2, f = a + (how === "once" ? Math.min(gone, n - 1) : how === "bounce" ? (gone % turn < n ? gone % turn : turn - gone % turn) : gone % n);
-  if (f !== S.frame) { S.frame = f; refresh(); }
+  if (f !== S.frame) { S.frame = shown = f; refresh(); }
   if (how === "once" && f === b) return play(false);
   requestAnimationFrame(tick);
 }

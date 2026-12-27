@@ -4,6 +4,8 @@
 use Z as the up axis, the same rotation order and nearly the same material nodes.
 """
 
+import copy
+import json
 import math
 import os
 import re
@@ -451,30 +453,61 @@ def set_output(scene, s, frame):
     view.exposure, view.gamma = o["exposure"], o["gamma"]
 
 
-def lightning_effects(settings):
-    """[(grid, color)] of the lightning effects that are switched on: "lightning", "lightning2", ..."""
+EFFECT_COLORS = {"lightning": "0.55 0.72 1", "drip": "1 1 1", "smoke": "0.8 0.8 0.82"}
+
+
+def baked_effects(key):
+    """The grids of the effects that are in the baked files, from what the project notes about its bake."""
+    try:
+        return [k for k, v in json.loads(key)[0] if v == "on" and re.fullmatch(r"(lightning|drip|smoke)\d*", k)]
+    except (ValueError, TypeError, IndexError):
+        return []
+
+
+def switched_on(settings):
+    """[(kind, grid, color)] of the effects that are switched on; the grids are called "drip", "drip2", ..."""
     found = []
-    for n in range(1, 13):
-        name = "lightning" + (str(n) if n > 1 else "")
-        if settings.get(name) in (True, "on"):
-            color = [float(x) for x in str(settings.get(name + "_color") or "0.55 0.72 1").split()]
-            found.append((name, color if len(color) == 3 else [1.0, 1.0, 1.0]))
+    for kind, usual in EFFECT_COLORS.items():
+        for n in range(1, 13):
+            name = kind + (str(n) if n > 1 else "")
+            if settings.get(name) in (True, "on"):
+                color = [float(x) for x in str(settings.get(name + "_color") or usual).split()]
+                found.append((kind, name, color if len(color) == 3 else [1.0, 1.0, 1.0]))
     return found
 
 
-def lightning(data, notes):
-    """The flashes: the fractal's files once more for each effect, with a material that shines where its grid says so."""
+def missing_effects(names, notes):
+    if names:
+        notes.append("%s %s in the baked files; bake again to have %s here" % (" and ".join(names), "isn't" if len(names) == 1 else "aren't", "it" if len(names) == 1 else "them"))
+
+
+def effects(data, notes):
+    """The in-house effects: the fractal's files once more for each, with a material for its grid."""
     l, fractal = data.get("lightning") or {}, next((v for v in data["volumes"] if v.get("id") == "fractal"), None)
-    effects = lightning_effects(l.get("settings") or {})
-    if not effects or not fractal:
-        return []
-    if not l.get("baked"):
-        notes.append("the lightning isn't in the baked files; bake again with lightning switched on")
+    if not fractal:
         return []
     node = lambda i, kind, x, values={}, options={}: {"id": i, "type": kind, "x": x, "y": 0, "values": values, "options": options}
-    links = [{"from": 3, "output": "value", "to": 2, "input": "strength"}, {"from": 2, "output": "shader", "to": 1, "input": "volume"}]
-    return [dict(fractal, id=grid, name=("Lightning " + grid[9:]).strip(), graph={"links": links, "nodes": [
-        node(1, "output", 500), node(2, "emission", 260, {"color": color, "strength": [1]}), node(3, "grid", 0, {}, {"grid": grid})]}) for grid, color in effects]
+    link = lambda a, output, b, key: {"from": a, "output": output, "to": b, "input": key}
+    found, missing, there = [], [], l.get("baked")
+    for kind, grid, color in switched_on(l.get("settings") or {}):
+        if not there or (isinstance(there, list) and grid not in there):
+            missing.append(grid)
+            continue
+        if kind == "lightning":  # shines where the grid says so
+            graph = {"links": [link(3, "value", 2, "strength"), link(2, "shader", 1, "volume")], "nodes": [
+                node(1, "output", 500), node(2, "emission", 260, {"color": color, "strength": [1]}), node(3, "grid", 0, {}, {"grid": grid})]}
+        elif kind == "smoke":
+            graph = {"links": [link(3, "value", 4, "a"), link(4, "value", 2, "density"), link(2, "shader", 1, "volume")], "nodes": [
+                node(1, "output", 700), node(2, "principled", 460, {"color": color, "density": [1], "strength": [0]}), node(3, "grid", 0, {}, {"grid": grid}),
+                node(4, "math", 220, {"a": [1], "b": [10]}, {"op": "Multiply"})]}
+        else:  # the same stuff as the fractal
+            graph = copy.deepcopy(fractal["graph"])
+            for n in graph["nodes"]:
+                if n["type"] == "grid" and n.get("options", {}).get("grid", "density") == "density":
+                    n.setdefault("options", {})["grid"] = grid
+        found.append(dict(fractal, id=grid, name=(kind.capitalize() + " " + grid[len(kind):]).strip(), graph=graph))
+    missing_effects(missing, notes)
+    return found
 
 
 def build(scene, data, frame=None, beside=None, everything=True, collection=None):
@@ -483,7 +516,7 @@ def build(scene, data, frame=None, beside=None, everything=True, collection=None
     mode, fps = data["timeline"]["interpolation"], max(1, data["timeline"]["fps"])
     if collection is None:
         collection = scene.collection
-    for v in data["volumes"] + lightning(data, notes):
+    for v in data["volumes"] + effects(data, notes):
         if v.get("path"):
             add_volume(collection, v, mode, fps, beside, notes)
     if everything:

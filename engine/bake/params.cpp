@@ -27,6 +27,8 @@ const char* gridName(GridKind k) {
     case GRID_ITERATION: return "iteration";
     case GRID_GLOW: return "glow";
     case GRID_LIGHTNING: return "lightning";
+    case GRID_DRIP: return "drip";
+    case GRID_SMOKE: return "smoke";
     default: return "?";
   }
 }
@@ -136,27 +138,63 @@ const std::vector<ParamSpec> kSpecs = {
     // ---------------------------------------------------------------- Lightning
     {"lightning", "", PType::Bool, false, "off", "", "Lightning", "Random flashes of light in and around the fractal, stored as a grid named lightning."},
     {"lightning_shape", "", PType::Choice, false, "bolt", "bolt|point|both", "Lightning", "bolt: branching lightning. point: a round flash. both: some of each."},
-    {"lightning_min", "", PType::Number, false, "20", "", "Lightning", "Brightness of the weakest flashes. 1 looks white."},
-    {"lightning_max", "", PType::Number, false, "80", "", "Lightning", "Brightness of the strongest flashes."},
-    {"lightning_rate", "", PType::Number, false, "0.5", "", "Lightning", "Flashes per frame, also parts of one. Times the number of frames it gives how many there are; each starts at a random frame."},
-    {"lightning_linger", "", PType::Number, false, "6", "", "Lightning", "Frames a flash takes to fade once it is fully there."},
-    {"lightning_point_size", "", PType::Number, false, "0.08", "", "Lightning", "Width of a point, as a part of the volume's longest side."},
-    {"lightning_breaks", "", PType::Integer, false, "12", "", "Lightning", "How often a bolt changes its direction."},
-    {"lightning_branches", "", PType::Integer, false, "5", "", "Lightning", "How many side arms leave a bolt."},
-    {"lightning_straightness", "", PType::Number, false, "0.5", "", "Lightning", "1: a bolt stays on its axis. 0: it wanders far from it."},
-    {"lightning_length", "", PType::Number, false, "0.6", "", "Lightning", "Length of a bolt, as a part of the volume's longest side."},
-    {"lightning_growth", "", PType::Number, false, "0.3", "", "Lightning", "How much of that side a bolt grows in one frame."},
-    {"lightning_width", "", PType::Number, false, "0.008", "", "Lightning", "Thickness of a bolt where it starts, as a part of that side."},
-    {"lightning_taper", "", PType::Number, false, "0.65", "", "Lightning", "How much thinner a bolt is at its end. 0: the same all along, 1: it ends in a point."},
-    {"lightning_flicker", "", PType::Number, false, "0.3", "", "Lightning", "How much the brightness changes from frame to frame, 0 to 1."},
-    {"lightning_area", "", PType::Number, false, "0.85", "", "Lightning", "How far from the middle flashes start. 1 reaches the sides of the volume."},
-    {"lightning_hollow", "", PType::Number, false, "0.7", "", "Lightning", "The inner part where none start, 0 to 1. The inside of a fractal is mostly solid and would hide them."},
+    {"lightning_min", "", PType::Number, true, "20", "", "Lightning", "Brightness of the weakest flashes. 1 looks white."},
+    {"lightning_max", "", PType::Number, true, "80", "", "Lightning", "Brightness of the strongest flashes."},
+    {"lightning_rate", "", PType::Number, true, "0.5", "", "Lightning", "Flashes per frame, also parts of one. Times the number of frames it gives how many there are; each starts at a random frame."},
+    {"lightning_linger", "", PType::Number, true, "6", "", "Lightning", "Frames a flash takes to fade once it is fully there."},
+    {"lightning_point_size", "", PType::Number, true, "0.08", "", "Lightning", "Width of a point, as a part of the volume's longest side."},
+    {"lightning_breaks", "", PType::Integer, true, "12", "", "Lightning", "How often a bolt changes its direction."},
+    {"lightning_branches", "", PType::Integer, true, "5", "", "Lightning", "How many side arms leave a bolt."},
+    {"lightning_straightness", "", PType::Number, true, "0.5", "", "Lightning", "1: a bolt stays on its axis. 0: it wanders far from it."},
+    {"lightning_length", "", PType::Number, true, "0.6", "", "Lightning", "Length of a bolt, as a part of the volume's longest side."},
+    {"lightning_growth", "", PType::Number, true, "0.3", "", "Lightning", "How much of that side a bolt grows in one frame."},
+    {"lightning_width", "", PType::Number, true, "0.008", "", "Lightning", "Thickness of a bolt where it starts, as a part of that side."},
+    {"lightning_taper", "", PType::Number, true, "0.65", "", "Lightning", "How much thinner a bolt is at its end. 0: the same all along, 1: it ends in a point."},
+    {"lightning_flicker", "", PType::Number, true, "0.3", "", "Lightning", "How much the brightness changes from frame to frame, 0 to 1."},
+    {"lightning_area", "", PType::Number, true, "0.85", "", "Lightning", "How far from the middle flashes start. 1 reaches the sides of the volume."},
+    {"lightning_hollow", "", PType::Number, true, "0.7", "", "Lightning", "The inner part where none start, 0 to 1. The inside of a fractal is mostly solid and would hide them."},
     {"lightning_hidden", "", PType::Bool, false, "off", "", "Lightning", "Keeps all flashes inside the fractal, so that they shine through it from within."},
-    {"lightning_inset", "", PType::Number, false, "0.03", "", "Lightning", "With lightning_hidden: how far below the surface they stay, as a part of the volume's longest side."},
+    {"lightning_inset", "", PType::Number, true, "0.03", "", "Lightning", "With lightning_hidden: how far below the surface they stay, as a part of the volume's longest side."},
     {"lightning_frames", "", PType::Text, false, "", "", "Lightning", "The part of the animation with flashes, such as 20-60. Empty: all of it."},
     {"lightning_color", "", PType::Text, false, "0.55 0.72 1", "", "Lightning", "Color of the light: red, green and blue, 1 is full. The file holds only the brightness; the material of this app, Blender and Maya adds the color."},
     {"lightning_seed", "", PType::Integer, false, "1", "", "Lightning", "Another number, other flashes."},
     {"lightning_detail", "", PType::Integer, false, "256", "", "Lightning", "Voxels of the lightning grid along the longest side. It has its own voxels, so it stays small in large bakes."},
+
+    // ---------------------------------------------------------------- Drip
+    {"drip", "", PType::Bool, false, "off", "", "Drip", "The fractal melts and drips along an axis. Stored as a grid named drip."},
+    {"drip_axis", "", PType::Choice, false, "-z", "-z|+z|-x|+x|-y|+y", "Drip", "Where to. -z is down."},
+    {"drip_points", "", PType::Number, true, "12", "", "Drip", "How many places it drips from. With a fraction the last one is growing."},
+    {"drip_spread", "", PType::Number, true, "1", "", "Drip", "0: all from the lowest point. 1: from everywhere on that side."},
+    {"drip_size", "", PType::Number, true, "0.11", "", "Drip", "Width of a drop, as a part of the volume's longest side."},
+    {"drip_vary", "", PType::Number, true, "0.5", "", "Drip", "How much smaller some drops are. 0: all the same."},
+    {"drip_every", "", PType::Number, true, "16", "", "Drip", "Frames from one drop to the next, at each place."},
+    {"drip_stream", "", PType::Number, true, "0.3", "", "Drip", "0: single drops. 1: an unbroken stream. Between them, how long the tails are."},
+    {"drip_speed", "", PType::Number, true, "0.004", "", "Drip", "How far a drop comes in one frame when it leaves, as a part of that side."},
+    {"drip_gravity", "", PType::Number, true, "0.0006", "", "Drip", "How much faster it gets in every frame."},
+    {"drip_dissolve", "", PType::Number, true, "0.012", "", "Drip", "The part of a drop that dissolves in every frame. 0.02: gone after 50 frames. 0: never."},
+    {"drip_extend", "", PType::Number, true, "0.8", "", "Drip", "How much longer the box gets on that side, for the drops to fall into. 1: once more the volume's longest side."},
+    {"drip_wobble", "", PType::Number, true, "0.3", "", "Drip", "How much the way down bends. 0: straight."},
+    {"drip_density", "", PType::Number, true, "1", "", "Drip", "How thick the drops are. The inside of the fractal has 1."},
+    {"drip_frames", "", PType::Text, false, "", "", "Drip", "The part of the animation in which drops leave, such as 20-60. Empty: always."},
+    {"drip_seed", "", PType::Integer, false, "1", "", "Drip", "Another number, other places."},
+    {"drip_detail", "", PType::Integer, false, "256", "", "Drip", "Voxels of the drip grid along the volume's longest side. It has its own voxels."},
+
+    // ---------------------------------------------------------------- Smoke
+    {"smoke", "", PType::Bool, false, "off", "", "Smoke", "Smoke leaves the surface of the fractal, straight outwards. Stored as a grid named smoke."},
+    {"smoke_sources", "", PType::Number, true, "60", "", "Smoke", "How many places on the surface it comes from. With a fraction the last one is growing."},
+    {"smoke_size", "", PType::Number, true, "0.07", "", "Smoke", "Width of the smoke where it leaves, as a part of the volume's longest side."},
+    {"smoke_amount", "", PType::Number, true, "1", "", "Smoke", "How thick the smoke is."},
+    {"smoke_speed", "", PType::Number, true, "0.008", "", "Smoke", "How far it comes in one frame when it leaves, as a part of that side. The air slows it down."},
+    {"smoke_rise", "", PType::Number, true, "0.4", "", "Smoke", "How much it also rises. 0: only straight out of the surface."},
+    {"smoke_growth", "", PType::Number, true, "0.5", "", "Smoke", "How much wider it gets on its way."},
+    {"smoke_dissolve", "", PType::Number, true, "0.04", "", "Smoke", "About the part that dissolves in every frame. 0.04: hardly anything is left after 90 frames."},
+    {"smoke_extend", "", PType::Number, true, "0.4", "", "Smoke", "How much larger the box gets on every side, for the smoke to spread into. 1: the volume's longest side."},
+    {"smoke_noise", "", PType::Number, true, "0.6", "", "Smoke", "How torn and winding the wisps are. 0: smooth."},
+    {"smoke_grain", "", PType::Number, true, "0.12", "", "Smoke", "Size of the noise, as a part of that side."},
+    {"smoke_frames", "", PType::Text, false, "", "", "Smoke", "The part of the animation in which smoke leaves, such as 20-60. Empty: always."},
+    {"smoke_color", "", PType::Text, false, "0.8 0.8 0.82", "", "Smoke", "Color of the smoke: red, green and blue, 1 is full. The file holds only how thick it is."},
+    {"smoke_seed", "", PType::Integer, false, "1", "", "Smoke", "Another number, other places."},
+    {"smoke_detail", "", PType::Integer, false, "144", "", "Smoke", "Voxels of the smoke grid along the volume's longest side. It has its own voxels."},
 
     // ---------------------------------------------------------------- Density
     {"edge", "softness", PType::Number, true, "1", "", "Density",
@@ -231,7 +269,7 @@ const std::vector<ParamSpec> kSpecs = {
      "GB of finished voxel data kept in RAM before it is spilled to a temp file next to the output."},
 };
 
-const char* kGroups[] = {"Fractal", "Mesh", "Lightning", "Density", "Volume", "Output", "Animation", "Performance"};
+const char* kGroups[] = {"Fractal", "Mesh", "Lightning", "Drip", "Smoke", "Density", "Volume", "Output", "Animation", "Performance"};
 
 struct InterpAlias {
   const char* name;
@@ -412,21 +450,34 @@ static const ParamSpec* inputSpec(const std::string& name) {
   return &i->second;
 }
 
-std::string lightningName(int number, const char* setting) {
-  return "lightning" + (number > 1 ? std::to_string(number) : std::string()) + (*setting ? "_" + std::string(setting) : std::string());
+static const char* kEffects[] = {"lightning", "drip", "smoke"};
+std::string effectName(EffectKind kind, int number, const char* setting) {
+  return kEffects[int(kind)] + (number > 1 ? std::to_string(number) : std::string()) + (*setting ? "_" + std::string(setting) : std::string());
 }
-// "lightning3_rate" is a setting like "lightning_rate", for the third effect. 0: not such a name.
-static int lightningNumber(const std::string& name) {
-  int n = 0;
-  size_t i = 9;
-  if (name.rfind("lightning", 0) != 0) return 0;
-  for (; i < name.size() && i < 11 && name[i] >= '0' && name[i] <= '9'; ++i) n = n * 10 + (name[i] - '0');
-  return n >= 2 && n <= kMostLightning && name[9] != '0' && (i == name.size() || name[i] == '_') ? n : 0;
+bool isEffect(const std::string& name, EffectKind& kind, int& number, std::string& setting) {
+  for (int k = 0; k < 3; ++k) {
+    const std::string first = kEffects[k];
+    if (name.rfind(first, 0) != 0) continue;
+    size_t i = first.size();
+    int n = 0;
+    for (; i < name.size() && i < first.size() + 2 && name[i] >= '0' && name[i] <= '9'; ++i) n = n * 10 + (name[i] - '0');
+    const bool counted = i > first.size();
+    if (counted && (n < 2 || n > kMostEffects || name[first.size()] == '0')) continue;
+    if (i < name.size() && name[i] != '_') continue;
+    kind = EffectKind(k), number = counted ? n : 1, setting = i < name.size() ? name.substr(i + 1) : "";
+    return true;
+  }
+  return false;
 }
-static const ParamSpec* lightningSpec(const std::string& name, int number) {
+// "lightning3_rate" is a setting like "lightning_rate", for the third effect. Null: not such a name.
+static const ParamSpec* furtherSpec(const std::string& name) {
   static std::mutex m;
   static std::map<std::string, ParamSpec> made;  // its entries stay where they are
-  const std::string first = "lightning" + name.substr(lightningName(number).size());
+  EffectKind kind;
+  int number = 0;
+  std::string setting;
+  if (!isEffect(name, kind, number, setting) || number < 2) return nullptr;
+  const std::string first = effectName(kind, 1, setting.c_str());
   for (const auto& s : kSpecs)
     if (first == s.name) {
       std::lock_guard<std::mutex> l(m);
@@ -440,7 +491,7 @@ static const ParamSpec* lightningSpec(const std::string& name, int number) {
 const ParamSpec* ParamSet::findSpec(const std::string& rawName) {
   const std::string name = normalizeKey(rawName);
   if (name.size() > kInputPrefix.size() && name.rfind(kInputPrefix, 0) == 0) return inputSpec(name);
-  if (const int n = lightningNumber(name)) return lightningSpec(name, n);
+  if (const ParamSpec* further = furtherSpec(name)) return further;
   for (const auto& s : kSpecs) {
     if (name == s.name) return &s;
     for (const auto& a : splitList(s.aliases, " "))
@@ -477,10 +528,17 @@ bool ParamSet::set(const std::string& rawName, const std::string& rawValue, Sour
     return false;
   }
   const std::string value = unquote(rawValue);
-  // Another lightning effect: all its settings come into being with the first one that is named.
-  if (const int n = lightningNumber(spec->name); n && !states_.count(lightningName(n)))
-    for (const auto& s : kSpecs)
-      if (std::string_view(s.name).starts_with("lightning")) reset(*findSpec(lightningName(n) + (s.name + 9)));
+  // A further effect: all its settings come into being with the first one that is named.
+  EffectKind kind;
+  int which = 0;
+  std::string setting;
+  if (isEffect(spec->name, kind, which, setting) && !states_.count(effectName(kind, which)))
+    for (const auto& s : kSpecs) {
+      EffectKind k;
+      int one = 0;
+      std::string its;
+      if (isEffect(s.name, k, one, its) && k == kind) reset(*findSpec(effectName(kind, which, its.c_str())));
+    }
   State& st = states_[spec->name];
   st.spec = spec;
   switch (spec->type) {
@@ -496,7 +554,7 @@ bool ParamSet::set(const std::string& rawName, const std::string& rawValue, Sour
         err = std::string(spec->name) + " cannot be animated; give it a constant value";
         return false;
       }
-      if (spec->type == PType::Integer) {
+      if (spec->type == PType::Integer && e->isConstant()) {
         const double v = e->eval(ExprContext{});
         if (std::fabs(v - std::round(v)) > 1e-9) {
           err = std::string(spec->name) + " must be a whole number";
@@ -709,6 +767,91 @@ double ParamSet::constant(const std::string& name) const { return number(name, E
 
 std::string ParamSet::text(const std::string& name) const { return state(name).raw; }
 
+// ---------- the effects over time
+namespace {
+struct Range { const char* name; double lo, hi; };
+const std::vector<Range> kRanges[] = {
+    {{"min", 0, 1e4}, {"max", 0, 1e4}, {"rate", 0, 100}, {"linger", 0, 1e4}, {"point_size", 0.001, 1}, {"breaks", 1, 200}, {"branches", 0, 60}, {"straightness", 0, 1}, {"length", 0.01, 5},
+     {"growth", 0.001, 100}, {"width", 0.0005, 0.2}, {"taper", 0, 1}, {"inset", 0, 0.5}, {"flicker", 0, 1}, {"area", 0, 3}, {"hollow", 0, 1}, {"detail", 32, 1024}},
+    {{"points", 0, 500}, {"spread", 0, 1}, {"size", 0.002, 1}, {"vary", 0, 0.95}, {"every", 0.5, 1e4}, {"stream", 0, 1}, {"speed", 0, 1}, {"gravity", 0, 0.1}, {"dissolve", 0, 1}, {"extend", 0, 10}, {"wobble", 0, 3}, {"density", 0, 100}, {"detail", 32, 1024}},
+    {{"sources", 0, 2000}, {"size", 0.005, 1}, {"amount", 0, 100}, {"speed", 0, 1}, {"rise", 0, 10}, {"growth", 0, 20}, {"dissolve", 0.002, 1}, {"extend", 0, 5}, {"noise", 0, 1}, {"grain", 0.01, 2}, {"detail", 32, 512}},
+};
+}  // namespace
+
+// Finds the values of every effect that is switched on, once for all frames, and what is wrong with them.
+bool ParamSet::prepareEffects(std::string& err) {
+  lightning_.clear(), drip_.clear(), smoke_.clear();
+  for (int k = 0; k < 3; ++k)
+    for (int n = 1; n <= kMostEffects; ++n) {
+      const EffectKind kind = EffectKind(k);
+      const std::string own = effectName(kind, n);
+      if (!states_.count(own) || !boolean(own)) continue;
+      bool moves = false;
+      for (const auto& [name, st] : states_) {
+        EffectKind its;
+        int which = 0;
+        std::string setting;
+        if (isEffect(name, its, which, setting) && its == kind && which == n) moves |= isAnimated(name);
+      }
+      int from = 0, to = 0;
+      const std::string part = text(effectName(kind, n, "frames"));
+      const bool only = parseFrameRange(part, from, to);
+      if (!trim(part).empty() && !only) {
+        err = effectName(kind, n, "frames") + ": expected a range like 20-60 (got '" + part + "')";
+        return false;
+      }
+      // Fills a track, frame by frame if anything moves.
+      auto fill = [&](auto& track, auto make, auto rate) {
+        const int64_t frames = moves ? int64_t(end_) - start_ + 1 : 1;
+        track.first = start_, track.of.clear(), track.sum.clear();
+        track.of.reserve(size_t(frames));
+        double sum = 0;
+        for (int64_t f = 0; f < frames; ++f) {
+          const ExprContext ctx = contextFor(double(start_ + f));
+          for (const Range& r : kRanges[k])
+            if (const double v = number(effectName(kind, n, r.name), ctx); !(v >= r.lo && v <= r.hi)) {
+              err = (moves ? sfmt("frame %d: ", int(start_ + f)) : std::string()) + effectName(kind, n, r.name) + sfmt(" must be in [%g, %g]", r.lo, r.hi);
+              return false;
+            }
+          auto value = [&](const char* name) { return number(effectName(kind, n, name), ctx); };
+          auto& s = track.of.emplace_back();
+          make(s, value, [&](const char* name) { return int(std::lround(std::clamp(value(name), -1e9, 1e9))); });
+          s.on = true, s.part = only, s.from = from, s.to = to;
+          if (moves) track.sum.push_back(sum += rate(s));
+        }
+        return true;
+      };
+      auto word = [&](const char* name) { return text(effectName(kind, n, name)); };
+      bool ok = true;
+      if (kind == EffectKind::Lightning)
+        ok = fill(lightning_[n], [&](LightningSettings& l, auto value, auto whole) {
+          const std::string shape = word("shape");
+          l.shape = shape == "point" ? FlashShape::Point : shape == "both" ? FlashShape::Both : FlashShape::Bolt;
+          l.minLight = value("min"), l.maxLight = value("max"), l.rate = value("rate"), l.linger = value("linger"), l.flicker = value("flicker");
+          l.pointSize = value("point_size"), l.breaks = whole("breaks"), l.branches = whole("branches"), l.straightness = value("straightness");
+          l.length = value("length"), l.growth = value("growth"), l.width = value("width"), l.taper = value("taper");
+          l.area = value("area"), l.hollow = value("hollow"), l.hidden = boolean(effectName(kind, n, "hidden")), l.inset = value("inset");
+          l.seed = whole("seed"), l.detail = whole("detail");
+        }, [](const LightningSettings& l) { return l.rate; });
+      else if (kind == EffectKind::Drip)
+        ok = fill(drip_[n], [&](DripSettings& d, auto value, auto whole) {
+          const std::string axis = word("axis");
+          d.axis = axis[1] - 'x', d.up = axis[0] == '+';
+          d.points = value("points"), d.spread = value("spread"), d.size = value("size"), d.vary = value("vary"), d.every = value("every"), d.stream = value("stream");
+          d.speed = value("speed"), d.gravity = value("gravity"), d.dissolve = value("dissolve"), d.extend = value("extend"), d.wobble = value("wobble"), d.density = value("density");
+          d.seed = whole("seed"), d.detail = whole("detail");
+        }, [](const DripSettings& d) { return 1 / d.every; });
+      else
+        ok = fill(smoke_[n], [&](SmokeSettings& m, auto value, auto whole) {
+          m.sources = value("sources"), m.size = value("size"), m.amount = value("amount"), m.speed = value("speed"), m.rise = value("rise"), m.growth = value("growth");
+          m.dissolve = value("dissolve"), m.extend = value("extend"), m.noise = value("noise"), m.grain = value("grain");
+          m.seed = whole("seed"), m.detail = whole("detail");
+        }, [](const SmokeSettings&) { return 1.0; });
+      if (!ok) return false;
+    }
+  return true;
+}
+
 // All settings as numbers for one frame.
 FrameParams ParamSet::evaluate(int frame) const {
   const ExprContext ctx = contextFor(frame);
@@ -780,26 +923,10 @@ FrameParams ParamSet::evaluate(int frame) const {
   p.densityScale = number("density_scale", ctx);
   p.threshold = number("threshold", ctx);
 
-  for (int n = 1; n <= kMostLightning; ++n) {
-    if (!states_.count(lightningName(n)) || !boolean(lightningName(n))) continue;
-    LightningEffect e;
-    e.number = n;
-    LightningSettings& l = e.settings;
-    auto value = [&](const char* name) { return number(lightningName(n, name), ctx); };
-    auto whole = [&](const char* name) { return int(std::lround(std::clamp(value(name), -1e9, 1e9))); };
-    l.on = true;
-    const std::string shape = text(lightningName(n, "shape"));
-    l.shape = shape == "point" ? FlashShape::Point : shape == "both" ? FlashShape::Both : FlashShape::Bolt;
-    l.minLight = value("min"), l.maxLight = value("max"), l.rate = value("rate"), l.linger = value("linger"), l.flicker = value("flicker");
-    l.pointSize = value("point_size"), l.breaks = whole("breaks"), l.branches = whole("branches"), l.straightness = value("straightness");
-    l.length = value("length"), l.growth = value("growth"), l.width = value("width"), l.taper = value("taper");
-    l.area = value("area"), l.hollow = value("hollow"), l.hidden = boolean(lightningName(n, "hidden")), l.inset = value("inset");
-    l.seed = whole("seed"), l.detail = whole("detail");
-    l.part = parseFrameRange(text(lightningName(n, "frames")), l.from, l.to);
-    // Frames without a flash stay equal to each other, so repeated ones are still baked only once.
-    e.flashes = flashesAt(l, frame, start_, end_);
-    p.lightning.push_back(std::move(e));
-  }
+  // Frames in which nothing of an effect is seen stay equal to each other, so repeated ones are baked only once.
+  for (const auto& [n, track] : lightning_) p.lightning.push_back({n, track.at(frame), flashesAt(track, frame, start_, end_)});
+  for (const auto& [n, track] : drip_) p.drip.push_back({n, track.at(frame), dropsAt(track, frame, start_, end_)});
+  for (const auto& [n, track] : smoke_) p.smoke.push_back({n, track.at(frame), breathsAt(track, frame, start_, end_)});
 
   p.resolution = int(std::lround(number("resolution", ctx)));
   p.voxelSize = number("voxel_size", ctx);
@@ -842,26 +969,7 @@ bool ParamSet::finalize(std::string& err) {
     if (!parseBounds(text("bounds"), tmp, err)) return false;
     if (!parseGrids(text("grids"), tmp.grids, err)) return false;
   }
-  {
-    // The lightning doesn't move with keyframes, so one look is enough. Checked before any flash is made.
-    struct Range { const char* name; double lo, hi; };
-    for (int n = 1; n <= kMostLightning; ++n) {
-      if (!states_.count(lightningName(n)) || !boolean(lightningName(n))) continue;
-      for (const Range& r : {Range{"min", 0, 1e4}, {"max", 0, 1e4}, {"rate", 0, 100}, {"linger", 0, 1e4}, {"point_size", 0.001, 1}, {"breaks", 1, 200}, {"branches", 0, 60}, {"straightness", 0, 1}, {"length", 0.01, 5},
-                             {"growth", 0.001, 100}, {"width", 0.0005, 0.2}, {"taper", 0, 1}, {"inset", 0, 0.5}, {"flicker", 0, 1}, {"area", 0, 3}, {"hollow", 0, 1}, {"detail", 32, 1024}}) {
-        const double v = number(lightningName(n, r.name), ExprContext{});
-        if (!(v >= r.lo && v <= r.hi)) {
-          err = lightningName(n, r.name) + sfmt(" must be in [%g, %g]", r.lo, r.hi);
-          return false;
-        }
-      }
-      int a = 0, b = 0;
-      if (const std::string t = text(lightningName(n, "frames")); !trim(t).empty() && !parseFrameRange(t, a, b)) {
-        err = lightningName(n, "frames") + ": expected a range like 20-60 (got '" + t + "')";
-        return false;
-      }
-    }
-  }
+  if (!prepareEffects(err)) return false;
   // Validate every frame so a bad expression fails now, not at frame 97.
   for (int f : frameList()) {
     const FrameParams p = evaluate(f);
@@ -988,6 +1096,10 @@ bool ParamSet::isAnimated(const std::string& name) const {
   if (!st.spec->animatable) return false;
   if (std::string(st.spec->group) == "Mesh" && text("mesh").empty()) return false;
   if (name == "mesh_frame" && meshFrames == 1) return false;
+  EffectKind kind;
+  int which = 0;
+  std::string setting;
+  if (isEffect(name, kind, which, setting) && !boolean(effectName(kind, which))) return false;
   if (!st.keys.empty()) {
     const double v0 = st.keys.front().value->eval(contextFor(st.keys.front().frame));
     for (const auto& k : st.keys)
@@ -1001,6 +1113,9 @@ std::vector<std::string> ParamSet::animatedNames() const {
   std::vector<std::string> out;
   for (const auto& s : kSpecs)
     if (isAnimated(s.name)) out.push_back(s.name);
+  // Further effects and the inputs of formula files.
+  for (const auto& [name, st] : states_)
+    if (std::none_of(kSpecs.begin(), kSpecs.end(), [&](const ParamSpec& s) { return name == s.name; }) && isAnimated(name)) out.push_back(name);
   return out;
 }
 

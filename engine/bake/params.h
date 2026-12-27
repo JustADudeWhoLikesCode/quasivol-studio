@@ -9,9 +9,11 @@
 #include <vector>
 
 #include "../mesh/fractalize.h"
+#include "drip.h"
 #include "expr.h"
 #include "inputs.h"
 #include "lightning.h"
+#include "smoke.h"
 
 namespace mb {
 
@@ -19,9 +21,13 @@ enum class Formula { Standard, Latitude };
 enum class TrapMode { Origin, PlaneX, PlaneY, PlaneZ, Sphere };
 
 enum GridKind : int { GRID_DENSITY = 0, GRID_TRAP = 1, GRID_ITERATION = 2, GRID_GLOW = 3, GRID_COUNT = 4,
-                      GRID_LIGHTNING = 4 };  // drawn by itself, not voxel by voxel like the others
+                      GRID_LIGHTNING = 4, GRID_DRIP = 5, GRID_SMOKE = 6 };  // drawn by themselves, not voxel by voxel like the others
 const char* gridName(GridKind k);
-std::string lightningName(int number, const char* setting = "");  // 1: "lightning_rate", 3: "lightning3_rate"
+
+// The in-house effects. There can be several of each: "drip_size" is a setting of the first, "drip3_size" of the third.
+enum class EffectKind { Lightning, Drip, Smoke };
+std::string effectName(EffectKind kind, int number, const char* setting = "");
+bool isEffect(const std::string& name, EffectKind& kind, int& number, std::string& setting);  // takes such a name apart
 
 // Everything needed to compute and write one frame.
 struct FrameParams {
@@ -58,7 +64,10 @@ struct FrameParams {
   double holeLevels = 3, holeSize = 1, holeDepth = 4;
   bool holeHollow = true;
 
-  std::vector<LightningEffect> lightning;  // those that are switched on
+  // The effects that are switched on
+  std::vector<LightningEffect> lightning;
+  std::vector<DripEffect> drip;
+  std::vector<SmokeEffect> smoke;
 
   // Density / extra grids
   double edge = 1.0;  // voxels
@@ -130,6 +139,7 @@ class ParamSet {
   double fps() const { return fps_; }
   bool boolean(const std::string& name) const;
   double constant(const std::string& name) const;  // a number that isn't animated
+  double valueAt(const std::string& name, int frame) const { return number(name, contextFor(frame)); }
   std::string text(const std::string& name) const;
 
   std::string outputPath(int frame) const;
@@ -170,8 +180,13 @@ class ParamSet {
   double interpolate(const State& st, const ExprContext& ctx) const;
   const State& state(const std::string& name) const;
   void reset(const ParamSpec& spec);  // to its default
+  bool prepareEffects(std::string& err);
 
   std::map<std::string, State> states_;
+  // The values of the effects over the animation, by their number.
+  std::map<int, Track<LightningSettings>> lightning_;
+  std::map<int, Track<DripSettings>> drip_;
+  std::map<int, Track<SmokeSettings>> smoke_;
   int start_ = 1, end_ = 1, step_ = 1;
   double fps_ = 24;
 };

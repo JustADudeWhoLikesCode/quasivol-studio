@@ -24,6 +24,7 @@
 #include "builder.h"
 #include "common.h"
 #include "console.h"
+#include "draw_effects.h"
 #include "fractal.h"
 #include "kernel.h"
 #include "params.h"
@@ -208,7 +209,7 @@ std::string label(const char* name) { return "  " + con.dim(sfmt("%-11s", name))
 std::string gridSummary(const FrameParams& fp) {
   std::string g;
   for (GridKind k : fp.grids) g += (g.empty() ? "" : ", ") + std::string(gridName(k));
-  for (const LightningEffect& l : fp.lightning) g += ", " + lightningName(l.number);
+  for (const std::string& name : effectNames(fp)) g += ", " + name;
   return g + con.dim(sfmt("  (%s, %s)", fp.half ? "16-bit half" : "32-bit float",
                           fp.zip ? sfmt("zip level %d", fp.zipLevel).c_str() : "uncompressed"));
 }
@@ -386,15 +387,71 @@ struct RunEstimate {
   double fileMin = 0, fileMax = 0, fileMean = 0;
   double secMin = 0, secMax = 0, secMean = 0;
   double peakMax = 0, blenderMax = 0, trialSeconds = 0;
+  std::vector<double> costs;  // seconds that each different frame will take
+  double total() const {
+    double t = 0;
+    for (double c : costs) t += c;
+    return t;
+  }
 };
+
+// A frame that was tried thoroughly.
+struct Tried {
+  size_t index;
+  double work, effects;  // iterations, and seconds for the in-house effects
+};
+
+// How long every frame will take. A few frames were tried thoroughly; of as many of the others as fit into a
+// few seconds a tiny one is made, which tells how much work each is compared with them.
+void estimateCosts(ThreadPool& pool, const ParamSet& params, const std::vector<int>& frames, const VolumeGeometry& geo,
+                   const std::vector<Tried>& tried, RunEstimate& r) {
+  const size_t n = frames.size();
+  // One speed for all: other work on the computer slows down now this trial, now that one.
+  double pace = 0, work = 0;
+  for (const Tried& t : tried) work += t.work, pace += t.effects;
+  pace = work > 0 ? std::max(0.0, r.secMean * double(tried.size()) - pace) / work : 0;
+  const double start = nowSeconds(), budget = std::clamp(0.03 * r.secMean * double(n), 1.0, 6.0);
+  std::vector<double> small(n, -1);  // work of the tiny ones
+  size_t done = 0;
+  auto look = [&](size_t i) {
+    if (small[i] >= 0) return;
+    con.live({"  " + con.cyan("estimate"), sfmt("comparing frames (%zu/%zu) …", ++done, n)});
+    small[i] = quickCost(pool, params.evaluate(frames[i]), geo);
+  };
+  for (const Tried& t : tried) look(t.index);
+  // Coarse steps first, so that whatever is left out lies between two that were looked at.
+  size_t stride = 1;
+  while (stride < n) stride *= 2;
+  for (bool time = true; time && stride >= 1; stride /= 2)
+    for (size_t i = 0; i < n && time; i += stride) look(i), time = nowSeconds() - start < budget && !g_interrupted.load();
+  con.endLive();
+  // Between those that are known, in a straight line.
+  auto fill = [&](std::vector<double>& v) {
+    size_t before = n;
+    for (size_t i = 0; i < n; ++i) {
+      if (v[i] < 0) continue;
+      for (size_t k = before == n ? 0 : before + 1; k < i; ++k) v[k] = before == n ? v[i] : v[before] + (v[i] - v[before]) * double(k - before) / double(i - before);
+      before = i;
+    }
+    for (size_t k = before == n ? 0 : before + 1; k < n; ++k) v[k] = before == n ? 0 : v[before];
+  };
+  std::vector<double> scale(n, -1), effects(n, -1);  // from a tiny one to the real one
+  for (const Tried& t : tried) {
+    if (small[t.index] > 0) scale[t.index] = t.work / small[t.index];
+    effects[t.index] = t.effects;
+  }
+  fill(small), fill(scale), fill(effects);
+  r.costs.resize(n);
+  for (size_t i = 0; i < n; ++i) r.costs[i] = std::max(1e-3, small[i] * scale[i] * pace + effects[i]);
+}
 
 RunEstimate estimateRun(ThreadPool& pool, const ParamSet& params, const std::vector<int>& frames,
                         const VolumeGeometry& geo) {
   RunEstimate r;
   // Up to 9 evenly spaced frames (first and last included): sizes can peak
   // anywhere along an animation, not only at its ends.
-  std::vector<int> pick = {frames.front()};
-  if (frames.size() > 1 && !params.animatedNames().empty()) {
+  std::vector<size_t> pick = {0};
+  if (frames.size() > 1) {
     const size_t n = std::min<size_t>(9, frames.size());
     pick.clear();
     // Evenly spread but off a regular beat: in a loop with pauses, evenly spaced
@@ -402,12 +459,14 @@ RunEstimate estimateRun(ThreadPool& pool, const ParamSet& params, const std::vec
     for (size_t i = 0; i < n; ++i) {
       double at = double(i);
       if (i > 0 && i + 1 < n && frames.size() >= 4 * n) at += std::fmod(double(i) * 0.6180339887, 1.0) - 0.5;
-      pick.push_back(frames[size_t(at * double(frames.size() - 1) / double(n - 1))]);
+      pick.push_back(size_t(at * double(frames.size() - 1) / double(n - 1)));
     }
   }
+  std::vector<Tried> tried;
   for (size_t i = 0; i < pick.size(); ++i) {
-    const FrameParams fp = params.evaluate(pick[i]);
-    const std::string which = pick.size() > 1 ? sfmt("frame %d (%zu/%zu): ", pick[i], i + 1, pick.size()) : "";
+    const int frame = frames[pick[i]];
+    const FrameParams fp = params.evaluate(frame);
+    const std::string which = pick.size() > 1 ? sfmt("frame %d (%zu/%zu): ", frame, i + 1, pick.size()) : "";
     const Estimate e = estimateFrame(pool, fp, geo, currentMemoryBytes(), [&](const std::string& st) {
       con.live({"  " + con.cyan("estimate"), which + st + " …"});
     });
@@ -419,9 +478,10 @@ RunEstimate estimateRun(ThreadPool& pool, const ParamSet& params, const std::vec
       r.secMin = r.secMax = e.seconds;
     }
     ++r.sampled;
-    r.sampleFrames.push_back(pick[i]);
+    r.sampleFrames.push_back(frame);
+    tried.push_back({pick[i], e.iterations, e.effectSeconds});
     // Almost no solid 8³ blocks, and an edge too narrow to see: the render would look empty.
-    if (e.tiles * 512 < 0.001 * geo.denseVoxels() && fp.edge * geo.h < 0.02) r.thinFrames.push_back(pick[i]);
+    if (e.tiles * 512 < 0.001 * geo.denseVoxels() && fp.edge * geo.h < 0.02) r.thinFrames.push_back(frame);
     r.fileMin = std::min(r.fileMin, e.fileBytes);
     r.fileMax = std::max(r.fileMax, e.fileBytes);
     r.secMin = std::min(r.secMin, e.seconds);
@@ -436,6 +496,22 @@ RunEstimate estimateRun(ThreadPool& pool, const ParamSet& params, const std::vec
     r.fileMean /= r.sampled;
     r.secMean /= r.sampled;
   }
+  if (frames.size() == 1) r.costs = {r.secMean};
+  else if ((r.sampled || !frames.empty()) && !g_interrupted.load()) {
+    if (!r.sampled) {
+      // Too small for a thorough trial: a tiny one in the real size is quick enough.
+      const double t0 = nowSeconds();
+      const size_t middle = frames.size() / 2;
+      quickCost(pool, params.evaluate(frames[middle]), geo, geo.maxDim());
+      tried.push_back({middle, 1, 0});
+      r.secMean = nowSeconds() - t0 + 0.01;
+    }
+    estimateCosts(pool, params, frames, geo, tried, r);
+    if (r.sampled && !r.costs.empty()) {
+      r.secMin = *std::min_element(r.costs.begin(), r.costs.end()), r.secMax = *std::max_element(r.costs.begin(), r.costs.end());
+      r.secMean = r.total() / double(r.costs.size());
+    }
+  }
   return r;
 }
 
@@ -445,8 +521,21 @@ std::string range(double lo, double hi, const std::function<std::string(double)>
 }
 
 // frameCount: frames in the run; rendered: those that differ (the rest are links).
-void printEstimate(const RunEstimate& r, const FrameParams& fp, size_t frameCount, size_t rendered,
+// What each frame takes, for the page: [seconds, ...]. Frames that repeat an earlier one take nothing.
+qv::Json costsOf(const RunEstimate& r, const std::vector<int>& frames, const std::vector<size_t>& groupOf) {
+  qv::Json list = qv::Json::array();
+  std::vector<bool> seen(r.costs.size());
+  for (size_t i = 0; i < frames.size(); ++i) {
+    const size_t g = groupOf[i];
+    list.push(seen[g] ? 0.0 : std::strtod(sfmt("%.3g", r.costs[g]).c_str(), nullptr));
+    seen[g] = true;
+  }
+  return qv::Json::object().set("first", frames.front()).set("step", frames.size() > 1 ? frames[1] - frames[0] : 1).set("seconds", list);
+}
+
+void printEstimate(const RunEstimate& r, const FrameParams& fp, const std::vector<int>& frames, size_t rendered,
                    const SystemInfo& sys, const ParamSet& params, const std::vector<size_t>& groupOf) {
+  const size_t frameCount = frames.size();
   if (!r.sampled) return;
   const Estimate& e = r.first;
   std::string src = sfmt("from %d³ and %d³ trial renders", e.trialRes[0], e.trialRes[1]);
@@ -482,6 +571,12 @@ void printEstimate(const RunEstimate& r, const FrameParams& fp, size_t frameCoun
                                  "Blender ~" + fmtBytes(r.blenderMax) + " RAM when loaded (float32 in memory)"}));
   std::string timeLine = "compute ~" + range(r.secMin, r.secMax, dur) + (frameCount > 1 ? " per frame" : "");
   if (frameCount > 1) timeLine += con.dim(" · ") + "animation ~" + con.bold(fmtDuration(r.secMean * double(rendered)));
+  if (r.costs.size() > 2) {
+    const size_t worst = size_t(std::max_element(r.costs.begin(), r.costs.end()) - r.costs.begin());
+    size_t at = 0;
+    while (at < groupOf.size() && groupOf[at] != worst) ++at;
+    if (r.costs[worst] > 1.15 * r.secMean && at < frames.size()) timeLine += con.dim(" · ") + sfmt("frame %d takes longest", frames[at]);
+  }
   con.print(label("") + timeLine + con.dim(sfmt(" · ~%s fractal iterations", fmtCount(e.iterations).c_str())) +
             (frameCount > 1 ? con.dim(" (first frame)") : ""));
   const double ramGB = double(sys.ramBytes) / double(1ull << 30);
@@ -540,8 +635,25 @@ void printEstimate(const RunEstimate& r, const FrameParams& fp, size_t frameCoun
                         .set("disk", need).set("free", double(have))
                         .set("secondsMin", r.secMin).set("secondsMax", r.secMax).set("seconds", r.secMean * double(rendered))
                         .set("ram", double(r.peakMax)).set("ramOpen", double(r.blenderMax)).set("ramHere", double(sys.ramBytes))
-                        .set("voxels", double(e.activeVoxels)));
+                        .set("voxels", double(e.activeVoxels))
+                        .set("costs", frameCount > 1 && !r.costs.empty() ? costsOf(r, frames, groupOf) : qv::Json()));
 }
+
+// Learns from the frames that are done how good the estimate is, and says how long the rest will take.
+struct Forecast {
+  const std::vector<double>* costs = nullptr;  // of every different frame, or null without an estimate
+  double expected = 0, took = 0;               // of the finished ones
+  double rest = 0;                             // expected for those after the one that is being baked
+  double now = 0;                              // and for that one
+  // seconds and share: what the current frame has taken, and how much of it is done.
+  double left(double seconds, double share) const {
+    // Until something is known, the estimate counts as much as two frames.
+    const double trust = 2 * (expected + rest + now) / double(std::max<size_t>(1, costs->size()));
+    const double pace = (took + trust + (share > 0.25 ? seconds : 0)) / std::max(1e-9, expected + trust + (share > 0.25 ? now * share : 0));
+    const double own = share > 0.25 ? seconds * (1 - share) / share : std::max(0.0, now * pace - seconds);
+    return own + rest * pace;
+  }
+};
 
 struct FrameOutcome {
   bool ok = false, skipped = false;
@@ -556,7 +668,7 @@ struct FrameOutcome {
 // linked instead of computing it again. left: frames still to compute after this one.
 FrameOutcome renderFrame(ThreadPool& pool, const ParamSet& params, const FrameParams& fp, const VolumeGeometry& geo,
                          size_t index, size_t count, size_t left, const FrameOutcome* same, double animStart,
-                         double animDone, std::string& err) {
+                         double animDone, const Forecast& forecast, std::string& err) {
   FrameOutcome out;
   out.path = params.outputPath(fp.frame);
   const bool anim = count > 1;
@@ -587,23 +699,7 @@ FrameOutcome renderFrame(ThreadPool& pool, const ParamSet& params, const FramePa
   if (anim) head += con.dim(sfmt("  [%zu/%zu]", index + 1, count));
   std::vector<std::string> vals;
   for (const auto& n : params.animatedNames()) {
-    double v = 0;
-    if (n == "power") v = fp.power;
-    else if (n == "iterations") v = fp.iterations;
-    else if (n == "bailout") v = fp.bailout;
-    else if (n == "theta_phase") v = fp.thetaPhase;
-    else if (n == "phi_phase") v = fp.phiPhase;
-    else if (n == "julia_mix") v = fp.juliaMix;
-    else if (n == "julia_x") v = fp.juliaX;
-    else if (n == "julia_y") v = fp.juliaY;
-    else if (n == "julia_z") v = fp.juliaZ;
-    else if (n == "rotation_x") v = fp.rotX;
-    else if (n == "rotation_y") v = fp.rotY;
-    else if (n == "rotation_z") v = fp.rotZ;
-    else if (n == "edge") v = fp.edge;
-    else if (n == "density_scale") v = fp.densityScale;
-    else if (n == "trap_radius") v = fp.trapRadius;
-    else if (n == "glow_radius") v = fp.glowRadius;
+    const double v = n == "rotation_x" ? fp.rotX : n == "rotation_y" ? fp.rotY : n == "rotation_z" ? fp.rotZ : params.valueAt(n, fp.frame);
     vals.push_back(n + " " + fmtNum(v, 4));
   }
   if (!vals.empty()) head += "  " + joinDot(vals);
@@ -631,7 +727,9 @@ FrameOutcome renderFrame(ThreadPool& pool, const ParamSet& params, const FramePa
       qv::Json j = qv::Json::object();
       j.set("frame", fp.frame).set("index", int(index) + 1).set("count", int(count)).set("phase", ph == 1 ? "scan" : "evaluate").set("fraction", f);
       const double eta = ph == 2 && f > 0.003 ? el * (1 - f) / f : -1;
-      if (eta >= 0) {
+      if (forecast.costs) {
+        j.set("eta", forecast.left(nowSeconds() - t0, ph == 2 ? f : 0));
+      } else if (eta >= 0) {
         const double perFrame = animDone > 0 ? (nowSeconds() - el - animStart) / animDone : el + eta;
         j.set("eta", eta + double(left) * perFrame);
       }
@@ -654,7 +752,9 @@ FrameOutcome renderFrame(ThreadPool& pool, const ParamSet& params, const FramePa
           fmtCount(double(live.samples) / std::max(el, 1e-3)) + "vox/s",
           "leaves " + fmtCount(double(live.leaves)), "tiles " + fmtCount(double(live.tiles)),
           "out " + fmtBytes(double(live.bytesOut)), "RAM " + fmtBytes(double(currentMemoryBytes()))};
-      if (anim && animDone > 0) {
+      if (anim && forecast.costs) {
+        seg.insert(seg.begin() + 4, "animation ETA " + con.bold(fmtDuration(forecast.left(nowSeconds() - t0, f))));
+      } else if (anim && animDone > 0) {
         // Remaining frames at the average pace so far, plus this frame's ETA.
         const double perFrame = (nowSeconds() - el - animStart) / animDone;
         if (std::isfinite(eta))
@@ -672,24 +772,7 @@ FrameOutcome renderFrame(ThreadPool& pool, const ParamSet& params, const FramePa
     return out;
   }
   con.endLive();
-  if (!fp.lightning.empty()) {
-    // The box and the solid part come from the finished grid, as they do in the live view.
-    const double voxel = geo.h * fp.scale;
-    double lo[3], hi[3];
-    const bool filled = !grids.empty() && grids[0].stats.activeVoxels > 0;
-    for (int a = 0; a < 3; ++a) lo[a] = (filled ? grids[0].stats.bbmin : geo.imin)[a] * voxel, hi[a] = (filled ? grids[0].stats.bbmax : geo.imax)[a] * voxel;
-    grids.reserve(grids.size() + fp.lightning.size());  // `has` looks at the first one
-    for (const LightningEffect& l : fp.lightning) {
-      std::unique_ptr<SolidMap> solid;
-      if (l.settings.hidden && filled && !l.flashes.empty()) {
-        const ActiveVoxels has(grids[0]);
-        solid = std::make_unique<SolidMap>(lo, hi, l.settings.inset, [&](const double p[3]) { return has(int(std::lround(p[0] / voxel)), int(std::lround(p[1] / voxel)), int(std::lround(p[2] / voxel))); });
-      }
-      grids.emplace_back();
-      grids.back().number = l.number;
-      drawFlashes(l.settings, l.flashes, lo, hi, geo.markCorners, fp.half, fp.zip ? fp.zipLevel : 0, grids.back(), solid.get());
-    }
-  }
+  addEffects(fp, geo, fp.half, fp.zip ? fp.zipLevel : 0, grids);
 
   uint64_t active = 0, leaves = 0, tiles = 0;
   if (!grids.empty()) {
@@ -761,7 +844,7 @@ FrameOutcome renderFrame(ThreadPool& pool, const ParamSet& params, const FramePa
     const double framesDone = animDone + 1;
     const double avg = (nowSeconds() - animStart) / framesDone;
     done.push_back(sfmt("animation %zu/%zu", index + 1, count));
-    if (left > 0) done.push_back("ETA " + con.bold(fmtDuration(avg * double(left))));
+    if (left > 0) done.push_back("ETA " + con.bold(fmtDuration(forecast.costs ? forecast.rest * (forecast.took + out.seconds + 2 * avg) / (forecast.expected + forecast.now + 2 * avg) : avg * double(left))));
   }
   if (compact) {
     std::string line = "  " + con.green("✔") + " " + con.bold(sfmt("frame %d", fp.frame)) +
@@ -836,7 +919,7 @@ class CsvReport {
     path_ = path;
     header_ = "frame,file,seconds,file_bytes";
     for (GridKind k : fp.grids) header_ += std::string(",") + gridName(k) + "_bytes";
-    for (const LightningEffect& l : fp.lightning) header_ += "," + lightningName(l.number) + "_bytes";
+    for (const std::string& name : effectNames(fp)) header_ += "," + name + "_bytes";
     header_ += ",active_voxels,leaves,solid_tiles,voxel_samples,iterations_computed,power,iterations,bailout,"
                "theta_phase,phi_phase,julia_mix,julia_x,julia_y,julia_z,edge,density_scale";
     const std::string before = header_;  // reports from before rotation was added
@@ -1162,15 +1245,18 @@ int runBake(int argc, char** argv, FrameTaker* taker) {
     }
   }
 
+  RunEstimate est;
   if (params.boolean("preflight") || cli.estimateOnly) {
-    const RunEstimate est = estimateRun(pool, params, distinct, geo);
+    est = estimateRun(pool, params, distinct, geo);
     if (g_interrupted.load()) {
       return stopped("interrupted");
     }
-    if (est.sampled) printEstimate(est, first, frames.size(), distinct.size(), sys, params, groupOf);
+    if (est.sampled) printEstimate(est, first, frames, distinct.size(), sys, params, groupOf);
     else if (cli.estimateOnly) {
       con.print(label("estimate") + "volume is small; it renders in moments, no estimate needed");
-      event("estimate", qv::Json::object().set("small", true).set("frames", int(frames.size())));
+      event("estimate", qv::Json::object().set("small", true).set("frames", int(frames.size())).set("different", int(distinct.size())).set("seconds", est.total()).set("costs", frames.size() > 1 && !est.costs.empty() ? costsOf(est, frames, groupOf) : qv::Json()));
+    } else if (frames.size() > 1 && !est.costs.empty()) {
+      event("costs", costsOf(est, frames, groupOf));
     }
   }
   if (cli.estimateOnly) return 0;
@@ -1195,6 +1281,7 @@ int runBake(int argc, char** argv, FrameTaker* taker) {
   size_t written = 0, skipped = 0, linked = 0, copied = 0;
   std::vector<FrameOutcome> rendered(distinct.size());  // filled as each group's first frame is rendered
   size_t started = 0;                                   // groups reached so far
+  Forecast forecast;
   for (size_t i = 0; i < frames.size(); ++i) {
     if (g_interrupted.load()) break;
     const FrameParams fp = params.evaluate(frames[i]);
@@ -1222,8 +1309,12 @@ int runBake(int argc, char** argv, FrameTaker* taker) {
       if (!zips.finish(keep(), err)) return zipFailed();  // keeps each zip to one run of frames
       continue;
     }
+    if (!est.costs.empty()) {
+      forecast.costs = &est.costs, forecast.now = est.costs[groupOf[i]], forecast.rest = 0;
+      for (size_t k = started; k < est.costs.size(); ++k) forecast.rest += est.costs[k];
+    }
     FrameOutcome r = renderFrame(pool, params, fp, geo, i, frames.size(), distinct.size() - started,
-                                 group.ok ? &group : nullptr, animStart, framesRendered, err);
+                                 group.ok ? &group : nullptr, animStart, framesRendered, forecast, err);
     if (!r.ok) {
       if (g_interrupted.load()) {
         return stopped("interrupted; frame " + std::to_string(fp.frame) + " was not written (temp files removed)");
@@ -1240,6 +1331,7 @@ int runBake(int argc, char** argv, FrameTaker* taker) {
     if (r.link == LinkKind::Failed) {
       group = r;
       framesRendered += 1;
+      if (forecast.costs) forecast.expected += forecast.now, forecast.took += r.seconds;
       totalActive += r.active;
     }
     linked += r.link == LinkKind::Linked;

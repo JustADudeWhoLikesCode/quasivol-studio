@@ -57,7 +57,7 @@ def load_project(path, folder):
     e = scene["environment"]
     e["hdriPath"] = real(e.get("hdriPath", ""))
     f = doc.get("fractal") or {}
-    scene["lightning"] = {"settings": f.get("settings") or {}, "baked": bool((f.get("baked") or {}).get("lightning"))}
+    scene["lightning"] = {"settings": f.get("settings") or {}, "baked": build.baked_effects((f.get("baked") or {}).get("lightning"))}
     return scene
 
 

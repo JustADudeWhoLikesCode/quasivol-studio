@@ -294,7 +294,7 @@ bool writeGrids(Target& out, std::vector<GridOutput>& grids, const VolumeGeometr
     ByteWriter w;
     w.put<uint32_t>(compression);
     MetaMap meta;
-    const bool fog = g.kind == GRID_DENSITY || g.kind == GRID_GLOW || g.kind == GRID_LIGHTNING;
+    const bool fog = g.kind == GRID_DENSITY || g.kind == GRID_GLOW || g.kind >= GRID_COUNT;
     meta["class"] = metaString(fog ? "fog volume" : "unknown");
     meta["creator"] = metaString(std::string("QuasiVol Studio ") + kVersion);
     meta["name"] = metaString(g.name());

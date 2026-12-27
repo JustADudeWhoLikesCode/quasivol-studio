@@ -2,6 +2,7 @@
 // or keyframe curves, all stored as the text that the bake engine reads.
 import { S, remember, snapshot, touch, refresh, on, emit, edit, loose, setLoose, dropLoose } from "./core.js";
 import { pref } from "./prefs.js";
+import { EFFECTS, MOST, prefix, isEffect, effectOf, effectTitle } from "./effect_values.js";
 import { compile, curveFrom, curveText, calcHandles, bakeCurve, newKey, nextKeyId, tidy, retime, MODES } from "./curves.js";
 
 export const F = () => S.doc.fractal;
@@ -10,8 +11,8 @@ export const T = () => S.doc.scene.timeline;
 export const SPEC = {};  // name -> what the program says about it
 export function initSpecs(list) { 
   for (const p of list) SPEC[p.name] = p;
-  // The settings of further lightning effects are like those of the first.
-  for (const p of list) if (p.name.startsWith("lightning")) for (let n = 2; n <= 12; n++) SPEC["lightning" + n + p.name.slice(9)] = { ...p, name: "lightning" + n + p.name.slice(9) };
+  // The settings of further effects are like those of the first.
+  for (const p of list) { const e = effectOf(p.name); if (e) for (let n = 2; n <= MOST; n++) { const name = prefix(e.kind, n) + p.name.slice(e.kind.length); SPEC[name] = { ...p, name }; } }
 }
 
 // colour of the curve, slider range and step
@@ -72,32 +73,52 @@ export function leavesLimits(key) {
   for (let f = a; f <= b; f += step) { const v = c.fn(ctxAt(f)); if (out(v)) return { frame: f, value: v }; }
   return null;
 }
+// The values that can move now: those of the fractal, the inputs of its formula file, and those of the effects that are switched on.
 export const CHANS = Object.keys(CHANNELS);
+for (const [kind, e] of Object.entries(EFFECTS)) for (let n = 1; n <= MOST; n++) for (const [key, v] of Object.entries(e.values)) {
+  const k = `${prefix(kind, n)}_${key}`, { limits, ...c } = v;
+  CHANNELS[k] = { ...c, full: `${effectTitle(kind, n)}: ${v.label}` };
+  LIMITS[k] = limits;
+}
+// What a value is called where its panel isn't seen.
+export const nameOf = key => CHANNELS[key].full || CHANNELS[key].label;
+// The folder a value lies in, in lists of them.
+const FOLDERS = [[/^(power|iterations|bailout|.*_phase)$/, "Shape"], [/^julia_/, "Julia set"], [/^rotation_/, "Rotation"], [/^(edge|density_scale|trap_radius|glow_radius)$/, "Volume"], [/^(freedom|mesh_limit|relief_)/, "Relief"], [/^hole_/, "Holes"], [/^in_/, "Inputs of the file"]];
+export function folderOf(key) { const e = effectOf(key); return e ? effectTitle(e.kind, e.n) : FOLDERS.find(([r]) => r.test(key))?.[1] || "Other"; }
+// [[folder, its values]], in the order of the panels.
+export function inFolders(keys) { const m = new Map(); for (const k of keys) { const f = folderOf(k); m.has(f) ? m.get(f).push(k) : m.set(f, [k]); } return [...m]; }
 
 // ---------- the inputs of a formula file ----------
 // Each becomes a setting called in_NAME, with keyframes and formulas like the others.
 const COLORS = ["#7fd6ff", "#ffbf80", "#c9a0ff", "#a5e07a", "#ff7f66", "#f0d264", "#5fd0c5", "#e879c6", "#9db2ff", "#d7b98e"];
 const FIXED = CHANS.length;
+const inputKeys = [];
+function listChans() {
+  const more = [];
+  if (S.doc) for (const [kind, e] of Object.entries(EFFECTS)) for (let n = 1; n <= MOST; n++) if (get(prefix(kind, n))) for (const key of Object.keys(e.values)) more.push(`${prefix(kind, n)}_${key}`);
+  CHANS.splice(FIXED, CHANS.length, ...inputKeys, ...more);
+  if (!CHANS.includes(A.ch)) A.ch = "power";
+}
 export const Inputs = { list: [], key: "[]" };  // key: changes when the file declares something else
 export const inputLabel = n => n.replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
 // Makes a channel of every input a formula file asks for, in place of those of the file before.
 export function setInputs(list) {
   const key = JSON.stringify(list);
   if (key === Inputs.key) return;
-  for (const k of CHANS.splice(FIXED)) { delete CHANNELS[k]; delete SPEC[k]; delete LIMITS[k]; delete synced[k]; }
+  for (const k of inputKeys.splice(0)) { delete CHANNELS[k]; delete SPEC[k]; delete LIMITS[k]; delete synced[k]; }
   Object.assign(Inputs, { list, key });
   for (const i of list) i.names.forEach((name, n) => {
     const k = "in_" + name, d = i.value[n], ranged = i.low !== undefined, whole = i.type === "int" || i.type === "bool" || i.type === "choice", wide = i.type === "angle" ? 360 : Math.max(1, Math.abs(d) * 2);
     const min = ranged ? i.low : d - wide, max = ranged ? i.high : d + wide, about = { float: "A number", int: "A whole number", angle: "An angle", vector: "One of three numbers", bool: "On or off", choice: "A choice" }[i.type];
-    CHANNELS[k] = { label: inputLabel(name), unit: i.type === "angle" ? "°" : "", color: COLORS[(CHANS.length - FIXED) % COLORS.length], min, max, step: whole ? 1 : +(10 ** Math.floor(Math.log10((max - min) / 100))).toPrecision(1), hint: `${i.help ? i.help.replace(/([^.!?])$/, "$1.") : "The formula file asks for this."} ${about}${ranged && i.type !== "bool" && i.type !== "choice" ? ` from ${i.low} to ${i.high}` : ""}.`, input: true };
+    CHANNELS[k] = { label: inputLabel(name), unit: i.type === "angle" ? "°" : "", color: COLORS[inputKeys.length % COLORS.length], min, max, step: whole ? 1 : +(10 ** Math.floor(Math.log10((max - min) / 100))).toPrecision(1), hint: `${i.help ? i.help.replace(/([^.!?])$/, "$1.") : "The formula file asks for this."} ${about}${ranged && i.type !== "bool" && i.type !== "choice" ? ` from ${i.low} to ${i.high}` : ""}.`, input: true };
     SPEC[k] = { name: k, type: "number", default: String(d), animatable: true };
     if (ranged) LIMITS[k] = [i.low, i.high];
-    CHANS.push(k);
+    inputKeys.push(k);
   });
-  if (!CHANNELS[A.ch]) A.ch = "power";
+  listChans();
   if (S.doc) { syncCurves(); refresh(); }
 }
-export const A = { ch: "power", hidden: new Set(), locked: new Set() };  // the active channel; hidden and locked curves
+export const A = { ch: "power", hidden: new Set(), locked: new Set(), closed: new Set() };  // the active channel; hidden and locked curves, closed folders
 
 export const get = key => {
   const v = F().settings[key], p = SPEC[key];
@@ -113,6 +134,7 @@ export const chanText = key => String(F().settings[key] ?? (key === "julia_mix" 
 export const hasMesh = () => !!get("mesh");
 export const meshMoves = () => hasMesh() && (F().mesh?.frames || 1) > 1;
 export const anyMoves = () => meshMoves() || CHANS.some(isMoving);
+export const shapeMoves = () => meshMoves() || CHANS.some(k => !isEffect(k) && isMoving(k));  // the fractal itself, without its effects
 export const isAnim = () => !!F().animated;
 export const frameRange = () => [T().start, Math.max(T().start, T().end)];
 export function ctxAt(f) {
@@ -132,6 +154,7 @@ export const round4 = x => +(+x).toFixed(4);
 const synced = {};
 // Reads the curves again from the settings' texts, after something else than the graph editor changed them.
 export function syncCurves() {
+  listChans();
   if (S.scope) return;  // defaults for new projects have no curves
   for (const key of CHANS) {
     const text = chanText(key);
@@ -143,8 +166,8 @@ export function syncCurves() {
   }
 }
 const renumber = keep => {
-  for (const k of CHANS) delete synced[k];
-  if (S.project !== A.of) { A.of = S.project; const v = S.doc.view || {}; A.hidden = new Set(v.hidden); A.locked = new Set(v.locked); }
+  for (const k of Object.keys(synced)) delete synced[k];
+  if (S.project !== A.of) { A.of = S.project; const v = S.doc.view || {}; A.hidden = new Set(v.hidden); A.locked = new Set(v.locked); A.closed = new Set(v.closed); }
   // Numbers of keyframes must be new ones in this session.
   for (const c of Object.values(C())) for (const k of c.keys || []) { k.id = nextKeyId(); if (!keep) k.s = k.sl = k.sr = false; }
   syncCurves();
@@ -275,6 +298,7 @@ export const keyState = key => loose(key) ? "loose" : keyAt(key, S.frame) ? "key
 // Off means the value that does nothing. What was set before, with its curve, is kept.
 export const NEUTRAL = { phi_phase: "0", theta_phase: "0", rotation_x: "0", rotation_y: "0", rotation_z: "0", edge: "0", density_scale: "1", relief_vary: "0", relief_turn: "0", relief_seam: "0", mesh_limit: "0" };
 const FIRST = { mesh_limit: "5" };  // does nothing at first, and starts with this once switched on
+for (const k of Object.keys(CHANNELS)) if (CHANNELS[k].off !== undefined) { NEUTRAL[k] = CHANNELS[k].off; FIRST[k] = CHANNELS[k].first; }
 const keptOf = key => F().kept?.[key];
 export const isOff = key => key in NEUTRAL && chanText(key) === NEUTRAL[key] && (keptOf(key) !== undefined || key in FIRST);
 export const offValue = key => { const c = compile(keptOf(key)?.t ?? FIRST[key] ?? NEUTRAL[key]); return c.error ? 0 : c.fn(ctxAt(S.frame)); };

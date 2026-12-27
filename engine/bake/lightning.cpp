@@ -14,33 +14,6 @@
 namespace mb {
 namespace {
 
-// Random numbers that are the same on every system. Each is drawn in a statement of its own,
-// because the order inside an expression differs between compilers.
-struct Dice {
-  uint64_t state;
-  Dice(uint64_t seed, uint64_t what, uint64_t purpose) : state(seed * 0x9E3779B97F4A7C15ull ^ (what + 1) * 0xD1B54A32D192ED03ull ^ (purpose + 1) * 0xA24BAED4963EE407ull) {}
-  double next() {
-    uint64_t z = (state += 0x9E3779B97F4A7C15ull);
-    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
-    z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
-    return double((z ^ (z >> 31)) >> 11) * 0x1.0p-53;
-  }
-  double between(double a, double b) { return a + (b - a) * next(); }
-};
-
-struct P3 {
-  double x = 0, y = 0, z = 0;
-  P3 operator+(const P3& o) const { return {x + o.x, y + o.y, z + o.z}; }
-  P3 operator-(const P3& o) const { return {x - o.x, y - o.y, z - o.z}; }
-  P3 operator*(double s) const { return {x * s, y * s, z * s}; }
-};
-double dot(const P3& a, const P3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-double length(const P3& a) { return std::sqrt(dot(a, a)); }
-P3 unit(const P3& a) {
-  const double l = length(a);
-  return l > 1e-12 ? a * (1 / l) : P3{0, 0, 1};
-}
-P3 cross(const P3& a, const P3& b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 P3 anyDirection(Dice& d) {
   const double z = d.between(-1, 1), a = d.between(0, 6.283185307179586), r = std::sqrt(1 - z * z);
   return {r * std::cos(a), r * std::sin(a), z};
@@ -58,42 +31,6 @@ P3 inside(const SolidMap* solid, const P3& p) {
   double q[3] = {p.x, p.y, p.z};
   solid->pullIn(q);
   return {q[0], q[1], q[2]};
-}
-
-// Squared distances to the nearest cell that is 0, along one line of cells (Felzenszwalb and Huttenlocher).
-void nearestInRow(const std::vector<float>& f, std::vector<float>& out, std::vector<int>& v, std::vector<double>& z, int n) {
-  int k = 0;
-  v[0] = 0, z[0] = -1e30, z[1] = 1e30;
-  for (int q = 1; q < n; q++) {
-    auto meet = [&](int p) { return ((double(f[size_t(q)]) + double(q) * q) - (double(f[size_t(p)]) + double(p) * p)) / (2.0 * (q - p)); };
-    double s = meet(v[size_t(k)]);
-    while (k > 0 && s <= z[size_t(k)]) s = meet(v[size_t(--k)]);
-    v[size_t(++k)] = q, z[size_t(k)] = s, z[size_t(k) + 1] = 1e30;
-  }
-  for (int q = 0, i = 0; q < n; q++) {
-    while (z[size_t(i) + 1] < q) i++;
-    const double d = q - v[size_t(i)];
-    out[size_t(q)] = float(std::min(1e12, d * d + double(f[size_t(v[size_t(i)])])));
-  }
-}
-// From every cell to the nearest one that holds 0, in cells: along each axis in turn.
-void distances(std::vector<float>& f, const int n[3]) {
-  const size_t step[3] = {size_t(n[1]) * size_t(n[2]), size_t(n[2]), 1};
-  const size_t most = size_t(std::max({n[0], n[1], n[2]}));
-  std::vector<float> row(most), done(most);
-  std::vector<int> v(most);
-  std::vector<double> z(most + 1);
-  for (int a = 0; a < 3; a++) {
-    const int b = a == 0 ? 1 : 0, c = a == 2 ? 1 : 2;
-    for (int i = 0; i < n[b]; i++)
-      for (int j = 0; j < n[c]; j++) {
-        float* p = &f[size_t(i) * step[b] + size_t(j) * step[c]];
-        for (int k = 0; k < n[a]; k++) row[size_t(k)] = p[size_t(k) * step[a]];
-        nearestInRow(row, done, v, z, n[a]);
-        for (int k = 0; k < n[a]; k++) p[size_t(k) * step[a]] = done[size_t(k)];
-      }
-  }
-  for (float& x : f) x = std::sqrt(x);
 }
 
 // One arm: `breaks` bends on the way along an axis, each bend with a finer jitter inside.
@@ -141,7 +78,7 @@ class Canvas {
   void startFlash() { now_.clear(); }
   void endFlash() {
     for (auto& [key, block] : now_) {
-      auto& sum = blocks_[key];
+      auto& sum = out.blocks[key];
       if (!sum) sum = std::move(block);
       else
         for (int i = 0; i < 512; i++) (*sum)[size_t(i)] += (*block)[size_t(i)];
@@ -175,77 +112,22 @@ class Canvas {
               v *= std::max(0.0, 1 - solid_->outside(w) / solid_->cell());
               if (v <= 0) continue;
             }
-            if (!block) block = &at(now_, bx, by, bz);
+            if (!block) block = &SparseBlocks::in(now_, bx, by, bz);
             float& have = (*block)[size_t(i)];
             have = std::max(have, float(v));
           }
         }
   }
-  void mark(int x, int y, int z) { at(blocks_, x >> 3, y >> 3, z >> 3), marks_.push_back({x, y, z}); }
-
-  // Into the tree of an OpenVDB file: blocks in the order of the file, grouped by node.
-  void write(bool half, int zipLevel, GridOutput& out) const {
-    std::map<std::array<int, 6>, const std::array<float, 512>*> sorted;  // root (4096), node (128), block (8)
-    std::map<std::array<int, 6>, std::array<int, 3>> origins;
-    for (const auto& [k, block] : blocks_) {
-      const int o[3] = {k[0] * 8, k[1] * 8, k[2] * 8};
-      const std::array<int, 6> place{o[0] >> 12, o[1] >> 12, o[2] >> 12, ((o[0] >> 7 & 31) << 10) | ((o[1] >> 7 & 31) << 5) | (o[2] >> 7 & 31), ((o[0] >> 3 & 15) << 8) | ((o[1] >> 3 & 15) << 4) | (o[2] >> 3 & 15), 0};
-      sorted[place] = block.get();
-      origins[place] = {o[0], o[1], o[2]};
-    }
-    ZipCompressor zip(std::max(zipLevel, 1));
-    std::vector<uint8_t> bytes;
-    std::vector<uint16_t> scratch;
-    std::array<int, 4> node{};
-    out.buffers.configure(false, UINT64_MAX, "", "");
-    for (const auto& [place, block] : sorted) {
-      const std::array<int, 3>& o = origins[place];
-      LeafMask mask{};
-      float values[512];
-      uint32_t n = 0;
-      for (int i = 0; i < 512; i++) {
-        const std::array<int, 3> at{o[0] + (i >> 6), o[1] + (i >> 3 & 7), o[2] + (i & 7)};
-        const float v = std::min((*block)[size_t(i)], 60000.f);  // the largest a 16-bit number can be is 65504
-        if (v <= 1e-3f && std::find(marks_.begin(), marks_.end(), at) == marks_.end()) continue;
-        mask.w[i >> 6] |= uint64_t(1) << (i & 63);
-        values[n++] = v;
-        out.stats.addValue(v, 1);
-        out.stats.addBox(at[0], at[1], at[2], at[0], at[1], at[2]);
-      }
-      if (!n) continue;
-      if (const std::array<int, 4> here{place[0], place[1], place[2], place[3]}; out.nodes.empty() || here != node) {
-        node = here;
-        Node4Topo t{};
-        for (int k = 0; k < 3; k++) t.origin[k] = o[size_t(k)] & ~127;
-        out.nodes.push_back(std::move(t));
-        out.stats.nodes4++;
-      }
-      Node4Topo& t = out.nodes.back();
-      t.childMask[place[4] >> 6] |= uint64_t(1) << (place[4] & 63);
-      t.leafMasks.push_back(mask);
-      bytes.assign(reinterpret_cast<const uint8_t*>(mask.w), reinterpret_cast<const uint8_t*>(mask.w) + 64);
-      bytes.push_back(0);
-      encodeValues(values, n, half, zipLevel > 0 ? &zip : nullptr, bytes, scratch);
-      out.buffers.append(bytes.data(), bytes.size());
-      out.stats.leaves++, out.stats.activeVoxels += n;
-    }
-  }
+  SparseBlocks out;
 
  private:
-  using Blocks = std::map<std::array<int, 3>, std::unique_ptr<std::array<float, 512>>>;
-  static std::array<float, 512>& at(Blocks& b, int x, int y, int z) {
-    auto& p = b[{x, y, z}];
-    if (!p) p = std::make_unique<std::array<float, 512>>(), p->fill(0);
-    return *p;
-  }
   static double away(const P3& p, const P3& a, const P3& ab, double l2) {
     const double t = l2 > 0 ? std::clamp(dot(p - a, ab) / l2, 0.0, 1.0) : 0;
     return length(p - (a + ab * t));
   }
   double h_;
   const SolidMap* solid_;
-  Blocks blocks_, now_;
-  std::vector<std::array<int, 3>> marks_;
+  SparseBlocks::Blocks now_;
 };
 
 }  // namespace
@@ -320,29 +202,52 @@ void SolidMap::pullIn(double p[3]) const {
 }
 
 // Every flash has its own dice, so its start and brightness are the same whichever frame is asked for.
-std::vector<Flash> flashesAt(const LightningSettings& s, int frame, int first, int last) {
+std::vector<Flash> flashesAt(const Track<LightningSettings>& track, int frame, int first, int last) {
   std::vector<Flash> out;
-  if (!s.on || s.rate <= 0) return out;
+  const LightningSettings& now = track.at(frame);
+  if (!now.on || (!track.moves() && now.rate <= 0)) return out;
   // Without an animation the flashes are shown fully grown and at their brightest.
   const bool still = last <= first;
-  if (s.part) {
-    if (frame < s.from || frame > s.to) return out;
-    first = s.from, last = s.to;
+  if (now.part) {
+    if (frame < now.from || frame > now.to) return out;
+    first = now.from, last = now.to;
   }
-  const int64_t frames = int64_t(std::max(last, first)) - first + 1, count = std::max<int64_t>(1, std::llround(s.rate * double(frames)));
-  const double linger = std::max(s.linger, 1.0);
+  const int64_t frames = int64_t(std::max(last, first)) - first + 1;
+  // How many flashes have begun by a frame, if their rate changes.
+  auto begun = [&](int64_t f) {
+    const int64_t i = f - track.first, n = int64_t(track.sum.size());
+    return i < 0 ? double(i + 1) * track.of.front().rate : i < n ? track.sum[size_t(i)] : track.sum.back() + double(i - n + 1) * track.of.back().rate;
+  };
+  const double before = track.moves() ? begun(int64_t(first) - 1) : 0, all = track.moves() ? begun(std::max(last, first)) - before : now.rate * double(frames);
+  if (all <= 0) return out;
+  const int64_t count = std::max<int64_t>(1, std::llround(all));
   for (int64_t i = 0; i < count; i++) {
-    Dice d(uint64_t(s.seed), uint64_t(i), 0);
+    Dice d(uint64_t(now.seed), uint64_t(i), 0);
     Flash f;
     f.index = int(i);
     const double when = d.next();
+    int64_t start = first;
+    if (track.moves()) {
+      int64_t lo = first, hi = std::max(last, first);
+      while (lo < hi) {
+        const int64_t mid = lo + (hi - lo) / 2;
+        if (begun(mid) - before > when * all) hi = mid;
+        else lo = mid + 1;
+      }
+      start = lo;
+    }
+    f.look = track.at(int(start));
+    const LightningSettings& s = f.look;
+    const double linger = std::max(s.linger, 1.0);
     const double light = d.between(std::min(s.minLight, s.maxLight), std::max(s.minLight, s.maxLight));
     f.bolt = s.shape == FlashShape::Bolt || (s.shape == FlashShape::Both && d.next() < 0.5);
     // It grows first, then fades.
     const double size = std::max(s.length, 1e-6), steps = f.bolt ? std::max(std::ceil(size / std::max(s.growth, 1e-6) - 1e-9), 1.0) : 1;
     // In a part of the animation, flashes start early enough to be gone at its end.
     const int64_t room = s.part ? std::max<int64_t>(1, frames - int64_t(std::ceil(steps - 1 + linger)) + 1) : frames;
-    const int64_t start = first + std::min(int64_t(when * double(room)), room - 1), age = still ? 0 : int64_t(frame) - start;
+    if (track.moves()) start = std::min(start, first + room - 1);
+    else start = first + std::min(int64_t(when * double(room)), room - 1);
+    const int64_t age = still ? 0 : int64_t(frame) - start;
     if (age < 0) continue;
     double fade = 1;
     if (!still) {
@@ -359,19 +264,23 @@ std::vector<Flash> flashesAt(const LightningSettings& s, int frame, int first, i
 }
 
 // Gives each flash its place and form, and draws as much of it as has grown.
-void drawFlashes(const LightningSettings& s, const std::vector<Flash>& flashes, const double lo[3], const double hi[3], bool markBox, bool half, int zipLevel, GridOutput& out, const SolidMap* solid) {
+void drawFlashes(const LightningSettings& now, const std::vector<Flash>& flashes, const double lo[3], const double hi[3], bool markBox, bool half, int zipLevel, GridOutput& out, const SolidMap* solid) {
   if (solid && solid->empty()) solid = nullptr;
   const double side = std::max({hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9});
-  const double thick = std::max(s.width, 1e-5) * side / 2, spot = std::max(s.pointSize, 1e-5) * side / 2;
   // Large points don't need small voxels.
-  double voxel = side / std::clamp(s.detail, 32, 2048);
-  if (std::any_of(flashes.begin(), flashes.end(), [](const Flash& f) { return !f.bolt; })) voxel = std::max(voxel, spot / 32);
+  double voxel = side / std::clamp(now.detail, 32, 2048);
+  double spot = 1e300;
+  for (const Flash& f : flashes)
+    if (!f.bolt) spot = std::min(spot, std::max(f.look.pointSize, 1e-5) * side / 2);
+  if (spot < 1e300) voxel = std::max(voxel, spot / 32);
   out.kind = GRID_LIGHTNING;
   out.voxel = voxel;
 
   const P3 middle{(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2}, half_{(hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2};
   Canvas canvas(voxel, solid);
   for (const Flash& f : flashes) {
+    const LightningSettings& s = f.look;
+    const double thick = std::max(s.width, 1e-5) * side / 2, spot = std::max(s.pointSize, 1e-5) * side / 2;
     // The form depends only on the number of the flash, so it stays the same while it shines.
     Dice d(uint64_t(s.seed), uint64_t(f.index), 1);
     const P3 out_ = anyDirection(d);
@@ -399,17 +308,8 @@ void drawFlashes(const LightningSettings& s, const std::vector<Flash>& flashes, 
     }
     canvas.endFlash();
   }
-  if (markBox)
-    for (int c = 0; c < 8; c++) canvas.mark(int(std::lround((c & 1 ? hi : lo)[0] / voxel)), int(std::lround((c & 2 ? hi : lo)[1] / voxel)), int(std::lround((c & 4 ? hi : lo)[2] / voxel)));
-  canvas.write(half, zipLevel, out);
-}
-
-std::vector<uint8_t> flashesFile(const LightningSettings& s, const std::vector<Flash>& flashes, const double lo[3], const double hi[3], const SolidMap* solid) {
-  std::vector<GridOutput> grids(1);
-  drawFlashes(s, flashes, lo, hi, false, true, 0, grids[0], solid);
-  FrameParams p;
-  p.zip = false;
-  return vdbBytes(grids, VolumeGeometry{}, p);
+  if (markBox) canvas.out.markBox(lo, hi, voxel);
+  canvas.out.write(half, zipLevel, out);
 }
 
 }  // namespace mb

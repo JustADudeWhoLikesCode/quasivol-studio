@@ -2,9 +2,9 @@
 // missing files, very large bakes, files that would be replaced, values without
 // a keyframe. Each check can be proceeded past, and silenced for good.
 import { S, h, api, on, loose, dialog, bytes, duration, baseName, refresh, toast } from "./core.js";
-import { F, T, CHANNELS, isAnim, anyMoves, toggleKey } from "./channels.js";
+import { F, T, CHANNELS, nameOf, isAnim, anyMoves, toggleKey } from "./channels.js";
 import { isBaked, objectState, selected, toggleObjectKey, cameraSees, fractalVolume } from "./viewport.js";
-import { hasLightning } from "./lightning.js";
+import { hasEffects, hasLightning } from "./effects.js";
 import { projectFiles } from "./pack.js";
 import { pref, setPref } from "./prefs.js";
 
@@ -52,7 +52,7 @@ const names = list => list.length > 3 ? `${list.slice(0, 3).join(", ")} and ${li
 const looseChannels = () => Object.keys(CHANNELS).filter(k => loose(k));
 const looseObjects = () => ["camera", ...S.doc.scene.volumes.map(v => v.id), ...S.doc.scene.lights.map(l => l.id)].filter(id => objectState(selected(id)) === "loose");
 function unkeyed(what, objects) {
-  const c = looseChannels(), o = objects ? looseObjects() : [], all = [...c.map(k => CHANNELS[k].label), ...o.map(id => selected(id).o.name || "Camera")];
+  const c = looseChannels(), o = objects ? looseObjects() : [], all = [...c.map(nameOf), ...o.map(id => selected(id).o.name || "Camera")];
   return all.length ? { id: "unkeyed", text: `${names(all)} changed at frame ${S.frame} without a keyframe, so the ${what} leaves ${all.length > 1 ? "these changes" : "this change"} out.`, fix: ["Add keyframes", "key"] } : null;
 }
 export function keyLoose() {
@@ -107,7 +107,7 @@ export async function checkBake(o) {
   else if (look.there && resume) found.push({ id: "mixed", text: `${look.there} of ${look.count} frames are there already and will be skipped. If you changed settings since, old and new frames mix.`, fix: ["Use a new name", "rename"] });
   else if (!o.path && (F().baked?.path || "").includes("::")) found.push({ id: "replace", text: "The frames that are packed in the project now will be replaced once all new ones are done." });
   else if (look.there) found.push({ id: "replace", text: `${many ? `${look.there} files` : `“${baseName(o.path)}”`} from another bake will be replaced.`, fix: ["Use a new name", "rename"] });
-  if (isAnim() && range[1] > range[0] && !anyMoves() && !hasLightning()) found.push({ id: "still", text: `Nothing moves, so all ${look.count} files will be the same.`, fix: ["Bake one file", "one"] });
+  if (isAnim() && range[1] > range[0] && !anyMoves() && !hasEffects()) found.push({ id: "still", text: `Nothing moves, so all ${look.count} files will be the same.`, fix: ["Bake one file", "one"] });
   if (!same) found.push(...tooLarge(await measured(o.settingsKey, o.estimate)));
   const answer = await ask("Before you bake", found);
   return answer === "rename" ? { path: look.free } : answer;

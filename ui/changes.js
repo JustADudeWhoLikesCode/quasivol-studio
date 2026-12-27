@@ -1,5 +1,6 @@
 // Puts the changes of an undo step (see history.js) into words, for the edit
 // overlay. Nothing here touches the page, so that it can be tested by itself.
+import { EFFECTS, prefix, effectOf, effectTitle } from "./effect_values.js";
 
 // What each setting is called, by "section.field", where that isn't its name in
 // the file. The panels add their choices and units when they are made.
@@ -35,7 +36,7 @@ export function learn(o) {
 // The sliders of the Shading page change these values of the nodes.
 export const QUICK = { "principled.color": "Color", "principled.anisotropy": "Direction of scattering", "principled.strength": "Own light", "principled.emission": "Own light color", "principled.absorption": "Color of thick parts", "math.b": "Density" };
 
-const SHAPE = /^(in_.*|engine|kernel|kernel_tool|power|iterations|bailout|formula|theta_phase|phi_phase|julia.*|rotation_.|mesh.*|freedom|relief.*|hole.*|protect_thin|lightning.*)$/;
+const SHAPE = /^(in_.*|engine|kernel|kernel_tool|power|iterations|bailout|formula|theta_phase|phi_phase|julia.*|rotation_.|mesh.*|freedom|relief.*|hole.*|protect_thin|lightning.*|drip.*|smoke.*)$/;
 const LOOK = /^(view|exposure|contrast|saturation|gamma)$/;
 const LIVE = /^viewport/;
 const PLACES = { camera: "Camera", environment: "Surroundings", render: "Quality", bloom: "Look", output: "Render", timeline: "Scene Config" };
@@ -77,23 +78,26 @@ export function describe(changes, c) {
     out.push({ where, name, note: more === 0 ? count(l.length, "keyframe") + " changed" : count(Math.abs(more), "keyframe") + (more > 0 ? " added" : " removed") + when });
   };
 
-  // Adding, moving or removing a whole lightning effect changes many settings, but is one thing to the reader.
-  const effect = k => +(/^lightning(\d*)/.exec(k)?.[1] || 1), bolts = changes.filter(x => x.p[1] === "settings" && /^lightning/.test(x.p[2] || "")), stack = [...new Set(bolts.map(x => effect(x.p[2])))];
-  const came = stack.filter(n => n > 1 && bolts.some(x => x.p[2] === "lightning" + n && (x.o === undefined || x.n === undefined))), whole = came.length > 0 || stack.length > 1;
-  if (whole) {
-    const last = Math.max(...came), gone = bolts.find(x => x.p[2] === "lightning" + last)?.n === undefined;
-    out.push({ where: "Fractal", name: "Lightning", note: !came.length ? "order of the effects changed" : gone ? "effect removed" : `effect ${last} added` });
+  // Adding, moving or removing a whole effect changes many settings, but is one thing to the reader.
+  const whole = new Set();
+  for (const [kind, { title }] of Object.entries(EFFECTS)) {
+    const its = changes.filter(x => x.p[1] === "settings" && effectOf(x.p[2] || "")?.kind === kind), stack = [...new Set(its.map(x => effectOf(x.p[2]).n))];
+    const came = stack.filter(n => n > 1 && its.some(x => x.p[2] === prefix(kind, n) && (x.o === undefined || x.n === undefined)));
+    if (!came.length && stack.length < 2) continue;
+    whole.add(kind);
+    const last = Math.max(...came), gone = its.find(x => x.p[2] === prefix(kind, last))?.n === undefined;
+    out.push({ where: "Fractal", name: title, note: !came.length ? "order of the effects changed" : gone ? "effect removed" : `effect ${last} added` });
   }
   for (const x of changes) {
     const [a, b, k, ...r] = x.p;
-    if (a === "fractal" && (["kept", "kernelRev", "baked"].includes(b) || (whole && b === "settings" && /^lightning/.test(k || "")))) continue;  // follows from other changes, or was said above
+    if (a === "fractal" && (["kept", "kernelRev", "baked"].includes(b) || (["settings", "curves"].includes(b) && whole.has(effectOf(k || "")?.kind)))) continue;  // follows from other changes, or was said above
     if (a === "fractal" && b === "settings" && k !== undefined) {
       if (curves.has(k)) continue;  // the text of a curve that is described below
       const ch = c.channels[k], usual = c.spec[k]?.default, bool = c.spec[k]?.type === "bool", stored = y => String(y ?? usual).split(/[\s,]+/).filter(Boolean).map(g => c.grids[g] || g).join(", "), v = y => k === "grids" ? stored(y) : y === undefined || y === "" ? (bool ? usual === "on" : usual) : bool ? y === true || y === "on" : y;
-      const info = ch ? { label: ch.label, unit: ch.unit } : /^lightning\d*$/.test(k) ? { label: k.replace(/^l/, "L").replace(/(\d+)$/, " $1") } : known("settings", k);
+      const e = effectOf(k), info = ch ? { label: ch.full || ch.label, unit: ch.unit } : e && !e.key ? { label: effectTitle(e.kind, e.n) } : known("settings", k);
       add(SHAPE.test(k) ? "Fractal" : "Bake", info.label, "i" in x ? x : { o: v(x.o), n: v(x.n) }, info);
     } else if (a === "fractal" && b === "curves") {
-      const name = c.channels[k]?.label || words(k);
+      const name = c.channels[k]?.full || c.channels[k]?.label || words(k);
       if (k === undefined) out.push({ where: "Graph editor", name: "Curves", note: "changed" });
       else if (!r.length) out.push({ where: "Graph editor", name, note: x.n === undefined ? "doesn't move any more" : x.o === undefined ? `now moves: ${count(x.n.keys?.length || 0, "keyframe")}` : "changed" });
       else if (r[0] === "keys" && "i" in x) keyList("Graph editor", name, x);

@@ -2,6 +2,7 @@
 import { S, plain, $, h, tip, api, raw, complain, toast, baseName, bytes, duration, on } from "./core.js";
 import { showPictures, makeVideo, canVideo, videoHint } from "./viewer.js";
 import { isBaked } from "./viewport.js";
+import { costBar } from "./costs.js";
 
 const cards = new Map();
 // Bakes show on the Bake page and renders on the Render page. Anything else, such as saving, shows everywhere.
@@ -33,7 +34,9 @@ export function drawJobs() {
     const p = j.progress || {}, on = j.state === "running", n = p.count || j.result.start?.frames || 1, i = p.index || 1, f = p.fraction ?? 0;
     c.title.textContent = titleOf(j); c.el.className = "job " + j.state;
     c.bar.style.width = (on ? 100 * clamp01(((i - 1) + f) / n) : j.state === "done" ? 100 : 0) + "%";
-    const left = p.totalEta || p.eta;
+    const left = p.totalEta || p.eta, costs = j.kind === "bake" && on && (j.result.estimate?.costs || j.result.costs);
+    if (costs && !c.costs) { c.costs = costBar(costs, () => c.now); c.text.after(c.costs.el); }
+    if (c.costs) { c.now = p.index ? p.index - 1 : 0; c.costs.el.classList.toggle("hidden", !on); if (on) c.costs.draw(); }
     c.text.textContent = on ? [j.stopping ? "Stopping…" : PHASES[p.phase] || p.phase || "Starting", n > 1 && p.frame !== undefined ? `frame ${p.frame} (${i} of ${n})` : "", p.samples ? `${p.samples} of ${p.targetSamples} samples` : p.fraction !== undefined ? Math.round(f * 100) + "%" : "", left > 0 ? `about ${duration(left)} left` : "", p.ram ? bytes(p.ram) + " in use" : ""].filter(Boolean).join(" · ") + (n > 1 && j.kind === "bake" && j.result.last ? `\nLast frame: ${bytes(j.result.last.bytes)}` : "")
       : j.state === "done" ? [`Done in ${duration(j.seconds)}`, j.kind === "render" && j.result.frames > 1 ? `${j.result.frames} pictures` : "", j.kind === "export" ? Math.round(j.result.done?.triangles || 0).toLocaleString("en") + " triangles" : "", ["bake", "export"].includes(j.kind) && j.result.done?.bytes ? bytes(j.result.done.bytes) + (j.result.packed ? `, ${bytes(j.result.packed.bytes)} packed` : j.result.done.frames > 1 ? ` in ${j.result.done.frames} files` : "") : ""].filter(Boolean).join(" · ") : j.info.pack && j.state === "stopped" ? (j.result.packed ? `Stopped. ${j.result.packed.frames} finished ${j.result.packed.frames === 1 ? "frame is" : "frames are"} kept in ${baseName(j.result.packed.path)}.` : "Stopped before the first frame was done.") : j.state === "stopped" ? "Stopped. Start it again to carry on with the remaining frames." : plain(j.result.error || "Failed.");
     c.stop.classList.toggle("hidden", !on); c.close.classList.toggle("hidden", on);
