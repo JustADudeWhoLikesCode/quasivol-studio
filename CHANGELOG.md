@@ -1,6 +1,6 @@
 # Changes
 
-## 0.1.39
+## 0.1.4
 
 * **Drip** and **Smoke**, two new in-house effects. Drops or streams run off the fractal towards any side, from one point or many, and dissolve in the air. Smoke leaves the surface
   straight outwards, in wisps, and fades. As with lightning, several can be stacked, each for its own frames, and Blender and Maya get them from the baked files.
@@ -12,6 +12,7 @@
 * **Settings as a file**: *Export settings…* and *Install settings…* in the settings window, for another computer or as a safe copy. Paths of your computer stay out.
 * Keyframes that lie on or close to each other: every click takes the next one.
 * Fixed: restarting the animation while it was playing didn't start it again from the beginning.
+* The number 0.1.4 comes after 0.1.351. The Linux package is marked so that it installs as an update.
 
 ## 0.1.351
 

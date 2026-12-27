@@ -1115,7 +1115,7 @@ std::vector<std::string> ParamSet::animatedNames() const {
     if (isAnimated(s.name)) out.push_back(s.name);
   // Further effects and the inputs of formula files.
   for (const auto& [name, st] : states_)
-    if (std::none_of(kSpecs.begin(), kSpecs.end(), [&](const ParamSpec& s) { return name == s.name; }) && isAnimated(name)) out.push_back(name);
+    if (std::none_of(kSpecs.begin(), kSpecs.end(), [&, &own = name](const ParamSpec& s) { return own == s.name; }) && isAnimated(name)) out.push_back(name);
   return out;
 }
 

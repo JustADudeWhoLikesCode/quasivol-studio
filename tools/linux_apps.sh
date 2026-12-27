@@ -43,9 +43,10 @@ cp app/linux/quasivol-studio.xml "$D/usr/share/mime/packages/"
 cp app/linux/quasivol-studio.png "$D/usr/share/icons/hicolor/256x256/apps/"
 cp LICENSE "$D/usr/share/doc/quasivol-studio/copyright"
 LIBC=$(objdump -T "$APP/quasivol" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1 | cut -d_ -f2)
+# The "1:" makes every version from 0.1.4 on count as newer than 0.1.351 (351 is more than 4). It must stay.
 cat > "$D/DEBIAN/control" <<C
 Package: quasivol-studio
-Version: $VERSION
+Version: 1:$VERSION
 Architecture: $DEB
 Maintainer: JustADudeWhoLikesCode <JustADudeWhoLikesCode@users.noreply.github.com>
 Installed-Size: $(du -sk "$D/usr" | cut -f1)

@@ -50,6 +50,7 @@ jobs:
           cd "$RUNNER_TEMP" && ./studio --appimage-extract > /dev/null && cd - && QUASIVOL="$RUNNER_TEMP/squashfs-root/quasivol" python3 tests/run.py
       - name: Test the package for Debian and Ubuntu
         run: |
+          dpkg --compare-versions "$(dpkg-deb -f dist/*.deb Version)" gt 0.1.351  # or it wouldn't replace that one
           sudo apt-get install -y ./dist/*.deb
           desktop-file-validate /usr/share/applications/quasivol-studio-app.desktop || true
           xvfb-run -a python3 tests/app_window.py quasivol open
