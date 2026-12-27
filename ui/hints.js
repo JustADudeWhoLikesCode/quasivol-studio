@@ -316,6 +316,8 @@ export const HINTS = {
   "Open Image Denoise library": "Removes noise from images. Leave it empty to use the one that is found, for example Blender's.",
   "All usual shortcuts again": "Undoes every change to the shortcuts.",
   "Factory settings": "Puts every setting back to how the app came. Your saved defaults stay until you press Save defaults.",
+  "Export settings…": "Saves all your settings and shortcuts in a .json file, to keep them or to use them on another computer.",
+  "Install settings…": "Reads a .json file with settings and uses them in place of yours. It asks first.",
   "Revert settings": "Goes back to your saved defaults.",
   "Save defaults": "Keeps these settings for the next start. Without it they last until you quit.",
 

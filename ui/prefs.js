@@ -48,7 +48,7 @@ export async function saveDefaults() {
   S.saved = structuredClone(Object.fromEntries(Object.entries(all).filter(([, v]) => v !== null)));
   Object.assign(S.hello, r.found); emit("found"); emit("prefs");
 }
-function putAll(from) {
+export function putAll(from) {
   const all = {};
   for (const k of Object.keys(FACTORY)) { if (from[k] === undefined) delete S.settings[k]; else S.settings[k] = structuredClone(from[k]); all[k] = from[k] ?? null; }
   send(all); applyPrefs(); emit("prefs");

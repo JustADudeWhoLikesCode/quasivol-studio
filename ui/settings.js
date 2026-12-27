@@ -17,6 +17,7 @@ import { MODES } from "./curves.js";
 import { HINTS, COMMAND_HINTS } from "./hints.js";
 import { modeName, HANDLE_OPTS } from "./graph.js";
 import { resetLayout } from "./layout.js";
+import { exportSettings, installSettings } from "./settings_file.js";
 
 // ---------- what a new project starts with ----------
 const PARTS = ["render", "output", "bloom", "timeline", "camera", "environment"];
@@ -182,7 +183,8 @@ export function openSettings(where, find = "") {
   const nav = h("nav", { "aria-label": "Sections" }), list = h("div", { class: "sections" }, all.map(s => s.el)), search = h("input", { type: "search", placeholder: "Find a setting", "aria-label": "Find a setting" }), state = h("p", { class: "note", role: "status" });
   const revert = h("button", { type: "button", title: HINTS["Revert settings"], onclick: () => { revertPrefs(); resync(); redraw(); toast("Back to your saved defaults."); } }, "Revert settings"), save = h("button", { type: "button", class: "primary", title: HINTS["Save defaults"], onclick: () => saveDefaults().then(() => { redraw(); toast("Saved. The app and new projects start with these settings.", "good"); }).catch(complain) }, "Save defaults");
   const factory = h("button", { type: "button", title: HINTS["Factory settings"], onclick: async () => { if (await dialog("Back to the factory settings?", h("p", {}, "Every setting here, with your shortcuts, goes back to how the app came. Your saved defaults stay until you press Save defaults."), [["Cancel", undefined], ["Factory settings", true, "primary"]])) { factoryPrefs(); resync(); redraw(); } } }, "Factory settings");
-  const d = h("dialog", { class: "settings", "aria-label": "Settings" }, h("header", {}, h("h2", {}, "Settings"), search, h("button", { type: "button", "aria-label": "Close", title: "Close the settings", onclick: () => close() }, "✕")), nav, list, h("footer", {}, factory, state, revert, save));
+  const give = h("button", { type: "button", title: HINTS["Export settings…"], onclick: () => exportSettings().catch(complain) }, "Export settings…"), take = h("button", { type: "button", title: HINTS["Install settings…"], onclick: () => installSettings().then(done => { if (done) { resync(); redraw(); } }).catch(complain) }, "Install settings…");
+  const d = h("dialog", { class: "settings", "aria-label": "Settings" }, h("header", {}, h("h2", {}, "Settings"), search, h("button", { type: "button", "aria-label": "Close", title: "Close the settings", onclick: () => close() }, "✕")), nav, list, h("footer", {}, factory, give, take, state, revert, save));
   const close = () => { stops.forEach(f => f()); redraw = () => {}; d.close(); d.remove(); if (unsaved().length) toast("These settings last until you quit. “Save defaults” keeps them."); refresh(true); };
   nav.append(...all.map(s => h("button", { type: "button", onclick: () => { search.value = ""; filter(); s.el.scrollIntoView(); mark(s); } }, s.title)));
   const mark = s => [...nav.children].forEach((b, i) => b.setAttribute("aria-current", all[i] === s));

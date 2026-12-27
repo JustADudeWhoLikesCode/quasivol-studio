@@ -537,6 +537,42 @@ def check_settings_search():
         s.close()
 
 
+def check_settings_file():
+    """Settings go into a .json file and come back, without anything of this computer or anything broken."""
+    if not browser.find():
+        raise Skip("needs Chrome, Chromium or Edge")
+    d, s = folder("settings-file"), Server()
+    page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+    try:
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 60, "the page doesn't start")
+        file, bad = os.path.join(d, "mine"), os.path.join(d, "bad.json")
+        with open(bad, "w", encoding="utf8") as f:
+            json.dump({"app": "QuasiVol Studio", "kind": "settings", "settings": {"scale": 9000, "threads": "4", "draft": 256, "nonsense": 1, "blender": "/x", "quiet": [1], "keys": {"app:nothing": ["Mod+K"]},
+                       "start": {"render": {"samples": 77, "mode": 5, "x": 1}, "fractal": {"kernel": "/x.py", "power": "5"}, "lights": "no", "output": {"folder": "/x"}}}}, f)
+        said = page.js(f"""const p = await import('/prefs.js'), f = await import('/settings_file.js'), core = await import('/core.js'), out = {{}};
+          let path = {json.dumps(file)}; window.webkit = {{ messageHandlers: {{ quasivol: {{ postMessage: async m => ({{ path }}) }} }} }};
+          p.setPref('turnSpeed', 140); p.setPref('blender', '/private/blender'); p.setPref('start', {{ render: {{ samples: 99 }}, fractal: {{ power: '6', mesh: '/private/x.obj' }} }});
+          await f.exportSettings();
+          p.setPref('turnSpeed', 60); p.setPref('start', {{}}); p.setPref('keySnap', false);
+          const press = async (fn, name) => {{ const done = fn(); for (let i = 0; i < 100 && !document.querySelector('dialog'); i++) await rested(30); const b = [...document.querySelectorAll('dialog button')].find(b => b.textContent === name); b.click(); return done; }};
+          path += '.json';
+          out.no = await press(f.installSettings, 'Cancel'); out.kept = p.pref('turnSpeed');
+          out.yes = await press(f.installSettings, 'Install'); out.now = [p.pref('turnSpeed'), p.pref('keySnap'), p.pref('start'), p.pref('blender'), p.unsaved().length];
+          path = {json.dumps(bad)}; await press(f.installSettings, 'Install'); out.bad = structuredClone(core.S.settings);
+          try {{ f.readSettings({{ app: 'x' }}); out.wrong = 'taken'; }} catch (e) {{ out.wrong = e.message; }}
+          return out;""")
+        with open(file + ".json", encoding="utf8") as f:
+            text = f.read()
+        need("/private" not in text and json.loads(text)["settings"] == {"turnSpeed": 140, "start": {"render": {"samples": 99}, "fractal": {"power": "6"}}}, f"wrong settings in the file: {text}")
+        need(said["no"] is False and said["kept"] == 60 and said["yes"] is True, f"cancel or install went wrong: {said}")
+        need(said["now"] == [140, True, {"render": {"samples": 99}, "fractal": {"power": "6"}}, "/private/blender", 0], f"wrong settings after installing: {said['now']}")
+        need({k: said["bad"].get(k) for k in ("scale", "threads", "draft", "nonsense", "quiet", "keys", "start")} == {"scale": None, "threads": None, "draft": 256, "nonsense": None, "quiet": None, "keys": {}, "start": {"render": {"samples": 77}, "fractal": {"power": "5"}}}, f"broken settings were taken: {said['bad']}")
+        need("settings file" in said["wrong"] and not page.errors, f"{said['wrong']} {page.errors}")
+    finally:
+        page.close()
+        s.close()
+
+
 def check_formula_files():
     """A file as the fractal's source: what it declares becomes settings, and it only runs again by itself if that is allowed."""
     if not browser.find():

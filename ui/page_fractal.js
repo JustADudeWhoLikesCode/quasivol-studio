@@ -1,8 +1,8 @@
 // The Fractal page: shape, language and animation.
 import { home } from "./prefs.js";
 import { S, $, h, api, edit, refresh, dialog, toast, complain, pick, baseName, dirName, on, emit } from "./core.js";
-import { Panel, number, select, check, text, path, note, buttons, gateOf, paintKey } from "./controls.js";
-import { F, C, T, A, CHANNELS, SPEC, Inputs, inputLabel, get, put, chanText, valueAt, isMoving, isAnim, errorOf, toggleKey, bakeChannel, setValue, setText, setAnimated, round4, syncCurves, within, limitText, leavesLimits, hasMesh, NEUTRAL, isOff, offValue, switchSetting, keyState } from "./channels.js";
+import { Panel, number, select, check, text, path, note, buttons } from "./controls.js";
+import { F, C, T, A, CHANNELS, SPEC, Inputs, inputLabel, get, put, chanText, valueAt, isMoving, isAnim, setAnimated, syncCurves, hasMesh } from "./channels.js";
 import { fractalVolume, frameSoon, retryDraft } from "./viewport.js";
 import { bakeCurve, curveText, tidy } from "./curves.js";
 import "./sketch.js";
@@ -229,7 +229,7 @@ export const inputsOf = when => ({ key: () => when() + Inputs.key, rows: () => !
   const key = "in_" + i.name, set = v => edit("p" + key, () => put(key, String(v)));
   if (i.type === "bool") return check({ label: CHANNELS[key].label, hint: CHANNELS[key].hint, names: "settings." + key, get: () => valueAt(key) >= 0.5, set: v => set(+v) });
   if (i.type === "choice") return select({ label: CHANNELS[key].label, hint: CHANNELS[key].hint, names: "settings." + key, options: i.options.map((o, n) => [String(n), inputLabel(o)]), get: () => String(Math.round(valueAt(key))), set });
-  return i.names.map(n => movingRow("in_" + n));
+  return i.names.map(n => channelRow(false)("in_" + n));
 }) });
 const inputsPanel = () => new Panel("Inputs of the file", [
   note(() => inputProblem() ? `The file has a mistake ${inputProblem()}.` : "This file asks for nothing. A line such as “input: float scale = 2 [1, 3]” in a comment makes a setting here.", { when: () => !Inputs.list.length }),

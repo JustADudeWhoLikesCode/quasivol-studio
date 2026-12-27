@@ -336,6 +336,22 @@ class Studio {
     if (what == "events") return events_.since(std::strtoull(q.param("after").c_str(), nullptr, 10), 20);
     if (what == "hello") return hello();
     if (what == "old-copy") return in["remove"].boolean() ? removeOldCopy() : oldCopyInfo();
+    if (what == "settings-file") {
+      // The page checks what is in it.
+      std::string path = in["path"].string();
+      if (!isAbsolute(path)) throw Error("Choose a file.");
+      if (in["save"].isObject()) {
+        if (fileExt(path) != "json") path += ".json";
+        if (!writeText(path, in["save"].dump() + "\n")) throw Error("Can't write " + path);
+        return Json::object().set("path", path);
+      }
+      if (fileExt(path) != "json" || !exists(path)) throw Error("Choose a .json file with settings.");
+      if (fileSize(path) > (4u << 20)) throw Error("This file is too large for settings.");
+      Json data;
+      std::string err;
+      if (!Json::parse(readText(path), data, err)) throw Error("This isn't a settings file of QuasiVol Studio.");
+      return Json::object().set("data", data);
+    }
     if (what == "settings") {
       {
         std::lock_guard<std::mutex> l(m_);
