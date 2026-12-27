@@ -368,7 +368,7 @@ static bool isEffect(const std::string& grid) {
   return mb::isEffect(grid, kind, number, setting);
 }
 
-// {"around": the volume's path, "settings": {"drip": "on", ...}, "frames": "1-48"}
+// {"around": the volume's path, "settings": {"drip": "on", ...}, "frames": "1-48", "fps": 24}
 void FrameSource::openEffect(const std::string& text) {
   Json j;
   std::string err;
@@ -378,6 +378,7 @@ void FrameSource::openEffect(const std::string& text) {
     if (!drawn_->params.set(name, value, mb::ParamSet::kCommandLine, err)) throw Error("Effect: " + err);
   };
   set("frames", j["frames"].string("1"));
+  if (j["fps"].isNumber()) set("fps", j["fps"].dump());
   for (const auto& [k, v] : j["settings"].members())
     if (isEffect(k)) set(k, v.isString() ? v.string() : v.dump());
   if (!drawn_->params.finalize(err)) throw Error("Effect: " + err);

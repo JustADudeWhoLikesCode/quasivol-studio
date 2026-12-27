@@ -9,7 +9,7 @@ Make fractals as real volumes, light them, and render them. For Mac, Linux and W
 * **Calculate** Mandelbulbs, Julia sets and formulas of your own, in **C++, Python or Lean 4**, and save them as OpenVDB.
 * **Write** those formulas in the app: a [code editor](docs/GUIDE.md#the-code-page) that shows the fractal next to the text and marks mistakes at their line.
 * **Fractalize** any mesh, still or animated: from `.blend`, FBX, OBJ, glTF and more, with reliefs of flat fractals and Sierpinski holes. The mesh keeps its form, and the fractal moves with it.
-* **Light it from within** with lightning: flashes and branching bolts, several at a time, each for its part of the animation.
+* **Set it in motion** with effects: lightning inside it, drops and streams that run off it, smoke that leaves its surface. Several at a time, with keyframes.
 * **Export** a baked fractal as a mesh: GLB, OBJ, PLY or STL, with its colors.
 * **Animate** every value on a timeline and in a graph editor that works like Blender's, or with a formula such as `2 + 10*t`.
 * **Render** with a built-in path tracer: material nodes, lights, skies and HDRI pictures, transparent backgrounds,

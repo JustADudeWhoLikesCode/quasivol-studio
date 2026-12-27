@@ -44,6 +44,7 @@ A bare `project.json` with the extension `.quasi` is valid too. The examples are
 * **The inputs of a formula** are settings that begin with `in_`, such as `in_scale`.
 * **Lightning** is `lightning`, `lightning_rate` and so on; the second effect has `lightning2`, `lightning2_rate`, up to `lightning12`. `lightning_frames` is a range such as
   `20-60`, `lightning_color` three numbers for red, green and blue. In baked files each effect is a grid of the same name, `lightning` or `lightning2`.
+* **Drip and smoke** work the same way: `drip`, `drip_size`, `drip2`, `smoke`, `smoke_amount` and so on. `drip_axis` is `-z`, `+z`, `-x`, `+x`, `-y` or `+y`.
 * **`fractal.packFrames`** is *Pack each frame, then delete it*: a bake puts its frames into this file one by one.
 * **`fractal.kept`** has the values of settings whose checkbox is off, so that they come back.
 * **`fractal.mesh_export`** has the settings of *Export as a mesh*.

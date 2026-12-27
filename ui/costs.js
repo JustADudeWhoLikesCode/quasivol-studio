@@ -10,8 +10,8 @@ export function costBar(costs, at = () => null) {
   const cv = h("canvas", { class: "costs", height: 44, role: "img", title: "How much work each frame is, from an estimate. The brightest bars take the longest. Click one to go to that frame.", "aria-label": `Frame ${frame(worst)} takes the longest, about ${about(most)}.` });
   // The frames around the slowest one that are nearly as slow.
   let a = worst, b = worst;
-  while (a > 0 && all[a - 1] > 0.85 * most) a--;
-  while (b < n - 1 && all[b + 1] > 0.85 * most) b++;
+  while (a > 0 && all[a - 1] > 0.95 * most) a--;
+  while (b < n - 1 && all[b + 1] > 0.95 * most) b++;
   const sum = all.reduce((x, y) => x + y, 0), some = all.filter(x => x > 0), mean = sum / Math.max(1, some.length), even = most < 1.15 * mean;
   const usual = even ? `All frames take about the same: ${about(mean)} each.` : `${a === b ? `Frame ${frame(a)} takes` : `Frames ${frame(a)} to ${frame(b)} take`} the longest, up to ${about(most)}. The average is ${about(mean)}.`;
   const say = h("p", { class: "note" }, usual), css = getComputedStyle(document.documentElement), ink = name => css.getPropertyValue(name).trim();
@@ -30,7 +30,7 @@ export function costBar(costs, at = () => null) {
       const from = Math.floor(i * n / bars), to = Math.max(from + 1, Math.floor((i + 1) * n / bars)), part = all.slice(from, to), share = Math.max(...part) / most, tall = share ? Math.max(1, share * (hgt - 6)) : 1;
       const busy = now !== null && now >= from && now < to, done = now !== null && to <= now;
       c.globalAlpha = now === null || done || busy ? 1 : 0.4;
-      c.fillStyle = busy || (over !== null && over >= from && over < to) ? ink("--ink") : !even && share > 0.85 ? ink("--bright") : ink("--anim");
+      c.fillStyle = busy || (over !== null && over >= from && over < to) ? ink("--ink") : !even && to > a && from <= b ? ink("--bright") : ink("--anim");
       c.fillRect(i * wide, hgt - tall, Math.max(1, wide - gap), tall);
     }
     c.globalAlpha = 1;

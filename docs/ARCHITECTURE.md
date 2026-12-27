@@ -26,8 +26,12 @@ serves to this computer only. On a Mac a small Swift app wraps that page; elsewh
   of distances in several sizes; it is laid on the mesh around a sphere, in many patches or by the UV map. The surface never moves farther
   than the height allows. Blender's formats are first turned into one `.qvmesh` file by `integrations/blender/read_mesh.py`.
 * **Inputs** (`engine/bake/inputs.cpp`) reads the `input:` lines of a formula. Each becomes a setting `in_NAME` that is sent to the kernel with the others.
-* **Lightning** (`engine/bake/lightning.cpp`) works out every flash from the seed, so any frame can be drawn alone. The bake writes each effect as a grid; the live view draws the same
-  grid in memory. For *Hidden in the fractal*, a coarse map of the distance to the surface (`SolidMap`) pulls every point of a bolt inside.
+* **In-house effects** (`engine/bake/lightning.cpp`, `drip.cpp`, `smoke.cpp`) work out every flash, drop and puff from the seed, so any frame can be drawn alone. Keyframes are added up
+  to the frame at which each one begins. `draw_effects.cpp` writes each effect as a grid of its own; the live view draws the same grids in memory. A coarse map of the distance to the
+  surface (`Surroundings`) tells where drops leave, which way is out, and where a hidden bolt has to stay.
+* **Estimates** (`engine/bake/analysis.cpp`) try a few frames at two sizes and the others at a tiny one, which gives every frame its share of the work. While baking, the finished frames correct it.
+* **Work without the window** (`engine/studio/headless.cpp`): the app writes down the command, starts `quasivol headless` detached and closes. That program waits for it to end, runs the
+  work, keeps its state in the data folder, and opens the app again. An app that is opened meanwhile follows the state instead.
 * **Checks** (`ui/checks.js`) look at a bake, render or save before it starts. The size of a bake comes from the engine's own estimate.
 * **Mesh export** (`engine/mesh/surface.cpp`, `engine/studio/mesh_export.cpp`) puts one point into every cell that the surface crosses (surface nets), smooths
   the mesh without shrinking it and leaves out triangles by their error. Its colors come from the renderer's own material nodes. An estimate builds samples of it.

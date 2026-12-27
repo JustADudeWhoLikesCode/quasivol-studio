@@ -1,5 +1,18 @@
 # Changes
 
+## 0.1.39
+
+* **Drip** and **Smoke**, two new in-house effects. Drops or streams run off the fractal towards any side, from one point or many, and dissolve in the air. Smoke leaves the surface
+  straight outwards, in wisps, and fades. As with lightning, several can be stacked, each for its own frames, and Blender and Maya get them from the baked files.
+* **Effects have keyframes**: their sizes, speeds, amounts and rates can be animated, those of the lightning too.
+* **Folders in the graph editor**: values are grouped, such as *Rotation* or *Smoke*, and a folder can be closed, hidden or locked. *+ Move another value…* lists everything that can move.
+* **Which frames take longest**: an estimate shows a bar for every frame. The time left counts with it, so it is right from early on.
+* **Bake headlessly**, **Render headlessly**: the app saves the project and closes, the work gets the whole computer, and then the app opens again with the result.
+* **Live Render View** plays the finished frames smoothly while the others are still being rendered.
+* **Settings as a file**: *Export settings…* and *Install settings…* in the settings window, for another computer or as a safe copy. Paths of your computer stay out.
+* Keyframes that lie on or close to each other: every click takes the next one.
+* Fixed: restarting the animation while it was playing didn't start it again from the beginning.
+
 ## 0.1.351
 
 * **Linux: the menu opens the new version.** A copy installed earlier with `install.sh` hid the package's entry in the applications menu. The entry has a name of its own now,

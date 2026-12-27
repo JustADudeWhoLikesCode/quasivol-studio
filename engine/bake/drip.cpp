@@ -160,10 +160,10 @@ void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const doub
           const double dx = i * voxel - x0, dz = j * voxel - z0;
           double value = full * smoothStep((r - std::sqrt(dx * dx + dz * dz)) / (1.6 * voxel) + 0.5);
           if (value <= 1e-3) continue;
-          // Dissolving: it breaks up into wisps that get fewer.
+          // Dissolving: it breaks up into wisps that get fewer, from the outside in, or a drop would become a hollow shell.
           if (l.left < 1) {
             const double cloud = cloudNoise({dx * grain + double(l.drop % 1024) * 3.7, (y - l.from) * grain * 0.6, dz * grain}, noise);
-            value *= smoothStep((l.left * 1.35 - 0.1 - cloud) / 0.22);
+            value *= smoothStep((l.left * 1.35 - 0.1 - cloud * (0.3 + 0.7 * std::min(1.0, (dx * dx + dz * dz) / (r * r)))) / 0.22);
             if (value <= 1e-3) continue;
           }
           v[b] = i, v[c] = j;

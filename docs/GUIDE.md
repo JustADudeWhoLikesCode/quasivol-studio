@@ -1,7 +1,7 @@
 # The guide
 
 [Install](#install) · [First steps](#first-steps) · [The window](#the-window) · [Fractal](#the-fractal-page) ·
-[Your own code](#the-code-page) · [Fractalize a mesh](#fractalize-a-mesh) · [Lightning](#lightning) · [Animation](#animation) · [Timeline](#the-timeline) · [Rotation and the cube](#rotation-and-the-cube) ·
+[Your own code](#the-code-page) · [Fractalize a mesh](#fractalize-a-mesh) · [Lightning](#lightning) · [Drip](#drip) · [Smoke](#smoke) · [Animation](#animation) · [Timeline](#the-timeline) · [Rotation and the cube](#rotation-and-the-cube) ·
 [Baking](#baking) · [Export as a mesh](#export-as-a-mesh) · [Scene](#the-scene-page) ·
 [Shading](#the-shading-page) · [Rendering](#the-render-page) · [Files](#projects-and-files) ·
 [Blender and Maya](#blender-and-maya) · [Settings and undo](#settings-shortcuts-and-undo) ·
@@ -117,8 +117,17 @@ What a formula gets and answers is in [Your own formulas](KERNELS.md).
 
 ## In-House Effects
 
-Effects that come with the app, on the **Fractal** page. The checkbox in a heading switches one on. There are two kinds so far:
-*Fractalize a mesh* and *Lightning*.
+Effects that come with the app, on the **Fractal** page. The checkbox in a heading switches one on: *Fractalize a mesh*, *Lightning*, *Drip* and *Smoke*.
+
+The last three work alike:
+
+* **Several of a kind** can be stacked, as with Blender's modifiers: *+ Add* puts another one below, with its own settings, color and frames. The buttons in a heading
+  move it up or down, copy it or remove it.
+* **Only in a part**, **From frame**, **To frame** keep an effect within these frames. Without it, it runs through the whole animation.
+* **Keyframes**: values with a ◇ can be animated, such as the flashes per frame or the amount of smoke. A drop, flash or puff keeps the size and speed it was born with.
+* **Arrangement**: another number gives other places and moments. The same number always gives the same ones.
+* This app draws them at once, without a bake. **Blender and Maya** get them from the baked files, one grid for each (`lightning`, `drip2`, `smoke`, …), so bake again after
+  changing them.
 
 ## Fractalize a mesh
 
@@ -172,17 +181,13 @@ file, press **Read it again**.
 
 ## Lightning
 
-Random flashes of light in the volume: points, or bolts that branch and grow. Switch on **Lightning** under *In-House Effects*, give the
+Random flashes of light in the volume: points, or bolts that branch and grow. Switch on **Lightning** under [In-House Effects](#in-house-effects), give the
 scene some frames, and press the spacebar.
 
 ![Two lightning effects in the Thunderhead example: bolts around the cloud, and a glow hidden inside](images/lightning.jpg)
 
-**Several effects.** *+ Add lightning* puts another one below, as with Blender's modifiers. Each has its own settings, color and frames.
-The buttons in its heading move it up or down, copy it or remove it, and the checkbox switches it off.
-
 | Setting | |
 | --- | --- |
-| **Only in a part**, **From frame**, **To frame** | flashes start and fade within these frames. Without it, they run through the whole animation |
 | **Kind of flash** | bolts, points, or both |
 | **Weakest**, **Strongest flash** | each flash gets a random brightness between the two |
 | **Flashes per frame** | 0.5 gives one in every second frame on average: the number times the frames is how many there are, and each starts at a random frame |
@@ -192,10 +197,36 @@ The buttons in its heading move it up or down, copy it or remove it, and the che
 | **Branches**, **Bolt length**, **Growth speed** | how a bolt spreads. A speed of 0.5 means half the fractal's size per frame |
 | **Bolt thickness**, **Taper** | how thick a bolt is at its start, and how thin its end gets |
 | **Hidden in the fractal** | bolts stay inside, so they only shine through from within. **Bounds inset** keeps them farther from the surface |
-| **Arrangement of flashes** | another number gives other places and moments. The same number always gives the same flashes |
 
-This app draws flashes at once, without a bake. **Blender and Maya** get them from the baked files, one grid for each effect (`lightning`,
-`lightning2`, …), so bake again after changing them.
+## Drip
+
+The fractal drips. The drops are made of its own material and leave it on the side they fall to.
+
+![Drops run off a Mandelbulb while smoke leaves its surface](images/drip-smoke.jpg)
+
+| Setting | |
+| --- | --- |
+| **Drips towards** | down, up or to any side |
+| **Drip points**, **Spread out** | from how many places it drips. One point gives a single large drip, many with *Spread out* at 1 a fine curtain; at 0 everything runs to the lowest point |
+| **Drop size**, **Smaller drops** | how wide the drops are, and how much smaller some of them |
+| **A drop every** | how many frames pass until a place lets go of the next one |
+| **Drops to stream** | 0 gives single drops, 1 an unbroken stream, and between them the drops draw threads |
+| **Falling speed**, **Gets faster by** | how fast a drop leaves, and how much gravity pulls |
+| **Dissolves by** | the part of a drop that turns into air in every frame. Switched off, drops never dissolve |
+| **Longer box** | makes room on that side, in lengths of the volume. Drops fade before its end |
+
+## Smoke
+
+Smoke leaves the surface straight outwards, everywhere or from a few places.
+
+| Setting | |
+| --- | --- |
+| **Smoke sources**, **Size of a source** | from how many places it comes, and how wide it is there |
+| **Amount of smoke**, **Smoke speed** | how thick it is, and how fast it leaves. The air slows it down |
+| **Also rises**, **Widens** | goes up like warm air, and gets wider and thinner on its way |
+| **Torn wisps** | noise that tears the smoke into threads |
+| **Smoke dissolves by** | the part that is lost in every frame. Low values give long plumes |
+| **Larger box** | makes room on every side, in lengths of the volume |
 
 ## Animation
 
@@ -275,7 +306,10 @@ It works like the one in Blender. The keys apply while the pointer is over it.
 | `O` | proportional editing: neighbors follow |
 | `Shift + S`, `Shift + M` | snap, mirror |
 
-The list on the left hides and locks curves. **Key** in its header has smoothing, cleaning, simplifying, and *Turn a formula
+Keyframes on top of each other, or close together: every click takes the next one, and the corner says which.
+
+The list on the left has the moving values in folders, such as *Rotation* or *Smoke*. Click a folder to close it; its lock and eye count for all in it.
+**+ Move another value…** lists everything that can be animated, in the same folders. **Key** in its header has smoothing, cleaning, simplifying, and *Turn a formula
 into keyframes*. [All shortcuts](SHORTCUTS.md)
 
 ## Rotation and the cube
@@ -311,6 +345,13 @@ The **Bake** page calculates the volume and saves it as an OpenVDB file, which o
 | 1024 | 117 MB | 3.6 s |
 
 (The classic bulb, 12 iterations. Doubling the resolution takes about six times as much.)
+
+**Which frames take longest.** For an animation, the estimate has a bar for every frame; the bright ones take the longest. Rest on one to read its time, click it to go there.
+While baking, the time left counts with these bars instead of an average.
+
+**Bake headlessly** saves the project, closes the app, and bakes without the window, so that the whole computer works on it. When it is done, the app opens again with the baked
+project. If you open the app earlier, it shows how far the bake is and lets you stop it. *Render headlessly* on the Render page does the same for pictures. In a browser tab,
+close the tab yourself.
 
 * **Animations** are saved as one file per frame, `name_0001.vdb` and so on.
 * **Stopping** keeps the finished frames. Tick *Skip frames that are already there* to go on.
@@ -399,7 +440,10 @@ goes on from there; also after a crash, from the last saved progress. The pictur
 **A folder that already has pictures.** If they were made with other settings, the app asks whether to replace them or to use a
 new folder. (In a terminal: `--again` replaces them.)
 
-**Pictures and videos.** *View* shows the finished pictures large and plays a sequence. **Make a video** joins them into an `.mp4`.
+**Live Render View** plays the finished frames while the others are still being rendered, at the speed of the project. Whenever it reaches the end, it takes in the frames that were
+finished meanwhile. It shows small copies, so it stays smooth and works for OpenEXR and TIFF too; when you pause, you see the picture as it was saved, if it is a PNG or JPEG.
+
+**Pictures and videos.** After the render the same button is called *View*. **Make a video** joins them into an `.mp4`.
 On a Mac this needs nothing else; Linux and Windows need [ffmpeg](https://ffmpeg.org/download.html).
 
 ### Removing noise
@@ -456,6 +500,8 @@ the programs it uses, and every keyboard shortcut. Changes work at once.
 * **Save defaults** keeps them for the next start.
 * **Revert settings** goes back to the last saved defaults.
 * **Factory settings** goes back to how the app came.
+* **Export settings…** saves them, with your shortcuts, as a `.json` file. **Install settings…** reads such a file, on this computer or another one, and asks before it replaces yours.
+  The folders and programs of a computer are left out, and what a file has wrong is ignored.
 
 Under *New projects* you can also take over the settings of the project that is open.
 
@@ -500,6 +546,7 @@ quasivol render "frames/QuasiVol session.json"        # go on with a stopped ren
 quasivol video frames bulb.mp4 --fps 24
 quasivol project pack project.quasi share.quasi --compression balanced
 quasivol bake --lightning on --lightning_frames 1-40 --lightning2 on --lightning2_frames 60-90 --frames 1-120 --output storm_####.vdb
+quasivol bake --drip on --drip_axis +x --smoke on --smoke_amount 'keys(1 0, 60 3)' --frames 1-120 --output melting_####.vdb
 ```
 
 Every command explains itself with `--help`; `quasivol bake --help-params` describes every setting of the fractal.
@@ -534,6 +581,8 @@ Settings, rescue copies, undo steps and meshes that came out of Blender files ar
 | Bright dots in the image | Lower *Limit bright spots* (Quality, Advanced), or use more samples |
 | Python, Lean, a compiler or Blender isn't found | Set its path under *Edit > Settings > Programs* |
 | A setting jumps back | It has a smallest and a largest value, which the message names. Or it moves, and its ◇ wasn't clicked: see [Animation](#animation) |
-| The lightning is missing in Blender or Maya | Bake again. They read the flashes from the baked files |
+| Lightning, drops or smoke are missing in Blender or Maya | Bake again. They read the effects from the baked files |
+| Drops or smoke end in the air | They fade before the end of the box. Raise *Longer box* or *Larger box* |
+| The app didn't open again after a headless bake | Start it. The result, or what went wrong, is shown then |
 | Nothing answers any more | The program has ended. Start it again; your work is offered back |
 | Something else | [Report it](../CONTRIBUTING.md), with the text under *Details* of the job |
