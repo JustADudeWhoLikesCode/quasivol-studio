@@ -77,7 +77,7 @@ export async function showPictures(job) {
     if (asking || performance.now() - asked < 400) return;
     asking = true; asked = performance.now();
     try {
-      const f = frames[at], list = await ask();
+      const list = await ask(), f = frames[at];  // it plays on while the answer comes
       if (!closed && list.length > frames.length) { frames = list; at = Math.max(0, f === undefined ? 0 : frames.indexOf(f)); words(); if (f === undefined) draw(); ahead(); }
     } catch { /* the next time */ } finally { asking = false; }
   }
