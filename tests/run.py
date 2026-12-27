@@ -983,14 +983,15 @@ def check_headless():
         got = page.js(now)
         need(got["path"] == path and ["bake", "done", 4] in got["jobs"] and not os.path.exists(status), str(got))
         # More frames: they are baked first, then rendered. The render takes its time, so there is something to look at.
-        page.js("core.edit(null, () => { ch.T().end = 40; core.S.doc.scene.render.samples = 3000; core.S.doc.scene.render.noise = 0; }, true); r.render({ headless: true }); return 1")
+        samples = 3000 if sys.platform == "darwin" else 500  # elsewhere only the processor renders
+        page.js(f"const samples = {samples}; " + "core.edit(null, () => { ch.T().end = 40; core.S.doc.scene.render.samples = samples; core.S.doc.scene.render.noise = 0; }, true); r.render({ headless: true }); return 1")
         page.wait(lambda: page.js("const x = document.querySelector('dialog[open] .actions .primary'); if (x) x.click(); return !!document.querySelector('.away')") or s.p.poll() is not None, 30, "the render didn't begin")
         need(s.p.wait(20) == 0, "the app didn't close for the render")
 
     session(look)
     wait(lambda: state().get("state") == "done", 60, "the second bake didn't finish")
     session(lambda s, page: need(s.p.wait(30) == 0, "the render doesn't follow the bake"))
-    wait(lambda: len(state().get("pictures", {})) >= 1, 60, "no picture was rendered")
+    wait(lambda: len(state().get("pictures", {})) >= 1, 120, "no picture was rendered")
     pid = state()["pid"]
 
     def stop(s, page):
@@ -1024,7 +1025,7 @@ def check_live_render_view():
         scene["volumes"][0]["keys"] = [{"frame": 1, "transform": {"position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1]}}, {"frame": 200, "transform": {"position": [0, 0, 0], "rotation": [0, 0, 300], "scale": [1, 1, 1]}}]
         scene["timeline"].update(start=1, end=30, step=1, fps=24)
         scene["output"].update(width=640, height=360, folder=os.path.join(d, "out"), format="exr16")
-        scene["render"].update(samples=30, adaptive=False)
+        scene["render"].update(samples=30 if sys.platform == "darwin" else 6, adaptive=False)  # elsewhere only the processor renders
         job = page.js(f"""window.core = await import('/core.js'); window.w = await import('/viewer.js'); core.S.doc.scene.timeline.fps = 24;
             const r = await core.api('render', {{ scene: {json.dumps(scene)}, title: 'Rendering', info: {{ folder: {json.dumps(d)} }} }}); return r.job;""")
         page.wait(lambda: page.js(f"return !!core.S.jobs[{job}]"), 20, "the render isn't shown")
