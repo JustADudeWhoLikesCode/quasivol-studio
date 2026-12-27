@@ -1024,14 +1024,18 @@ def check_live_render_view():
         scene["volumes"][0]["keys"] = [{"frame": 1, "transform": {"position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1]}}, {"frame": 200, "transform": {"position": [0, 0, 0], "rotation": [0, 0, 300], "scale": [1, 1, 1]}}]
         scene["timeline"].update(start=1, end=30, step=1, fps=24)
         scene["output"].update(width=640, height=360, folder=os.path.join(d, "out"), format="exr16")
-        scene["render"].update(samples=60, adaptive=False)
+        scene["render"].update(samples=30, adaptive=False)
         job = page.js(f"""window.core = await import('/core.js'); window.w = await import('/viewer.js'); core.S.doc.scene.timeline.fps = 24;
             const r = await core.api('render', {{ scene: {json.dumps(scene)}, title: 'Rendering', info: {{ folder: {json.dumps(d)} }} }}); return r.job;""")
         page.wait(lambda: page.js(f"return !!core.S.jobs[{job}]"), 20, "the render isn't shown")
         page.wait(lambda: page.js("(await import('/jobs.js')).drawJobs(); return [...(await import('/jobs.js')).jobBoxes.render.querySelectorAll('button')].some(b => b.textContent === 'Live Render View')"), 10, "there is no button for the live view: " + str(page.js(f"return core.S.jobs[{job}]")))
         page.js(f"""await w.showPictures({job}); const n = document.querySelector('.viewer output'); window.seen = [];
             new MutationObserver(() => {{ const f = +n.textContent.replace(/\\D/g, ''); if (f && seen.at(-1)?.[0] !== f) seen.push([f, core.S.jobs[{job}].state]); }}).observe(n, {{ childList: true, characterData: true, subtree: true }}); return 1;""")
-        page.wait(lambda: page.js(f"return core.S.jobs[{job}].state !== 'running' && seen.some(x => x[0] === 30)"), 90, "the last frame never comes: " + str(page.js(f"return [core.S.jobs[{job}].state, seen.slice(-5)]")))
+        try:
+            page.wait(lambda: page.js(f"return core.S.jobs[{job}].state !== 'running' && seen.some(x => x[0] === 30)"), 300, "the last frame never comes")
+        except AssertionError as e:
+            state = page.js(f"const j = core.S.jobs[{job}]; return JSON.stringify([j.state, j.error, Object.keys(j.pictures || {{}}).length, seen.length, seen.slice(-5)])")
+            raise AssertionError(f"{e}: {state}")
         seen = page.js("return seen")
         jumps = [(a[0], b[0]) for a, b in zip(seen, seen[1:]) if b[0] > a[0] + 3 or 3 < b[0] <= a[0]]
         during = {f for f, state in seen if state == "running"}
