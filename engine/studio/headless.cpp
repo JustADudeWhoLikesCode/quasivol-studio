@@ -94,9 +94,10 @@ int headlessMain(const std::vector<std::string>& args) {
       const Json j = jobs.get(id);
       how = j["state"].string("");
       if (i % 5 == 0 || how != "running") {
-        Json pictures = Json::object();
+        Json pictures = Json::object(), smalls = Json::object();
         for (const auto& [frame, file] : jobs.allPictures(id)) pictures.set(std::to_string(frame), file);
-        replaceText(at(".json"), state.set("state", how).set("job", j).set("pictures", pictures).dump());
+        for (const auto& [frame, file] : jobs.allPictures(id, true)) smalls.set(std::to_string(frame), file);
+        replaceText(at(".json"), state.set("state", how).set("job", j).set("pictures", pictures).set("smalls", smalls).dump());
       }
       if (how != "running") break;
       if (!asked && exists(at("-stop"))) asked = true, jobs.stop(id);

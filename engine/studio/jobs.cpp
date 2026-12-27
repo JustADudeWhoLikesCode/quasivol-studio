@@ -109,6 +109,7 @@ int Jobs::run(const std::string& kind, const std::string& title, const std::vect
         } else if (what == "frame") {
           j->result.set("last", e);
           if (const std::string f = e["file"].string(""); !f.empty()) j->pictures[e["frame"].integer()] = f;
+          if (const std::string f = e["small"].string(""); !f.empty()) j->smalls[e["frame"].integer()] = f;
           j->result.set("frames", j->result["frames"].integer() + 1);
         } else if (what == "preview") {
           j->result.set("preview", e["file"]).set("previews", j->result["previews"].integer() + 1);
@@ -148,10 +149,12 @@ int Jobs::run(const std::string& kind, const std::string& title, const std::vect
   return j->id;
 }
 
-std::string Jobs::picture(int id, int frame) {
+std::string Jobs::picture(int id, int frame, bool small) {
   std::lock_guard<std::mutex> l(m_);
   const auto j = jobs_.find(id);
   if (j == jobs_.end() || j->second->pictures.empty()) return "";
+  if (small)
+    if (const auto s = j->second->smalls.find(frame); s != j->second->smalls.end()) return s->second;
   const auto& p = j->second->pictures;
   auto at = p.upper_bound(frame);
   return at == p.begin() ? at->second : std::prev(at)->second;
@@ -164,10 +167,10 @@ std::vector<int> Jobs::pictures(int id) {
   return r;
 }
 
-std::map<int, std::string> Jobs::allPictures(int id) {
+std::map<int, std::string> Jobs::allPictures(int id, bool small) {
   std::lock_guard<std::mutex> l(m_);
   const auto j = jobs_.find(id);
-  return j == jobs_.end() ? std::map<int, std::string>{} : j->second->pictures;
+  return j == jobs_.end() ? std::map<int, std::string>{} : small ? j->second->smalls : j->second->pictures;
 }
 
 int Jobs::adopt(const Json& first, Json info, std::function<Json()> look, std::function<void()> halt, std::function<void(const std::string&)> ended) {
@@ -180,6 +183,7 @@ int Jobs::adopt(const Json& first, Json info, std::function<Json()> look, std::f
     j->log.clear();
     for (const Json& line : job["log"].items()) j->log.push_back(line.string(""));
     for (const auto& [frame, file] : s["pictures"].members()) j->pictures[std::atoi(frame.c_str())] = file.string("");
+    for (const auto& [frame, file] : s["smalls"].members()) j->smalls[std::atoi(frame.c_str())] = file.string("");
     j->started = now() - job["seconds"].number(0);
     const std::string state = s["state"].string("failed");
     if (state != "running") j->state = state, j->ended = now();

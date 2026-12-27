@@ -173,6 +173,7 @@ class Studio {
   std::atomic<uint64_t> previewWanted_{0};
   int previewNumber_ = 0;
   std::atomic<bool> adopted_{false};
+  std::atomic<int> views_{0};
 
   static std::string settingsPath() { return joinPath(dataDir(), "settings.json"); }
   void saveSettings() {
@@ -318,7 +319,7 @@ class Studio {
   // A finished picture of a render, as its file is. Only files that a render of this session wrote.
   HttpResponse finishedPicture(const HttpRequest& q) {
     HttpResponse r;
-    const std::string file = jobs_.picture(std::atoi(q.param("job").c_str()), std::atoi(q.param("frame").c_str())), x = fileExt(file);
+    const std::string file = jobs_.picture(std::atoi(q.param("job").c_str()), std::atoi(q.param("frame").c_str()), q.param("small") == "1"), x = fileExt(file);
     bool ok = false;
     if (x == "png" || x == "jpg" || x == "jpeg") r.body = readText(file, &ok);
     if (!ok) r.status = 404, r.body.clear();
@@ -874,6 +875,7 @@ class Studio {
     Json s = Json::object().set("app", "QuasiVol Studio").set("scene", in["scene"]).set("output", folder);
     if (!writeText(file, s.dump())) throw Error("Can't write to " + dataDir());
     std::vector<std::string> a{executablePath(), "render", file, "--events", "--preview", pic, "--device", settings_["device"].string("auto")};
+    if (!estimate) a.push_back("--small"), a.push_back(joinPath(dataDir(), "view-" + tag + "-" + std::to_string(++views_)));
     if (const int t = settings_["threads"].integer(); t > 0) a.push_back("--threads"), a.push_back(std::to_string(t));
     if (estimate) a.push_back("--estimate");
     else a.push_back("--output"), a.push_back(folder);
@@ -1156,7 +1158,7 @@ int serveMain(const std::vector<std::string>& args) {
   if (!exists(resource("ui/index.html"))) return std::fprintf(stderr, "error: the ui folder is missing next to the program (looked in %s)\n", resourceDir().c_str()), 1;
   // Drafts of earlier sessions that didn't end normally.
   for (const auto& d : listDir(dataDir()).dirs)
-    if (d.rfind("drafts-", 0) == 0) {
+    if (d.rfind("drafts-", 0) == 0 || d.rfind("view-", 0) == 0) {
       std::error_code ec;
       const auto p = fsPath(joinPath(dataDir(), d));
       if (std::filesystem::file_time_type::clock::now() - std::filesystem::last_write_time(p, ec) > std::chrono::hours(48) && !ec) std::filesystem::remove_all(p, ec);
@@ -1216,6 +1218,9 @@ int serveMain(const std::vector<std::string>& args) {
   }
   studio.shutDown();
   std::error_code ec;
+  // Small copies of pictures; a headless render that has just begun has none yet and makes the folder itself.
+  for (const auto& d : listDir(dataDir()).dirs)
+    if (d.rfind("view-" + std::to_string(getpid()) + "-", 0) == 0) std::filesystem::remove_all(fsPath(joinPath(dataDir(), d)), ec);
   if (!studio.keepDrafts) std::filesystem::remove_all(fsPath(joinPath(dataDir(), "drafts-" + std::to_string(getpid()))), ec);
   std::fflush(stdout);
   std::_Exit(0);

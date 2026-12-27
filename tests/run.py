@@ -1009,6 +1009,43 @@ def check_headless():
     session(lambda s, page: page.wait(lambda: any(j[:2] == ["bake", "failed"] for j in page.js(now)["jobs"]), 20, "the interrupted bake isn't told: " + str(page.js(now))))
 
 
+def check_live_render_view():
+    """Live Render View: plays the finished frames while the render runs, one after the other, and takes in new ones."""
+    if not browser.find():
+        raise Skip("needs Chrome, Chromium or Edge")
+    d = folder("live view")
+    s, page = Server(), None
+    try:
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 60, "the page didn't get ready")
+        with open(os.path.join(ROOT, "tests", "scene.json"), encoding="utf8") as f:
+            scene = json.load(f)
+        scene["volumes"][0]["path"] = volume()
+        scene["volumes"][0]["keys"] = [{"frame": 1, "transform": {"position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1]}}, {"frame": 200, "transform": {"position": [0, 0, 0], "rotation": [0, 0, 300], "scale": [1, 1, 1]}}]
+        scene["timeline"].update(start=1, end=30, step=1, fps=24)
+        scene["output"].update(width=640, height=360, folder=os.path.join(d, "out"), format="exr16")
+        scene["render"].update(samples=60, adaptive=False)
+        job = page.js(f"""window.core = await import('/core.js'); window.w = await import('/viewer.js'); core.S.doc.scene.timeline.fps = 24;
+            const r = await core.api('render', {{ scene: {json.dumps(scene)}, title: 'Rendering', info: {{ folder: {json.dumps(d)} }} }}); return r.job;""")
+        page.wait(lambda: page.js(f"return !!core.S.jobs[{job}]"), 20, "the render isn't shown")
+        page.wait(lambda: page.js("(await import('/jobs.js')).drawJobs(); return [...(await import('/jobs.js')).jobBoxes.render.querySelectorAll('button')].some(b => b.textContent === 'Live Render View')"), 10, "there is no button for the live view: " + str(page.js(f"return core.S.jobs[{job}]")))
+        page.js(f"""await w.showPictures({job}); const n = document.querySelector('.viewer output'); window.seen = [];
+            new MutationObserver(() => {{ const f = +n.textContent.replace(/\\D/g, ''); if (f && seen.at(-1)?.[0] !== f) seen.push([f, core.S.jobs[{job}].state]); }}).observe(n, {{ childList: true, characterData: true, subtree: true }}); return 1;""")
+        page.wait(lambda: page.js(f"return core.S.jobs[{job}].state !== 'running' && seen.some(x => x[0] === 30)"), 90, "the last frame never comes: " + str(page.js(f"return [core.S.jobs[{job}].state, seen.slice(-5)]")))
+        seen = page.js("return seen")
+        jumps = [(a[0], b[0]) for a, b in zip(seen, seen[1:]) if b[0] > a[0] + 3 or 3 < b[0] <= a[0]]
+        during = {f for f, state in seen if state == "running"}
+        need(not jumps and len(during) > 5, f"jumps {jumps}, {len(during)} frames were shown while it ran")
+        lit = page.js("const c = document.querySelector('.viewer canvas'), p = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < p.length; i += 4) n += p[i] > 30; return [c.width, n, document.querySelector('.viewer .note').textContent, document.querySelector('.viewer [role=status]').textContent]")
+        need(lit[0] == 640 and lit[1] > 1000 and lit[3] == "30 frames", f"the picture is empty: {lit}")
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+        return f"{len(during)} frames while it ran"
+    finally:
+        if page:
+            page.close()
+        s.close()
+
+
 def check_sequences_and_zips():
     """Numbered files and those inside a ZIP show the same."""
     d = folder("sequences")

@@ -51,9 +51,9 @@ class Jobs {
   void stopAll();  // waits a moment for them; adopted work goes on
   void forget(int id);
   // The picture of a frame, or of the nearest finished one before it.
-  std::string picture(int id, int frame);
+  std::string picture(int id, int frame, bool small = false);
   std::vector<int> pictures(int id);
-  std::map<int, std::string> allPictures(int id);
+  std::map<int, std::string> allPictures(int id, bool small = false);
   bool busy(const char* kind = nullptr);
   bool ownWork();  // without what was adopted
   bool packing(const std::string& project);  // whether a bake is going into this project file
@@ -65,7 +65,7 @@ class Jobs {
     std::string kind, title, state = "running";
     Json info, progress = Json::object(), result = Json::object();
     std::deque<std::string> log;
-    std::map<int, std::string> pictures;  // the finished files of a render, by frame
+    std::map<int, std::string> pictures, smalls;  // the finished files of a render, by frame, and small copies of them
     std::unique_ptr<Process> process;
     CancelFlag cancel;
     bool stopping = false;

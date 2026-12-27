@@ -23,7 +23,7 @@ export function drawJobs() {
     if (!c) {
       c = { bar: h("i"), text: h("p", { class: "note" }), title: h("b"), log: h("pre", { class: "log" }), img: h("img", { alt: "Current state of the image", class: "hidden" }), shown: 0 };
       c.stop = h("button", { type: "button", title: "app:run.stop", onclick: () => api("stop", { id: j.id }).catch(complain) }, "Stop"); c.close = h("button", { type: "button", "aria-label": "Remove from the list", title: "Remove this from the list. The files stay.", onclick: () => api("forget", { id: j.id }) }, "✕");
-      c.view = h("button", { type: "button", title: "Shows the finished pictures large, and plays a sequence.", onclick: () => showPictures(j.id) }, "View");
+      c.view = h("button", { type: "button", title: "Plays the finished frames, large. While the render runs, new frames join in at the end of each round.", onclick: () => showPictures(j.id) }, "View");
       c.video = h("button", { type: "button", title: videoHint(), onclick: () => makeVideo(S.jobs[j.id]).catch(complain) }, "Make a video…");
       c.img.onclick = () => showPictures(j.id); tip(c.img, "Click to see the finished picture large");
       c.show = h("button", { type: "button", title: "Shows the finished files in their folder.", onclick: () => { const x = S.jobs[j.id]; api("reveal", { path: x.result.packed?.path || x.result.last?.file || x.result.done?.path || x.info.path || x.info.folder }); } }, "Show files");
@@ -41,7 +41,8 @@ export function drawJobs() {
       : j.state === "done" ? [`Done in ${duration(j.seconds)}`, j.kind === "render" && j.result.frames > 1 ? `${j.result.frames} pictures` : "", j.kind === "export" ? Math.round(j.result.done?.triangles || 0).toLocaleString("en") + " triangles" : "", ["bake", "export"].includes(j.kind) && j.result.done?.bytes ? bytes(j.result.done.bytes) + (j.result.packed ? `, ${bytes(j.result.packed.bytes)} packed` : j.result.done.frames > 1 ? ` in ${j.result.done.frames} files` : "") : ""].filter(Boolean).join(" · ") : j.info.pack && j.state === "stopped" ? (j.result.packed ? `Stopped. ${j.result.packed.frames} finished ${j.result.packed.frames === 1 ? "frame is" : "frames are"} kept in ${baseName(j.result.packed.path)}.` : "Stopped before the first frame was done.") : j.state === "stopped" ? "Stopped. Start it again to carry on with the remaining frames." : plain(j.result.error || "Failed.");
     c.stop.classList.toggle("hidden", !on); c.close.classList.toggle("hidden", on);
     c.show.classList.toggle("hidden", !(j.result.last?.file || j.result.done?.path || (j.state === "done" && j.info.path)));
-    c.view.classList.toggle("hidden", j.kind !== "render" || !j.result.last?.file); c.img.classList.toggle("large", !c.view.classList.contains("hidden"));
+    c.view.textContent = on ? "Live Render View" : "View"; c.view.classList.toggle("primary", on);
+    c.view.classList.toggle("hidden", j.kind !== "render" || !(on || j.result.last?.file)); c.img.classList.toggle("large", !c.view.classList.contains("hidden"));
     c.video.classList.toggle("hidden", !(j.kind === "render" && j.state === "done" && j.result.frames > 1)); c.video.disabled = !canVideo(j);
     c.log.textContent = j.log.join("\n");
     if (j.result.previews && j.result.previews !== c.shown) { c.shown = j.result.previews; showPreview(j.id, c.img); }

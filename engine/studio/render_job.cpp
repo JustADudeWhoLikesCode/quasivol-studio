@@ -59,7 +59,7 @@ class Job {
   Scene scene;
   std::string folder;
   bool estimate = false, events = false, again = false;
-  std::string device = "auto", preview;
+  std::string device = "auto", preview, small;
   int threads = 0;
 
   void run() {
@@ -80,6 +80,8 @@ class Job {
   std::vector<int> frames_;
   Json live_ = Json::object(), completed_ = Json::object();
   int kept_ = 0;
+  std::map<std::string, std::string> smalls_;  // small copies, by finished file
+  int smallNumber_ = 0;
   double start_ = 0, frameStart_ = 0, lastReport_ = 0, before_ = 0;
   std::string phase_;
 
@@ -199,7 +201,7 @@ class Job {
         copy(m->second, path);
         if (o.saveRawEXR) copy(rawName(m->second), rawName(path));
         say("log", "Frame " + key + " is identical to " + fileName(m->second) + ", copied");
-        finished(f, path, 0, true, true);
+        finished(f, path, 0, true, true, smalls_[m->second]);
         continue;
       }
       std::set<std::string> later(sig.begin() + long(i) + 1, sig.end());
@@ -243,7 +245,7 @@ class Job {
       const int average = int(std::lround(sum / film.count()));
       live_.set("samples", average);
       say("log", "Frame " + key + " finished in " + timeText(sec) + " (" + std::to_string(average) + " samples per pixel on average): " + name);
-      finished(f, path, sec, false, true);
+      finished(f, path, sec, false, true, saveSmall(image, film, s));
     }
     saveSession(true);
     if (!events) std::printf("\r%-78s\r  done in %s: %s\n", "", timeText(before_ + now() - start_).c_str(), folder.c_str());
@@ -256,12 +258,13 @@ class Job {
     std::filesystem::copy_file(u(a), u(b), std::filesystem::copy_options::overwrite_existing, ec);
     if (ec) throw Error("Couldn't copy to " + fileName(b) + ": " + ec.message());
   }
-  void finished(int f, const std::string& path, double sec, bool reused, bool record) {
+  void finished(int f, const std::string& path, double sec, bool reused, bool record, const std::string& little = "") {
+    if (!little.empty()) smalls_[path] = little;
     if (record) {
       completed_.set(std::to_string(f), Json::object().set("file", fileName(path)).set("seconds", sec).set("reused", reused));
       saveSession(false);
     }
-    emit("frame", Json::object().set("frame", f).set("file", path).set("index", live_["index"]).set("count", live_["count"]).set("seconds", sec).set("reused", reused).set("samples", live_["samples"]));
+    emit("frame", Json::object().set("frame", f).set("file", path).set("index", live_["index"]).set("count", live_["count"]).set("seconds", sec).set("reused", reused).set("samples", live_["samples"]).set("small", little));
   }
   void volumeStats() {
     const RenderStats& s = r_->stats;
@@ -325,6 +328,23 @@ class Job {
     r.denoised = d;
   }
 
+  // A small copy of a finished picture, of which the page can show many in a second, whatever the files are.
+  std::string saveSmall(Resolved& r, Film& f, const Scene& s) {
+    if (small.empty()) return "";
+    const double k = std::min(1.0, 1280.0 / std::max(r.width, r.height));
+    const int w = std::max(1, int(r.width * k)), h = std::max(1, int(r.height * k));
+    OutputSettings o = s.output;
+    if (o.format == ImageFormat::exrHalf || o.format == ImageFormat::exrFull || o.view == ViewTransform::raw) o.view = ViewTransform::standard;
+    const std::string to = joinPath(small, std::to_string(++smallNumber_) + ".jpg");
+    try {
+      Renderer::PresentOptions p;
+      p.dither = true;
+      writePicture(r_->present(r, f, o, s.bloom, w, h, p), ImageFormat::jpeg, false, false, to);
+    } catch (Error&) {
+      return "";  // the page takes the file itself
+    }
+    return to;
+  }
   // A small picture for the page while the render runs.
   void showPreview(Resolved& r, Film& f, const Scene& s) {
     if (preview.empty()) return;
@@ -443,6 +463,7 @@ const char* kUsage = R"(usage: quasivol render PROJECT.quasi [options]
   --estimate           measure how long it will take, without rendering
   --events             progress as JSON, for other programs
   --preview FILE.png   keep a small picture of the current state there
+  --small FOLDER       keep a small JPEG of every finished picture there
 )";
 }  // namespace
 
@@ -509,6 +530,7 @@ int renderMain(const std::vector<std::string>& args) {
       else if (k == "--device") j.device = v;
       else if (k == "--threads") j.threads = std::atoi(v.c_str());
       else if (k == "--preview") j.preview = v;
+      else if (k == "--small") j.small = v, makeDirs(v);
       else throw Error("Unknown option " + k);
     }
     j.folder = output;

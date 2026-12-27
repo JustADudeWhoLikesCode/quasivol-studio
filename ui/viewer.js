@@ -1,73 +1,135 @@
 // Shows finished pictures large inside the app, plays a rendered sequence and makes a video of it.
-import { S, h, api, raw, pick, complain, toast, dirName, baseName } from "./core.js";
+import { S, h, api, raw, pick, complain, toast, dirName, baseName, on } from "./core.js";
 import { T } from "./channels.js";
 import { home } from "./prefs.js";
 
-const KEEP = 48;  // pictures kept in memory while playing
+const MEMORY = 400e6;  // for the pictures that are ready to be shown; a small copy takes about 4 MB
+const AHEAD = 40, AT_ONCE = 6;
 
-// A window with the finished pictures of a render, to look through and play.
+// A window with the finished pictures of a render, to look through and play. While the render still
+// runs, it takes in the new frames whenever the animation reaches its end.
 export async function showPictures(job) {
-  const j = S.jobs[job];
-  if (!j) return;
+  const now = () => S.jobs[job], first = now();
+  if (!first) return;
   let frames = [];
-  try { frames = (await api("pictures", { id: job })).frames; } catch (e) { return complain(e); }
-  if (!frames.length) return toast("No picture is finished yet.");
-  const folder = j.info.folder, many = frames.length > 1, cache = new Map();
-  let at = frames.length > 1 ? 0 : frames.length - 1, playing = false, timer = 0, closed = false;
-  const img = h("img", { alt: "Finished picture" }), empty = h("p", { class: "note hidden" }, "This kind of picture can't be shown here. Open its file, or render as PNG or JPEG."), number = h("output", {});
-  const slide = h("input", { type: "range", min: 0, max: frames.length - 1, step: 1, value: at, "aria-label": "Frame", title: "Drag to look at another frame" });
-  const load = i => {
-    const f = frames[i];
-    if (!cache.has(f)) {
-      cache.set(f, raw(`picture?job=${job}&frame=${f}`).then(async r => {
-        if (r.status !== 200) return "";
-        const url = URL.createObjectURL(await r.blob()), pre = new Image();
-        pre.src = url; await pre.decode().catch(() => {});
-        return url;
-      }).catch(() => ""));
-      if (cache.size > KEEP) { const [old, url] = cache.entries().next().value; cache.delete(old); url.then(u => u && u !== img.src && URL.revokeObjectURL(u)); }
+  const ask = async () => (await api("pictures", { id: job })).frames;
+  try { frames = await ask(); } catch (e) { return complain(e); }
+  const running = () => now()?.state === "running", folder = first.info.folder;
+  if (!frames.length && !running()) return toast("No picture is finished yet.");
+  let at = 0, playing = true, closed = false, asking = false, asked = 0, clock = 0, last = 0, full = 0, size = 4e6;
+  const canvas = h("canvas", { role: "img", "aria-label": "Finished picture" }), pen = canvas.getContext("2d"), about = h("p", { class: "note hidden" }), number = h("output", {}), state = h("span", { class: "note", role: "status" });
+  const slide = h("input", { type: "range", min: 0, max: 0, step: 1, value: 0, "aria-label": "Frame", title: "Drag to look at another frame" });
+
+  // Decoded pictures by frame: a promise while it loads, then the picture, or null if it can't be shown.
+  const ready = new Map(), loading = new Set();
+  const most = () => Math.max(12, Math.floor(MEMORY / size));
+  async function fetched(f, small) {
+    const r = await raw(`picture?job=${job}&frame=${f}${small ? "&small=1" : ""}`);
+    if (r.status !== 200) return null;
+    let p = await createImageBitmap(await r.blob());
+    if (small && p.width > 1600) { const large = p; p = await createImageBitmap(large, { resizeWidth: 1280, resizeQuality: "medium" }); large.close(); }
+    return p;
+  }
+  const load = f => {
+    if (ready.has(f) || loading.has(f)) return;
+    loading.add(f);
+    fetched(f, true).catch(() => null).then(p => {
+      loading.delete(f);
+      if (closed) return p?.close();
+      ready.set(f, p); if (p) size = p.width * p.height * 4;
+      if (f === frames[at]) draw();
+      ahead();
+    });
+  };
+  // Loads what comes next, and lets go of what was shown longest ago.
+  function ahead() {
+    const n = frames.length, want = Math.min(n, AHEAD, most() - 4);
+    for (let k = 0; k < want && loading.size < AT_ONCE; k++) load(frames[(at + k) % n]);
+    if (ready.size <= most()) return;
+    const place = new Map(frames.map((f, i) => [f, (i - at + n) % n]));
+    for (const f of [...ready.keys()].sort((a, b) => (place.get(b) ?? 1e9) - (place.get(a) ?? 1e9))) {
+      if (ready.size <= most() || place.get(f) <= want) break;
+      ready.get(f)?.close(); ready.delete(f);
     }
-    return cache.get(f);
-  };
-  const show = async i => {
-    at = (i + frames.length) % frames.length;
-    slide.value = at; number.textContent = many ? `Frame ${frames[at]}` : baseName(j.result.last?.file || "");
-    const mine = at, url = await load(at);
-    if (closed || mine !== at) return;
-    img.classList.toggle("hidden", !url); empty.classList.toggle("hidden", !!url);
-    if (url) img.src = url;
-  };
-  const play = on => {
-    playing = on; go.textContent = on ? "Pause" : "Play"; clearTimeout(timer);
-    if (!on) return;
-    const fps = T().fps || 24, start = performance.now(), from = at;
-    const step = async () => {
-      if (!playing) return;
-      const i = from + Math.floor((performance.now() - start) * fps / 1000);
-      await show(i); for (let k = 1; k < 5; k++) load((at + k) % frames.length);
-      timer = setTimeout(step, 1000 / fps / 2);
-    };
-    step();
-  };
-  const go = h("button", { type: "button", title: "Plays the finished pictures at the project's speed. Space does the same.", onclick: () => play(!playing) }, "Play");
-  const video = async () => { try { if (await makeVideo(j)) close(); } catch (e) { complain(e); } };
-  const close = () => { closed = true; play(false); d.close(); d.remove(); for (const u of cache.values()) u.then(x => x && URL.revokeObjectURL(x)); };
-  const d = h("dialog", { class: "viewer", "aria-label": "Finished pictures" }, h("div", { class: "stage" }, img, empty),
-    h("div", { class: "actions" }, many ? go : null, many ? slide : null, number, h("span", { class: "grow" }),
-      many ? h("button", { type: "button", disabled: !canVideo(j), title: videoHint(), onclick: video }, "Make a video…") : null,
-      h("button", { type: "button", title: "Shows the finished files in their folder.", onclick: () => api("reveal", { path: j.result.last?.file || folder }).catch(complain) }, "Show files"), h("button", { type: "button", class: "primary", title: "Close", onclick: () => close() }, "Close")));
+  }
+  function paint(p) {
+    if (canvas.width !== p.width || canvas.height !== p.height) { canvas.width = p.width; canvas.height = p.height; }
+    else pen.clearRect(0, 0, p.width, p.height);
+    pen.drawImage(p, 0, 0);
+  }
+  function draw() {
+    const f = frames[at], p = ready.get(f);
+    canvas.classList.toggle("hidden", !p); about.classList.toggle("hidden", !!p || (f !== undefined && p === undefined));
+    if (f === undefined) about.textContent = "The first frame is still being rendered. It appears here as soon as it is finished.";
+    else if (p === null) about.textContent = "This kind of picture can't be shown here. Open its file, or render as PNG or JPEG.";
+    if (p) paint(p);
+  }
+  function words() {
+    const n = frames.length, all = now()?.progress?.count || n;
+    slide.max = Math.max(0, n - 1); slide.value = at;
+    number.textContent = n ? `Frame ${frames[at]}` : "";
+    state.textContent = running() ? `Live: ${n} of ${all} frames are rendered` : n > 1 ? `${n} frames` : baseName(now()?.result.last?.file || "");
+    for (const b of [go, slide]) b.classList.toggle("hidden", n < 2);
+    video?.classList.toggle("hidden", running() || n < 2); go.textContent = playing ? "Pause" : "Play";
+  }
+  // Are there more frames? They join in without a break.
+  async function more() {
+    if (asking || performance.now() - asked < 400) return;
+    asking = true; asked = performance.now();
+    try {
+      const f = frames[at], list = await ask();
+      if (!closed && list.length > frames.length) { frames = list; at = Math.max(0, f === undefined ? 0 : frames.indexOf(f)); words(); if (f === undefined) draw(); ahead(); }
+    } catch { /* the next time */ } finally { asking = false; }
+  }
+  // The frames may be every second or third one; they are shown for as long as that.
+  const step = () => { let s = Infinity; for (let i = 1; i < frames.length; i++) s = Math.min(s, frames[i] - frames[i - 1]); return Number.isFinite(s) ? Math.max(1, s) : 1; };
+  function tick(t) {
+    if (closed) return;
+    requestAnimationFrame(tick);
+    const n = frames.length, rate = (T().fps || 24) / step(), passed = Math.min(120, t - (last || t));
+    last = t;
+    if (running() && (n < 2 || !playing ? performance.now() - asked > 1000 : at >= n - 1 - rate * 0.3)) more();
+    if (!playing || n < 2) return;
+    clock += passed * rate / 1000;
+    let moved = false;
+    while (clock >= 1) {
+      const next = (at + 1) % n;
+      // Rather a moment longer on this one than a jump: the clock waits too.
+      if (!ready.has(frames[next])) { clock = 1; break; }
+      at = next; clock -= 1; moved = true;
+    }
+    if (moved) { draw(); words(); }
+    ahead();
+  }
+  const play = on => { playing = on; clock = 0; words(); if (!on) sharp(); };
+  // Standing still, the picture is shown as it was saved.
+  function sharp() {
+    clearTimeout(full);
+    full = setTimeout(async () => { const f = frames[at]; if (f === undefined) return; const p = await fetched(f, false).catch(() => null); if (p && !closed && !(playing && frames.length > 1) && f === frames[at]) paint(p); p?.close(); }, 200);
+  }
+  const show = i => { const n = frames.length; if (!n) return; at = (i + n) % n; clock = 0; load(frames[at]); draw(); words(); ahead(); if (!playing) sharp(); };
+
+  const go = h("button", { type: "button", title: "Plays the finished pictures at the project's speed. Space does the same.", onclick: () => play(!playing) }, "Pause");
+  const video = canVideo(first) || (running() && S.hello.video) ? h("button", { type: "button", title: videoHint(), onclick: async () => { try { if (await makeVideo(now())) close(); } catch (e) { complain(e); } } }, "Make a video…") : null;
+  const close = () => { closed = true; clearTimeout(full); stop(); d.close(); d.remove(); for (const p of ready.values()) p?.close(); ready.clear(); };
+  const d = h("dialog", { class: "viewer", "aria-label": running() ? "Live Render View" : "Finished pictures" }, h("div", { class: "stage" }, canvas, about),
+    h("div", { class: "actions" }, go, slide, number, state, h("span", { class: "grow" }), video,
+      h("button", { type: "button", title: "Shows the finished files in their folder.", onclick: () => api("reveal", { path: now()?.result.last?.file || folder }).catch(complain) }, "Show files"), h("button", { type: "button", class: "primary", title: "Close", onclick: () => close() }, "Close")));
   d.addEventListener("cancel", e => { e.preventDefault(); close(); });
   d.addEventListener("keydown", e => {
     const k = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (e.target === slide && k) return;
-    if (k) { play(false); show(at + k); } else if (e.key === " " && e.target.tagName !== "BUTTON" && many) play(!playing); else return;
+    if (k) { play(false); show(at + k); } else if (e.key === " " && e.target.tagName !== "BUTTON") play(!playing); else return;
     e.preventDefault(); e.stopPropagation();
   });
-  slide.oninput = () => { play(false); show(+slide.value); };
+  slide.oninput = () => { const i = +slide.value; play(false); show(i); };
+  let ran = running();
+  const stop = on("jobs", () => { if (ran && !running()) { ran = false; asked = 0; more(); } words(); });
   document.body.append(d);
   d.showModal();
-  await show(at);
-  if (many) play(true);
+  if (frames.length) show(0); else { draw(); words(); }
+  if (frames.length === 1) sharp();
+  requestAnimationFrame(tick);
 }
 export const canVideo = j => S.hello.video && j.result.frames > 1 && !/exr$/i.test(j.result.last?.file || "");
 export const videoHint = () => S.hello.video ? "Joins these pictures into one .mp4 file, at the speed (FPS) set beside the timeline." : "Needs ffmpeg on this system. The guide explains how to add it.";
