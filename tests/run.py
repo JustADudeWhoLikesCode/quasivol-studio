@@ -38,7 +38,7 @@ for stream in (sys.stdout, sys.stderr):
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.environ.get("QUASIVOL", os.path.join(ROOT, "build", "quasivol" + (".exe" if os.name == "nt" else "")))
 WORK = tempfile.mkdtemp(prefix="quasivol-test-")
-ENV = dict(os.environ, QUASIVOL_DATA=os.path.join(WORK, "data"))
+ENV = dict(os.environ, QUASIVOL_DATA=os.path.join(WORK, "data"), QUASIVOL_NO_FILE_WINDOWS="1")
 SCENE = json.load(open(os.path.join(ROOT, "tests", "scene.json"), encoding="utf8"))
 
 
@@ -919,6 +919,96 @@ def check_bake_into_project_from_the_page():
         s.close()
 
 
+def check_headless():
+    """Bake and render headlessly: saves, closes the app, works, and shows the result in the app that opens next."""
+    d = folder("headless")
+    path, data, pictures = os.path.join(d, "mine.quasi").replace("\\", "/"), folder("headless/data"), os.path.join(d, "pictures").replace("\\", "/")
+    status = os.path.join(data, "work", "headless.json")
+
+    def state():
+        try:
+            with open(status, encoding="utf8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def wait(test, seconds, message):
+        end = time.time() + seconds
+        while not test():
+            need(time.time() < end, message + ": " + str(state())[:600])
+            time.sleep(0.1)
+
+    # The runner by itself: it waits for a program to end, works, and starts the one that shows the result.
+    first = folder("headless/first")
+    waits, mark = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(3)"]), os.path.join(first, "opened")
+    os.makedirs(os.path.join(first, "work", "drafts-1"))
+    task = {"kind": "bake", "title": "One", "argv": ["quasivol", "bake", "--events", "-r", "32", "--output=" + os.path.join(first, "a.vdb")], "info": {}, "project": "", "after": waits.pid, "resources": "", "remove": os.path.join(first, "work", "drafts-1"),
+            "reopen": [sys.executable, "-c", f"open({mark!r}, 'w').write('x')"]}
+    with open(os.path.join(first, "task.json"), "w", encoding="utf8") as f:
+        json.dump(task, f)
+    runner, began = subprocess.Popen([EXE, "headless", os.path.join(first, "task.json")], env=dict(ENV, QUASIVOL_DATA=first)), time.time()
+    waits.wait()
+    need(not os.path.exists(os.path.join(first, "a.vdb")), "it didn't wait for the app to close")
+    need(runner.wait(60) == 0 and time.time() - began > 1, "the runner failed")
+    wait(lambda: os.path.exists(mark), 10, "the app wasn't opened again")
+    need(os.path.exists(os.path.join(first, "a.vdb")) and not os.path.exists(task["remove"]), str(os.listdir(first)))
+    if not browser.find():
+        return "the page wasn't tried: no browser here"
+
+    def session(work):
+        s, page = Server(data=data), None
+        try:
+            page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+            page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 60, "the page didn't get ready")
+            page.js("Object.assign(window, { core: await import('/core.js'), ch: await import('/channels.js'), b: await import('/page_bake.js'), r: await import('/page_render.js'), v: await import('/viewport.js'), f: await import('/files.js') }); core.S.settings.quiet = ['repeat', 'replace', 'large', 'time', 'memory', 'open', 'shape', 'frame', 'dark', 'outside', 'still']; return 1")
+            return work(s, page)
+        finally:
+            if page:
+                page.close()
+            s.close()
+
+    now = "return { path: core.S.path, dirty: core.S.dirty, baked: v.isBaked(), jobs: Object.values(core.S.jobs).map(j => [j.kind, j.state, j.result.frames || 0]) };"
+
+    def bake_it(s, page):
+        page.js(f"""core.S.path = {json.dumps(path)}; core.edit(null, () => {{ ch.setAnimated(true); ch.put('power', '4+4*t'); ch.put('resolution', '64'); ch.T().start = 1; ch.T().end = 4; core.S.doc.fractal.output = {json.dumps(d + "/volume.vdb")};
+            Object.assign(core.S.doc.scene.output, {{ width: 160, height: 90, folder: {json.dumps(pictures)} }}); Object.assign(core.S.doc.scene.render, {{ samples: 8 }}); }}, true); b.bake({{ headless: true }}); return 1;""")
+        page.wait(lambda: page.js("return !!document.querySelector('.away')") or s.p.poll() is not None, 15, "it doesn't begin")
+        need(s.p.wait(20) == 0, "the app didn't close")
+
+    session(bake_it)
+    wait(lambda: state().get("state") == "done", 60, "the bake didn't finish")
+
+    def look(s, page):
+        page.wait(lambda: page.js(now)["baked"] and not page.js(now)["dirty"], 30, "the bake isn't in the project: " + str(page.js(now)))
+        got = page.js(now)
+        need(got["path"] == path and ["bake", "done", 4] in got["jobs"] and not os.path.exists(status), str(got))
+        # More frames: they are baked first, then rendered. The render takes its time, so there is something to look at.
+        page.js("core.edit(null, () => { ch.T().end = 40; core.S.doc.scene.render.samples = 3000; core.S.doc.scene.render.noise = 0; }, true); r.render({ headless: true }); return 1")
+        page.wait(lambda: page.js("const x = document.querySelector('dialog[open] .actions .primary'); if (x) x.click(); return !!document.querySelector('.away')") or s.p.poll() is not None, 30, "the render didn't begin")
+        need(s.p.wait(20) == 0, "the app didn't close for the render")
+
+    session(look)
+    wait(lambda: state().get("state") == "done", 60, "the second bake didn't finish")
+    session(lambda s, page: need(s.p.wait(30) == 0, "the render doesn't follow the bake"))
+    wait(lambda: len(state().get("pictures", {})) >= 1, 60, "no picture was rendered")
+    pid = state()["pid"]
+
+    def stop(s, page):
+        got = page.wait(lambda: any(j[0] == "render" and j[1] == "running" for j in page.js(now)["jobs"]), 20, "the running render isn't shown: " + str(page.js(now)))
+        need(page.js(now)["path"] == path, "the project wasn't opened")
+        page.js("const j = Object.values(core.S.jobs).find(j => j.kind === 'render'); await core.api('stop', { id: j.id }); return 1")
+        page.wait(lambda: any(j[:2] == ["render", "stopped"] and j[2] >= 1 for j in page.js(now)["jobs"]), 40, "it didn't stop: " + str(page.js(now)))
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+
+    session(stop)
+    need(not os.path.exists(status) and 1 <= len(os.listdir(pictures)) < 40, str(os.listdir(pictures)))
+
+    # One that was ended from outside is told as such.
+    with open(status, "w", encoding="utf8") as f:
+        json.dump({"pid": waits.pid, "state": "running", "project": path, "job": {"kind": "bake", "title": "Baking", "info": {}}}, f)
+    session(lambda s, page: page.wait(lambda: any(j[:2] == ["bake", "failed"] for j in page.js(now)["jobs"]), 20, "the interrupted bake isn't told: " + str(page.js(now))))
+
+
 def check_sequences_and_zips():
     """Numbered files and those inside a ZIP show the same."""
     d = folder("sequences")
@@ -988,8 +1078,9 @@ def check_surroundings_picture():
 
 class Server:
     """The app without a window, to ask it things as the page does."""
-    def __init__(self, *before, env=ENV):
-        self.p = subprocess.Popen([*before, EXE, "serve", "--no-open", "--stay"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf8", errors="replace", env=dict(env, QUASIVOL_DATA=tempfile.mkdtemp(dir=WORK)))
+    def __init__(self, *before, env=ENV, data=None):
+        self.data = data or tempfile.mkdtemp(dir=WORK)
+        self.p = subprocess.Popen([*before, EXE, "serve", "--no-open", "--stay"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf8", errors="replace", env=dict(env, QUASIVOL_DATA=self.data))
         line = ""
         while "http://" not in line:
             line = self.p.stdout.readline()

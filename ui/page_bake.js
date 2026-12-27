@@ -11,6 +11,7 @@ import { effectsKey, effectsChanged } from "./effects.js";
 import { projectPlace, projectToBake } from "./files.js";
 import { jobBoxes } from "./jobs.js";
 import { costBar } from "./costs.js";
+import { readyToLeave, leave } from "./headless.js";
 import { checkBake, keyLoose } from "./checks.js";
 import { meshExportPanel, exportMesh } from "./mesh_export.js";
 
@@ -33,7 +34,8 @@ async function chooseOutput() {
 // Whether each frame goes into the project file and is deleted, before the next one is made.
 const packs = () => isAnim() && !!F().packFrames;
 // Starts a bake or an estimate, after the checks. then: what to do when it is done.
-export async function bake({ estimate, then } = {}) {
+// headless: without the window, which closes for it and opens again afterwards.
+export async function bake({ estimate, then, headless } = {}) {
   try {
     const into = packs() && !estimate ? await projectPlace() : "";
     if (into === null || (!into && !F().output && !estimate && !(await chooseOutput()))) return null;
@@ -47,14 +49,17 @@ export async function bake({ estimate, then } = {}) {
       else if (go === "smaller") { emit("page", "bake"); emit("open-panel", "Volume"); return null; }
       else if (go !== true) return null;
     }
+    if (headless && !(await readyToLeave())) return null;
     const settings = fractalSettings();
     settings.output = estimate ? "" : outputPath();
     if (estimate) { delete settings.output; settings.preflight = true; settings.output = (packs() ? S.path && S.path + "_####.vdb" : outputPath()) || S.hello.data + "/work/estimate" + (isAnim() ? "_####" : "") + ".vdb"; }
     const [a, b] = [T().start, Math.max(T().start, T().end)], body = { settings, estimate, title: estimate ? "Estimating the bake" : `Baking ${baseName(settings.output)}`, info: { key: contentKey(), path: settings.output, animated: isAnim(), first: a, last: b, project: S.project, then, of: settingsKey(), lightning: effectsKey() } };
     if (into) Object.assign(body, { title: `Baking into ${baseName(into)}`, pack: await projectToBake(into) });
+    if (headless) Object.assign(body, { headless: true, project: S.path });
     const at = into && { project: S.project, doc: snapshot() };
     let r = await api("bake", body);
     if (r.ask) { if (!(await askKernel(r))) return null; r = await api("bake", body); }
+    if (r.headless) return void await leave(r, "Baking");
     if (into) begun.set(r.job, at);
     return r.job;
   } catch (e) { complain(e); return null; }
@@ -68,7 +73,7 @@ on("job-end", j => {
     if (j.info.lightning) baked.lightning = j.info.lightning;
     quietly(() => { F().baked = baked; });
     // The bake has saved the project too, as it was when it began.
-    const at = begun.get(j.id);
+    const at = begun.get(j.id) || (j.info.headless && into && { project: S.project, doc: snapshot() });
     if (into && packed && at) { at.doc.fractal.baked = structuredClone(baked); emit("saved-by-bake", { r: packed, at }); }
     touch(true);
     if (done.voxels === 0) toast("The bake is empty: nothing in this area belongs to the fractal. Look at the area to bake, the inputs and the escape distance.", "bad");
@@ -124,7 +129,7 @@ export function bakePanels(defaults) {
       !defaults && note("The effects changed since this bake. This app shows them as they are now; bake again to have them in Blender and Maya.", { how: "warn", when: () => isBaked() && effectsChanged() }),
       !defaults && note(() => `Each frame is packed into ${S.path ? baseName(S.path) : "the project file"}, checked, and its loose file deleted. This also saves the project.`, { when: packs }),
       !defaults && path({ label: "Save the volume as", when: () => !packs(), mode: "save", types: ["vdb"], placeholder: "Chosen when you bake", get: () => F().output || "", set: v => edit(null, () => { F().output = v; }), name: () => S.name + ".vdb", start: () => S.path ? dirName(S.path) : home() }),
-      !defaults && buttons([{ label: "Bake", how: "primary", do: () => bake(), off: () => running() }, { label: "Estimate size and time", off: () => running(), do: () => bake({ estimate: true }) }, { label: "Show file", when: isBaked, do: () => api("reveal", { path: F().baked.path }) }, { label: "Draw the draft again", when: () => !isBaked() && !!(S.draft.error || S.draft.ask), do: () => S.draft.ask ? askKernel(S.draft.ask) : retryDraft() }]),
+      !defaults && buttons([{ label: "Bake", how: "primary", do: () => bake(), off: () => running() }, { label: "Bake headlessly", off: () => running(), do: () => bake({ headless: true }) }, { label: "Estimate size and time", off: () => running(), do: () => bake({ estimate: true }) }, { label: "Show file", when: isBaked, do: () => api("reveal", { path: F().baked.path }) }, { label: "Draw the draft again", when: () => !isBaked() && !!(S.draft.error || S.draft.ask), do: () => S.draft.ask ? askKernel(S.draft.ask) : retryDraft() }]),
       !defaults && custom(jobBoxes.bake),
       !defaults && bakeCard(),
       check({ label: "Estimate before baking", adv: true, ...P("preflight") }),

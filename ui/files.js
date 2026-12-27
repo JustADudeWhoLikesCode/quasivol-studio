@@ -145,6 +145,7 @@ export async function projectToBake(path) {
   if (hasEffects()) doc.fractal.baked.lightning = effectsKey();
   return { path, doc: withView(doc), what: packing(), thumbnail: thumbnail() };
 }
+on("save-quietly", () => { if (S.path && S.dirty) save(); });
 on("saved-by-bake", ({ r, at }) => { saved(r, at, `${r.frames} frames are baked and packed into ${baseName(r.path)} (${bytes(r.bytes)}).`); if (!S.dirty) api("autosave", { clear: true }).catch(() => {}); });
 const withView = doc => { doc.scene.timeline.current = S.frame; doc.view = { target: View.target, distance: View.distance, angles: View.angles, focal: View.focal, hidden: [...A.hidden], locked: [...A.locked], closed: [...A.closed] }; return doc; };
 const waiting = new Map(), savedInfo = new Map();

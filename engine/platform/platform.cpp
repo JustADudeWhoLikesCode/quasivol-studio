@@ -590,6 +590,30 @@ int Process::wait() {
   GetExitCodeProcess(d_->proc, &c);
   return int(c);
 }
+bool startDetached(const std::vector<std::string>& argv, std::string& err) {
+  std::wstring cmd;
+  for (const auto& a : argv) cmd += (cmd.empty() ? L"" : L" ") + quoteArg(P(a).wstring());
+  STARTUPINFOW si{};
+  si.cb = sizeof si;
+  PROCESS_INFORMATION pi{};
+  // Out of a job that would end it together with this program, where that is allowed.
+  for (const DWORD more : {DWORD(CREATE_BREAKAWAY_FROM_JOB), DWORD(0)}) {
+    std::wstring c = cmd;
+    if (!CreateProcessW(nullptr, c.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | more, nullptr, nullptr, &si, &pi)) continue;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+  }
+  err = "Can't start " + fileName(argv[0]) + ".";
+  return false;
+}
+bool processRuns(long pid) {
+  const HANDLE h = pid > 0 ? OpenProcess(SYNCHRONIZE, FALSE, DWORD(pid)) : nullptr;
+  if (!h) return false;
+  const bool runs = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
+  CloseHandle(h);
+  return runs;
+}
 void openInBrowser(const std::string& url) { ShellExecuteW(nullptr, L"open", fs::path(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
 void showInFileManager(const std::string& path) {
   std::string out;
@@ -708,6 +732,38 @@ int Process::wait() {
   }
   return d_->code;
 }
+bool startDetached(const std::vector<std::string>& argv, std::string& err) {
+  std::vector<char*> args;
+  for (const auto& a : argv) args.push_back(const_cast<char*>(a.c_str()));
+  args.push_back(nullptr);
+  int fail[2];
+  if (pipe(fail) != 0) return err = std::strerror(errno), false;
+  fcntl(fail[0], F_SETFD, FD_CLOEXEC), fcntl(fail[1], F_SETFD, FD_CLOEXEC);
+  const int most = int(std::min<long>(sysconf(_SC_OPEN_MAX), 4096));
+  const pid_t pid = fork();
+  if (pid == 0) {
+    // A session of its own, and a child in it that belongs to nobody here.
+    setsid();
+    if (const pid_t child = fork(); child != 0) _exit(child < 0 ? 1 : 0);
+    const int none = open("/dev/null", O_RDWR);
+    for (int fd = 0; fd < 3; fd++) dup2(none, fd);
+    for (int fd = 3; fd < most; fd++)
+      if (fd != fail[1]) close(fd);
+    signal(SIGPIPE, SIG_DFL), signal(SIGINT, SIG_DFL), signal(SIGTERM, SIG_DFL);
+    execvp(args[0], args.data());
+    const int e = errno;
+    (void)!::write(fail[1], &e, sizeof e);
+    _exit(127);
+  }
+  close(fail[1]);
+  int e = 0, status = 0;
+  const bool bad = pid < 0 || ::read(fail[0], &e, sizeof e) > 0;
+  close(fail[0]);
+  if (pid > 0) waitpid(pid, &status, 0);
+  if (bad || status != 0) err = "Can't start " + fileName(argv[0]) + ": " + std::strerror(e ? e : errno);
+  return !bad && status == 0;
+}
+bool processRuns(long pid) { return pid > 0 && (::kill(pid_t(pid), 0) == 0 || errno == EPERM); }
 static void launch(const std::vector<std::string>& argv) {
   std::string out;
   std::thread([argv] { std::string o; runCommand(argv, o); }).detach();
@@ -773,6 +829,7 @@ int runCommand(const std::vector<std::string>& argv, std::string& output, const 
 // The system's own window to choose a file. On Linux through zenity or kdialog.
 bool pickPath(const PickRequest& r, std::string& path, bool& cancelled) {
   cancelled = false;
+  if (std::getenv("QUASIVOL_NO_FILE_WINDOWS")) return false;  // the page shows its own; for tests
   std::string start = expandHome(r.start);
   while (!start.empty() && !isDir(start) && parentPath(start) != start) start = parentPath(start);
   if (start.empty() || start == ".") start = documentsDir();

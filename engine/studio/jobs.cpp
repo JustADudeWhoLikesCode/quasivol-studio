@@ -78,7 +78,8 @@ void Jobs::end(const std::shared_ptr<Job>& j, const std::string& state) {
 // Starts a program and reads its messages line by line.
 int Jobs::run(const std::string& kind, const std::string& title, const std::vector<std::string>& argv, Json info, std::string& err) {
   Process::Options o;
-  o.pipeOut = o.mergeErr = o.lowPriority = true;
+  o.pipeOut = o.mergeErr = true;
+  o.lowPriority = !fullSpeed;
   auto p = Process::start(argv, o, err);
   if (!p) return 0;
   const auto j = add(kind, title, std::move(info));
@@ -163,6 +164,52 @@ std::vector<int> Jobs::pictures(int id) {
   return r;
 }
 
+std::map<int, std::string> Jobs::allPictures(int id) {
+  std::lock_guard<std::mutex> l(m_);
+  const auto j = jobs_.find(id);
+  return j == jobs_.end() ? std::map<int, std::string>{} : j->second->pictures;
+}
+
+int Jobs::adopt(const Json& first, Json info, std::function<Json()> look, std::function<void()> halt, std::function<void(const std::string&)> ended) {
+  const Json job = first["job"];
+  const auto j = add(job["kind"].string("bake"), job["title"].string(""), std::move(info));
+  auto take = [this, j](const Json& s) {
+    const Json job = s["job"];
+    j->progress = job["progress"].isObject() ? job["progress"] : Json::object();
+    j->result = job["result"].isObject() ? job["result"] : Json::object();
+    j->log.clear();
+    for (const Json& line : job["log"].items()) j->log.push_back(line.string(""));
+    for (const auto& [frame, file] : s["pictures"].members()) j->pictures[std::atoi(frame.c_str())] = file.string("");
+    j->started = now() - job["seconds"].number(0);
+    const std::string state = s["state"].string("failed");
+    if (state != "running") j->state = state, j->ended = now();
+    post(*j, true);
+    return state;
+  };
+  std::string state;
+  {
+    std::lock_guard<std::mutex> l(m_);
+    j->halt = halt;
+    state = take(first);
+  }
+  onChange();
+  if (state != "running") {
+    ended(state);
+    return j->id;
+  }
+  std::thread([this, j, take, look, ended] {
+    for (std::string state = "running"; state == "running";) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(500));
+      const Json s = look();
+      std::lock_guard<std::mutex> l(m_);
+      state = take(s);
+      if (state != "running") ended(state);
+    }
+    onChange();
+  }).detach();
+  return j->id;
+}
+
 // The same for work inside this program, on a thread of its own.
 int Jobs::work(const std::string& kind, const std::string& title, Json info, Work w) {
   const auto j = add(kind, title, std::move(info));
@@ -206,6 +253,7 @@ void Jobs::stop(int id) {
     j->cancel.cancel();
     if (j->process) again ? j->process->kill() : j->process->interrupt();
     post(*j, true);
+    if (j->halt) return j->halt();
   }
   // Something that doesn't react is ended after a while.
   std::thread([this, j] {
@@ -219,10 +267,10 @@ void Jobs::stopAll() {
   {
     std::lock_guard<std::mutex> l(m_);
     for (const auto& [id, j] : jobs_)
-      if (j->state == "running") ids.push_back(id);
+      if (j->state == "running" && !j->halt) ids.push_back(id);
   }
   for (const int id : ids) stop(id);
-  for (int i = 0; i < 120 && busy(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  for (int i = 0; i < 120 && ownWork(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
   std::lock_guard<std::mutex> l(m_);
   for (const auto& [id, j] : jobs_)
     if (j->state == "running" && j->process) j->process->kill();
@@ -238,6 +286,12 @@ bool Jobs::busy(const char* kind) {
   std::lock_guard<std::mutex> l(m_);
   for (const auto& [id, j] : jobs_)
     if (j->state == "running" && (!kind || j->kind == kind)) return true;
+  return false;
+}
+bool Jobs::ownWork() {
+  std::lock_guard<std::mutex> l(m_);
+  for (const auto& [id, j] : jobs_)
+    if (j->state == "running" && !j->halt) return true;
   return false;
 }
 bool Jobs::packing(const std::string& project) {

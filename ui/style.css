@@ -269,6 +269,7 @@ dialog h2 { margin: 0 0 10px; font-size: 16px; } dialog h3 { margin: 14px 0 4px;
 .toast { display: flex; gap: 12px; align-items: center; background: #101410; color: #eef2ee; border: 1px solid #344234; border-left-width: 3px; padding: 8px 8px 8px 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, .4); overflow-wrap: anywhere; }
 .toast.bad { border-color: var(--bad); } .toast.good { border-color: var(--good); }
 .toast button { background: none; border: none; color: inherit; opacity: .7; } .toast .act { background: var(--accent); color: var(--on-accent); opacity: 1; white-space: nowrap; }
+.away { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; text-align: center; background: var(--bg, #000); }
 #gone { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, .6); z-index: 80; place-items: center; } .gone #gone { display: grid; }
 #gone p { background: var(--panel); padding: 20px 26px; }
 

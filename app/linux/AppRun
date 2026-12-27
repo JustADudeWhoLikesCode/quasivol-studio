@@ -2,6 +2,6 @@
 # What an AppImage starts. Commands such as "bake" work too; anything else opens the app.
 here=$(dirname "$(readlink -f "$0")")
 case "${1:-}" in
-  serve | bake | render | project | export | mesh | video | selftest | version | help | --version | --help | -h) exec "$here/quasivol" "$@" ;;
+  serve | bake | render | project | export | mesh | video | headless | selftest | version | help | --version | --help | -h) exec "$here/quasivol" "$@" ;;
   *) exec "$here/quasivol" open "$@" ;;
 esac

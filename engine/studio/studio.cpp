@@ -1,6 +1,7 @@
 // Answers every request of the page: opens files, starts jobs, runs the live view, and remembers
 // settings.
 #include "studio.h"
+#include "headless.h"
 
 #include <zlib.h>
 
@@ -148,7 +149,9 @@ class Studio {
     return r;
   }
   std::atomic<double> lastRequest{now()};
-  bool busy() { return jobs_.busy(); }
+  bool busy() { return jobs_.ownWork(); }
+  std::vector<std::string> reopen;         // starts the app again after work without a window
+  std::atomic<bool> leave{false}, keepDrafts{false};
   void shutDown() {
     if (const auto p = previewProcess_.lock()) p->kill();
     jobs_.stopAll();
@@ -169,6 +172,7 @@ class Studio {
   std::weak_ptr<Process> previewProcess_;
   std::atomic<uint64_t> previewWanted_{0};
   int previewNumber_ = 0;
+  std::atomic<bool> adopted_{false};
 
   static std::string settingsPath() { return joinPath(dataDir(), "settings.json"); }
   void saveSettings() {
@@ -336,6 +340,12 @@ class Studio {
     if (what == "events") return events_.since(std::strtoull(q.param("after").c_str(), nullptr, 10), 20);
     if (what == "hello") return hello();
     if (what == "old-copy") return in["remove"].boolean() ? removeOldCopy() : oldCopyInfo();
+    if (what == "headless") return headless(in);
+    if (what == "quit") {
+      // Only to make room for work without a window.
+      if (keepDrafts) leave = true;
+      return Json::object();
+    }
     if (what == "settings-file") {
       // The page checks what is in it.
       std::string path = in["path"].string();
@@ -628,6 +638,44 @@ class Studio {
     }
     return a;
   }
+  // Starts work of its own: here, or without the window once this program has ended.
+  Json begin(const Json& in, const char* kind, const std::string& title, std::vector<std::string> a, const Json& info, const char* failed) {
+    if (in["headless"].boolean()) {
+      if (jobs_.busy()) throw Error("Something is still running, and closing the window would stop it. Wait for it to finish first.");
+      if (headlessState()["state"].string("") == "running") throw Error("Work without a window is already running.");
+      Json command = Json::array(), again = Json::array();
+      for (const auto& x : a) command.push(x);
+      for (const auto& x : reopen) again.push(x);
+      const std::string drafts = joinPath(dataDir(), "drafts-" + std::to_string(getpid()));
+      startHeadless(Json::object().set("kind", kind).set("title", title).set("argv", command).set("info", info).set("project", in["project"]).set("reopen", again).set("remove", drafts));
+      keepDrafts = true;
+      return Json::object().set("headless", true).set("reopens", !reopen.empty());
+    }
+    std::string err;
+    const int id = jobs_.run(kind, title, a, info, err);
+    if (!id) throw Error(failed + err);
+    return Json::object().set("job", id);
+  }
+  // The page asks for work without a window that runs or has ended, with the project that is open.
+  Json headless(const Json& in) {
+    const Json s = headlessState();
+    if (!s.isObject()) return Json::object();
+    const std::string project = s["project"].string("");
+    const bool mine = !project.empty() && project == in["path"].string("");
+    const bool runs = s["state"].string("") == "running";
+    if (in["look"].boolean()) return Json::object().set("project", project).set("state", s["state"]);
+    if (adopted_ || (!runs && !mine && s["state"].string("") == "done")) return Json::object();
+    Json info = s["job"]["info"].isObject() ? s["job"]["info"] : Json::object();
+    info.set("headless", true).set("home", project).set("project", mine ? in["project"] : Json("another"));
+    adopted_ = true;
+    if (runs) watchHeadless();
+    const int id = jobs_.adopt(s, info, headlessState, stopHeadless, [this, mine](const std::string& state) {
+      // A finished bake waits for its project.
+      if (mine || state != "done") clearHeadless();
+      adopted_ = false;
+    });
+    return Json::object().set("job", id);
+  }
   // Starts a bake or an estimate.
   Json bake(const Json& in) {
     Json s = in["settings"];
@@ -640,10 +688,7 @@ class Studio {
     if (!makeDirs(dir)) throw Error("The folder " + dir + " can't be created.");
     auto a = bakeArgs(s, "bake");
     if (in["estimate"].boolean()) a.push_back("--estimate");
-    std::string err;
-    const int id = jobs_.run(in["estimate"].boolean() ? "bake-estimate" : "bake", in["title"].string("Baking"), a, in["info"], err);
-    if (!id) throw Error("The bake could not be started: " + err);
-    return Json::object().set("job", id);
+    return begin(in, in["estimate"].boolean() ? "bake-estimate" : "bake", in["title"].string("Baking"), a, in["info"], "The bake could not be started: ");
   }
   // Bakes an animation into the project file: every frame is packed and deleted before the next one.
   Json bakeAndPack(const Json& in, Json s) {
@@ -658,13 +703,10 @@ class Studio {
     auto a = bakeArgs(s, "bake");
     a.erase(a.begin() + 1);
     a.insert(a.begin() + 1, {"project", "bake", task + ".json", path});
-    std::string err;
     Json info = in["info"];
     info.set("pack", path);
-    const int id = jobs_.run("bake", in["title"].string("Baking"), a, info, err);
-    if (!id) throw Error("The bake could not be started: " + err);
     remember(path);
-    return Json::object().set("job", id);
+    return begin(in, "bake", in["title"].string("Baking"), a, info, "The bake could not be started: ");
   }
   // A quick low-resolution volume of one frame. A newer request replaces an older one.
   Json draft(const Json& in) {
@@ -836,10 +878,7 @@ class Studio {
     if (estimate) a.push_back("--estimate");
     else a.push_back("--output"), a.push_back(folder);
     if (in["again"].boolean()) a.push_back("--again");
-    std::string err;
-    const int id = jobs_.run(estimate ? "estimate" : "render", in["title"].string("Rendering"), a, in["info"], err);
-    if (!id) throw Error("The render could not be started: " + err);
-    return Json::object().set("job", id);
+    return begin(in, estimate ? "estimate" : "render", in["title"].string("Rendering"), a, in["info"], "The render could not be started: ");
   }
 
   // Starts making a mesh.
@@ -1125,6 +1164,15 @@ int serveMain(const std::vector<std::string>& args) {
   static Studio studio;
   static HttpServer server;
   studio.openFirst = file;
+  // How to open it again after work without a window. A wrapper app is the one around this program.
+  if (app) {
+#ifdef __APPLE__
+    const std::string self = executablePath();
+    if (const size_t e = self.rfind(".app/Contents/MacOS/"); e != std::string::npos) studio.reopen = {"/usr/bin/open", "-a", self.substr(0, e + 4)};
+#endif
+  } else if (openPage) {
+    studio.reopen = ownWindow ? std::vector<std::string>{lastingPath(), "open"} : std::vector<std::string>{lastingPath(), "serve"};
+  }
   std::string err;
   port = server.listen(port, err);
   if (!port) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
@@ -1148,6 +1196,11 @@ int serveMain(const std::vector<std::string>& args) {
   // In a browser there is no window to close, so it ends when the page is gone.
   while (!quit) {
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    if (studio.leave) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(700));  // the page hears the answer and closes itself
+      if (window) window->kill();
+      break;
+    }
     if (!app && !stay && !studio.busy() && now() - studio.lastRequest > 180) break;
     if (window && !window->running()) {
       // Closed: a bake that is still running is finished first.
@@ -1163,7 +1216,7 @@ int serveMain(const std::vector<std::string>& args) {
   }
   studio.shutDown();
   std::error_code ec;
-  std::filesystem::remove_all(fsPath(joinPath(dataDir(), "drafts-" + std::to_string(getpid()))), ec);
+  if (!studio.keepDrafts) std::filesystem::remove_all(fsPath(joinPath(dataDir(), "drafts-" + std::to_string(getpid()))), ec);
   std::fflush(stdout);
   std::_Exit(0);
 }

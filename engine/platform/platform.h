@@ -111,6 +111,9 @@ class Process {
   struct Impl;
   std::unique_ptr<Impl> d_;
 };
+// Starts a program that lives on when this one ends, without a window or a terminal.
+bool startDetached(const std::vector<std::string>& argv, std::string& err);
+bool processRuns(long pid);
 double now();  // seconds, from a clock that never jumps
 // Full path of a program, looked up like a shell does; empty when missing.
 std::string findProgram(const std::string& name);

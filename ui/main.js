@@ -1,4 +1,5 @@
 // Starts the page and ties its parts together.
+import { headlessProject, showHeadless } from "./headless.js";
 import { KEY_COLOR, S, $, h, tip, api, on, emit, edit, refresh, listen, complain, bytes, toast, saveState } from "./core.js";
 import { C, T, F, CHANS, isMoving, initSpecs, isAnim, frameRange, setFrame, jumpKey, syncCurves, put, setAnimated } from "./channels.js";
 import { allPanels } from "./controls.js";
@@ -213,7 +214,7 @@ provide("app", {
   "view.side": () => toggle("hideSide"), "view.dock": toggleEditor, "view.config": () => showConfig(!S.config || hidden("hideSide")), "view.timeline": () => switchEditor("timeline"), "view.graph": () => switchEditor("graph"), "view.nodes": () => switchEditor("nodes"), "view.full": fullScreen, "view.reset": resetLayout, "view.advanced": () => setPref("allAdvanced", !pref("allAdvanced")), "view.edits": () => setPref("editOverlay", !pref("editOverlay")),
   "time.play": playKey, "time.previous": () => setFrame(S.frame - 1), "time.next": () => setFrame(S.frame + 1), "time.first": () => setFrame(frameRange()[0]), "time.last": () => setFrame(frameRange()[1]),
   "time.keyNext": () => jumpKey(1, keyFrames()), "time.keyPrevious": () => jumpKey(-1, keyFrames()),
-  "run.bake": () => { setPage("bake"); return bake(); }, "run.mesh": () => { setPage("bake"); return exportMesh(bake); }, "run.estimateBake": () => { setPage("bake"); return bake({ estimate: true }); }, "run.render": () => render(), "run.estimateRender": () => render({ estimate: true }),
+  "run.bake": () => { setPage("bake"); return bake(); }, "run.mesh": () => { setPage("bake"); return exportMesh(bake); }, "run.estimateBake": () => { setPage("bake"); return bake({ estimate: true }); }, "run.bakeHeadless": () => { setPage("bake"); return bake({ headless: true }); }, "run.renderHeadless": () => { setPage("render"); return render({ headless: true }); }, "run.render": () => render(), "run.estimateRender": () => render({ estimate: true }),
   "run.stop": () => { const on = Object.values(S.jobs).filter(j => j.state === "running"); if (!on.length) return toast("Nothing is running."); return Promise.all(on.map(j => api("stop", { id: j.id }))); },
 });
 provide("view", { duplicate: duplicateObject, delete: removeObject });
@@ -297,10 +298,12 @@ async function start() {
   setPage(PAGES.includes(pref("startPage")) ? pref("startPage") : "fractal");
   if (!(await offerRestore())) {
     await newProject();
-    if (S.hello.open) await open(S.hello.open).catch(complain);
-  }
+    const back = await headlessProject().catch(() => "");
+    if (S.hello.open || back) await open(S.hello.open || back).catch(complain);
+  } else await headlessProject().catch(() => "");
   drawJobs();
   document.body.classList.add("ready");
+  showHeadless().catch(complain);
   checkOldCopy().catch(complain);
 }
 start().catch(e => { document.body.classList.add("ready", "broken"); complain(e); });

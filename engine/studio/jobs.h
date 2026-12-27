@@ -44,13 +44,18 @@ class Jobs {
   // Work inside this program, such as packing a project.
   using Work = std::function<Json(const CancelFlag&, const std::function<void(const std::string&, double)>&)>;
   int work(const std::string& kind, const std::string& title, Json info, Work w);
+  // Work of another program, which `look` describes until it isn't running any more.
+  int adopt(const Json& state, Json info, std::function<Json()> look, std::function<void()> halt, std::function<void(const std::string&)> ended);
+  bool fullSpeed = false;  // without leaving the first turn to other programs
   void stop(int id);
-  void stopAll();  // waits a moment for them
+  void stopAll();  // waits a moment for them; adopted work goes on
   void forget(int id);
   // The picture of a frame, or of the nearest finished one before it.
   std::string picture(int id, int frame);
   std::vector<int> pictures(int id);
+  std::map<int, std::string> allPictures(int id);
   bool busy(const char* kind = nullptr);
+  bool ownWork();  // without what was adopted
   bool packing(const std::string& project);  // whether a bake is going into this project file
   Json get(int id);
 
@@ -64,6 +69,7 @@ class Jobs {
     std::unique_ptr<Process> process;
     CancelFlag cancel;
     bool stopping = false;
+    std::function<void()> halt;  // for adopted work
     double started = 0, ended = 0, posted = 0;
   };
   std::shared_ptr<Job> add(const std::string& kind, const std::string& title, Json info);

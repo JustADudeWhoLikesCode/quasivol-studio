@@ -9,13 +9,16 @@ import { jobBoxes } from "./jobs.js";
 import { cameraPanel } from "./page_scene.js";
 import { materialOf } from "./materials.js";
 import { fitNodes, resetMaterial, useMaterial, materialChoices, addMenu, materialVolume } from "./nodes.js";
+import { readyToLeave, leave } from "./headless.js";
+import { save } from "./files.js";
 import { checkRender, keyLoose } from "./checks.js";
 
 const scene = () => S.doc.scene;
 const running = (...kinds) => Object.values(S.jobs).find(j => j.state === "running" && kinds.includes(j.kind));
 
 // Starts the final render or an estimate, after the checks. Offers to bake first if that is missing.
-export async function render({ estimate } = {}) {
+// headless: without the window, which closes for it and opens again afterwards.
+export async function render({ estimate, headless } = {}) {
   try {
     const f = fractalVolume(), folder = async () => {
       if (estimate || scene().output.folder) return true;
@@ -26,7 +29,7 @@ export async function render({ estimate } = {}) {
     if (f && f.visible && !isBaked() && !estimate) {
       const go = pref("unbaked") !== "ask" ? pref("unbaked") : await dialog("The fractal isn't baked yet", h("p", {}, "The scene shows a quick draft. Bake it first at full resolution, then render?"), [["Cancel", undefined], ["Render the draft", "draft"], ["Bake, then render", "bake", "primary"]]);
       if (!go || !(await folder())) return;
-      if (go === "bake") return void (await bake({ then: "render" }));
+      if (go === "bake") return void (await bake({ then: headless ? "render headlessly" : "render", headless }));
     }
     if (!(await folder())) return;
     await ensureDraft();
@@ -36,6 +39,7 @@ export async function render({ estimate } = {}) {
       else if (go === "key") keyLoose();
       else if (go !== true) return;
     }
+    if (headless && !(await readyToLeave())) return;
     const s = liveScene(true), o = s.output;
     let again = false;
     if (!estimate) {
@@ -52,11 +56,13 @@ export async function render({ estimate } = {}) {
         else { const folder = await api("free-name", { path: o.folder }); edit(null, () => { scene().output.folder = folder.path; }); o.folder = folder.path; }
       }
     }
-    await api("render", { scene: s, estimate, again, title: estimate ? "Measuring the render time" : `Rendering to ${baseName(o.folder)}`, info: { folder: o.folder } });
+    if (headless && S.dirty && !(await save())) return;
+    const r = await api("render", { scene: s, estimate, headless, project: S.path, again, title: estimate ? "Measuring the render time" : `Rendering to ${baseName(o.folder)}`, info: { folder: o.folder } });
+    if (r.headless) return void await leave(r, "Rendering");
     if (!estimate) toast("Rendering started. The live view pauses until it is done.");
   } catch (e) { complain(e); }
 }
-on("baked", what => { if (what === "render") render(); });
+on("baked", what => { if (what === "render" || what === "render headlessly") render({ headless: what !== "render" }); });
 on("job-end", j => {
   if (j.kind === "estimate" && j.state === "done") {
     const e = j.result.estimate || {};
@@ -85,7 +91,7 @@ export function renderPanels(defaults) {
   const R = () => scene().render, O = () => scene().output, B = () => scene().bloom, r = (k, m, o) => field(R, k, m, { names: "render." + k, ...o }), o = (k, m, x) => field(O, k, m, { names: "output." + k, ...x }), b = (k, m, x) => field(B, k, m, { names: "bloom." + k, ...x }), dark = () => !B().enabled;
   return [
     new Panel("Render", [
-      !defaults && buttons([{ label: "Render", how: "primary", text: () => T().end > T().start ? `Render ${Math.floor((T().end - T().start) / Math.max(1, T().step)) + 1} frames` : "Render the image", off: () => !!running("render", "estimate"), do: () => render() }, { label: "Estimate the time", off: () => !!running("render", "estimate"), do: () => render({ estimate: true }) }]),
+      !defaults && buttons([{ label: "Render", how: "primary", text: () => T().end > T().start ? `Render ${Math.floor((T().end - T().start) / Math.max(1, T().step)) + 1} frames` : "Render the image", off: () => !!running("render", "estimate"), do: () => render() }, { label: "Render headlessly", off: () => !!running("render", "estimate"), do: () => render({ headless: true }) }, { label: "Estimate the time", off: () => !!running("render", "estimate"), do: () => render({ estimate: true }) }]),
       !defaults && note("You're looking from your own view. The picture is taken from the camera.", { when: () => !View.camera }),
       !defaults && buttons([{ label: "Take it from here", when: () => !View.camera, do: cameraToView }, { label: "Show the camera's view", when: () => !View.camera, do: toggleCamera }, { label: "Fit the shape in", when: () => View.camera, do: fitCamera }]),
       !defaults && o("folder", path, { label: "Save images in", mode: "folder", placeholder: "Chosen when you render", start: () => S.path ? dirName(S.path) : home() }),

@@ -95,6 +95,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             web.pageZoom = min(max(m["value"] as? Double ?? 1, 0.5), 3)
             return replyHandler(["path": ""], nil)
         }
+        // To make room for work without a window, which opens the app again.
+        if m["mode"] as? String == "close" {
+            replyHandler(["path": ""], nil)
+            return NSApp.terminate(nil)
+        }
         // The dot in the close button, as in other Mac apps, and the name in the Window menu and the Dock.
         if m["mode"] as? String == "project" {
             let path = m["path"] as? String ?? ""

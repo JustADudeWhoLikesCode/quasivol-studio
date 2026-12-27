@@ -47,9 +47,11 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `Up` | Next keyframe |
 | `Down` | Previous keyframe |
 | `Ctrl/⌘ + B` | Bake the fractal |
+|  | Bake headlessly |
 | `Alt/⌥ + E` | Estimate the bake |
 | `Shift + Alt/⌥ + M` | Export as a mesh |
 | `Ctrl/⌘ + Enter` | Render |
+|  | Render headlessly |
 | `Alt/⌥ + R` | Estimate the render |
 | `Shift + Esc` | Stop the running job |
 | `Ctrl/⌘ + F` or `F3` | Search settings |

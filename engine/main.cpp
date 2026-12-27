@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "platform/platform.h"
+#include "studio/headless.h"
 #include "studio/mesh_export.h"
 #include "studio/meshes.h"
 #include "studio/project.h"
@@ -47,6 +48,7 @@ int main(int argc, char** argv) {
     if (cmd == "project") return qv::projectMain(args);
     if (cmd == "export") return qv::exportMain(args);
     if (cmd == "mesh") return qv::meshMain(args);
+    if (cmd == "headless") return qv::headlessMain(args);
     if (cmd == "video") return qv::videoMain(args);
     if (cmd == "selftest") return qv::selfTest(args);
     if (cmd == "--version" || cmd == "version") return std::printf("%s\n", qv::kVersion), 0;
