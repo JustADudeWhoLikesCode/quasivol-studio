@@ -1991,7 +1991,7 @@ def check_weight_painting():
         have = page.js("await rested(100); " + items)
         need(all(any(h.startswith(n) for h in have) for n in ("Information", "Edit the material", "Paint weights", "Image", "Solid", "Wireframe", "Weights")), str(have))
         after = page.js("""const go = t => [...document.querySelectorAll('.menu button')].find(b => b.innerText.includes(t)).click(); go('Wireframe'); await rested(200); const out = [v.View.show, document.getElementById('pic').classList.contains('hidden')];
-            core.emit('view-menu', { x: 300, y: 300, id: 'fractal' }); go('Information'); await rested(600); out.push(document.querySelector('dialog[open]')?.innerText.includes('Resolution')); document.querySelector('dialog[open] .primary').click(); await rested(50);
+            core.emit('view-menu', { x: 300, y: 300, id: 'fractal' }); go('Information'); for (let i = 0; i < 300 && !document.querySelector('dialog[open] .primary'); i++) await rested(50); out.push(document.querySelector('dialog[open]')?.innerText.includes('Resolution')); document.querySelector('dialog[open] .primary').click(); await rested(50);
             core.emit('view-menu', { x: 300, y: 300, id: 'fractal' }); go('Edit the material'); await rested(300); out.push(core.S.page, v.View.show, !document.getElementById('nodes').classList.contains('hidden')); return out""")
         need(after == ["wire", True, True, "shading", "image", True], str(after))
         need(not page.errors, "\n".join(map(str, page.errors))[:800])
