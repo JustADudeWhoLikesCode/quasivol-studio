@@ -10,6 +10,7 @@
 #include <map>
 #include <thread>
 
+#include "../mesh/mandelbox.h"
 #include "../mesh/mesh.h"
 #include "../platform/platform.h"
 #include "../platform/posix.h"
@@ -137,6 +138,8 @@ Json describeMesh(const std::string& path) {
       all[0][k] = std::min(all[0][k], a[k]), all[1][k] = std::max(all[1][k], b[k]);
     }
   }
+  int boxes, others;
+  mb::BoxParts::count(m.points, m.corners, boxes, others);
   const double most = std::max({hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9});
   Json room = Json::array();
   for (int e = 0; e < 2; ++e) {
@@ -144,7 +147,7 @@ Json describeMesh(const std::string& path) {
     for (int k = 0; k < 3; ++k) c.push((all[e][k] - lo[k]) / std::max(hi[k] - lo[k], 0.05 * most));
     room.push(c);
   }
-  return Json::object().set("room", room).set("mesh", path).set("frames", s->frames).set("fps", s->fps).set("triangles", int(m.triangles())).set("uv", !m.uv.empty()).set("follows", s->matched ? "points" : s->guided ? "guide" : "place");
+  return Json::object().set("room", room).set("mesh", path).set("frames", s->frames).set("fps", s->fps).set("triangles", int(m.triangles())).set("uv", !m.uv.empty()).set("boxes", boxes).set("others", others).set("follows", s->matched ? "points" : s->guided ? "guide" : "place");
 }
 
 Json listMeshes(const std::string& blender, const std::string& path) {

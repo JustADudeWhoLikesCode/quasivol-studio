@@ -36,6 +36,7 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `Alt/⌥ + W` or `Shift + F3` | Material nodes |
 | `Shift + Ctrl/⌘ + \` | Show or hide the bottom editor |
 | `Alt/⌥ + A` | Show or hide every advanced setting |
+| `Shift + Alt/⌥ + W` | Weight painting |
 | `Shift + Alt/⌥ + E` | Edit overlay |
 | `F11` | Full screen |
 | `Alt/⌥ + 0` | Reset the panel sizes |

@@ -23,6 +23,7 @@ export const EFFECTS = {
   drip: { title: "Drip", values: {
     points: { label: "Drip points", min: 1, max: 80, step: 1, limits: [0, 500], hint: "How many places the fractal drips from. One gives a single large drip, many give a fine curtain." },
     spread: { label: "Spread out", min: 0, max: 1, step: 0.01, limits: [0, 1], hint: "0 lets everything run down to the lowest point and drip from there. 1 drips from everywhere on that side." },
+    run: { label: "Runs along the surface", min: 0, max: 1, step: 0.01, limits: [0, 3], off: "0", first: "0.2", hint: "How far the liquid flows down over the fractal before it falls. 1 is the volume's longest side. From painted weights it flows until it hangs over." },
     size: { label: "Drop size", min: 0.01, max: 0.4, step: 0.005, limits: [0.002, 1], hint: "Width of a drop. 1 is as wide as the whole volume." },
     vary: { label: "Smaller drops", min: 0, max: 0.95, step: 0.01, limits: [0, 0.95], adv: true, off: "0", first: "0.5", hint: "How much smaller some of the drops are. Off makes them all the same size." },
     every: { label: "A drop every", unit: "frames", min: 2, max: 100, step: 1, limits: [0.5, 10000], hint: "How often each place lets go of a drop. Fewer frames mean more drops." },

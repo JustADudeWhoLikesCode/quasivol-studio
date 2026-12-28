@@ -5,10 +5,11 @@
 //   adv   only shown while the panel's "Advanced" box is ticked
 //   when  hides the row while it doesn't apply, such as the settings of another choice
 //   off   greys the row out while something else has switched it off
+//   late  a number that counts once it is typed to its end, not at every digit
 //   none  the value that means "not used". The row gets a checkbox that switches
 //         between it and the last value (`some`, the first time)
 //   keyState, keyClick  a diamond for keyframes: how it stands, and what a click does
-import { S, h, tip, refresh, num, clamp, edit, pick, saveState, complain, baseName, bind } from "./core.js";
+import { S, h, tip, on, refresh, num, clamp, edit, pick, saveState, complain, baseName, bind } from "./core.js";
 import { pref } from "./prefs.js";
 import { HINTS, PANEL_HINTS } from "./hints.js";
 import { learn } from "./changes.js";
@@ -91,11 +92,15 @@ function dim(r, unused) {
 // The value a setting had before it was switched off is kept in the project.
 const kept = () => S.doc.fractal.kept ||= {};
 const appKept = {};  // the same for settings of the app itself
+// Settings that hold the value for "off" because somebody typed or dragged them there. Only the
+// checkbox switches a setting off: on the way to 0.02 a 0 is typed, and that must not end it.
+const typed = new Set();
+on("loaded", () => typed.clear());
 function switchable(o) {
   if (o.none === undefined) return o;
-  const { get, set, none, some } = o, key = o.names || o.label, isOn = () => String(get()) !== String(none), app = key.startsWith("app.");
-  return { ...o, isOn, get: () => isOn() ? get() : (app ? appKept : S.doc.fractal.kept)?.[key] ?? some,
-    flip: on => (app ? (_, f) => f() : edit)(null, () => { const k = app ? appKept : kept(); if (on) { const v = k[key] ?? some; delete k[key]; set(v); } else { k[key] = get(); set(none); } }) };
+  const { get, set, none, some } = o, key = o.names || o.label, is = () => String(get()) !== String(none), isOn = () => is() || typed.has(key), app = key.startsWith("app.");
+  return { ...o, isOn, set: (...a) => { if (isOn()) typed.add(key); set(...a); }, get: () => isOn() ? get() : (app ? appKept : S.doc.fractal.kept)?.[key] ?? some,
+    flip: on => (app ? (_, f) => f() : edit)(null, () => { const k = app ? appKept : kept(); if (on) { const v = k[key] ?? some; delete k[key]; set(v); } else { typed.delete(key); k[key] = get(); set(none); } }) };
 }
 // Every row starts with the place for its checkbox, so that the names line up.
 export function gateOf(o) {
@@ -135,8 +140,8 @@ export function number(o) {
     if (o.whole) v = Math.round(v);
     o.set(clamp(v, o.hardMin ?? o.min ?? -Infinity, o.hardMax ?? Infinity));
   };
-  box.oninput = () => box.value !== "" && apply(+box.value);
-  box.onchange = () => { box.value = num(o.get(), digits); };
+  box.oninput = () => !o.late && box.value !== "" && apply(+box.value);
+  box.onchange = () => { if (o.late && box.value !== "") apply(+box.value); box.value = num(o.get(), digits); };
   box.onkeydown = e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); apply(+(o.get() + (e.key === "ArrowUp" ? 1 : -1) * step * (e.shiftKey ? 10 : 1)).toFixed(6)); box.value = num(o.get(), digits); } };
   if (bar) bar.oninput = () => apply(+bar.value);
   const dia = diamond(o);

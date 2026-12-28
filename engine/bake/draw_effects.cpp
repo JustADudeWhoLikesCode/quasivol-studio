@@ -27,7 +27,7 @@ void drawEffects(const FrameParams& p, FractalShape& shape, bool markBox, bool h
   // Where nothing is drawn, the fractal isn't looked at.
   static const Surroundings none;
   for (const LightningEffect& l : p.lightning)
-    drawFlashes(l.settings, l.flashes, shape.lo, shape.hi, markBox, half, zipLevel, add(l.number), l.settings.hidden && !l.flashes.empty() ? &shape.solid(l.settings.inset) : nullptr);
+    drawFlashes(l.settings, l.flashes, shape.lo, shape.hi, markBox, half, zipLevel, add(l.number), l.settings.hidden && !l.flashes.empty() ? &shape.solid(l.settings.inset) : nullptr, l.settings.weights && !l.flashes.empty() ? &shape.surface() : nullptr);
   for (const DripEffect& d : p.drip) drawDrops(d.settings, d.drops, shape.lo, shape.hi, markBox, half, zipLevel, add(d.number), d.drops.empty() ? none : shape.surface());
   for (const SmokeEffect& s : p.smoke) drawSmoke(s.settings, s.breaths, shape.lo, shape.hi, markBox, half, zipLevel, add(s.number), s.breaths.empty() ? none : shape.surface());
 }

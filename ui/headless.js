@@ -15,7 +15,7 @@ export async function leave(r, what) {
   if (native) { await new Promise(done => setTimeout(done, 400)); return void native.postMessage({ mode: "close" }); }
   document.body.append(h("div", { class: "away", role: "alert" }, h("h2", {}, `${what} “${S.name}” without this window`),
     h("p", {}, r.reopens ? "You can close this tab. The app opens again, with this project, when it is done." : "You can close this tab. Start the app again to see the result."),
-    h("p", { class: "note" }, "Opening the app earlier shows how far it is, and lets you stop it.")));
+    h("p", { class: "note" }, "A terminal window shows how far it is, unless that is switched off in the settings. You can also open the app earlier to see it, and to stop it.")));
   await api("quit").catch(() => {});
   window.close();
 }

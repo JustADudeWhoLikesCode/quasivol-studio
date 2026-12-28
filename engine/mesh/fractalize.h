@@ -15,6 +15,7 @@
 
 #include <memory>
 
+#include "mandelbox.h"
 #include "mesh_field.h"
 #include "relief.h"
 
@@ -48,6 +49,9 @@ struct FractalizeSetup {
   double holeLevels = 3, holeSize = 1;
   double depth = 0.08;  // of the holes; of the wall when it is hollow
   bool hollow = false;
+
+  std::shared_ptr<const Mandelbox> box;  // instead of relief and holes
+  double core = 1e9;    // deeper inside than this it is solid
 };
 
 struct FractalizeResult {

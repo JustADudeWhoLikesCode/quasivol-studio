@@ -30,6 +30,9 @@
 #include "jobs.h"
 #include "live_view.h"
 #include "../mesh/mesh.h"
+#include "../mesh/surface.h"
+#include "../volume/source.h"
+#include "../volume/vt_core.h"
 #include "meshes.h"
 #include "project.h"
 #include "render_job.h"
@@ -140,6 +143,7 @@ class Studio {
       Json in = Json::object();
       std::string err;
       if (!q.body.empty() && !Json::parse(q.body, in, err)) throw Error("Unreadable request.");
+      if (q.path == "/api/surface") return surface(in);
       r.body = answer(q.path.substr(5), in, q).dump();
     } catch (Cancelled&) {
       r.body = "{\"stopped\":true}";
@@ -302,6 +306,48 @@ class Studio {
     r.headers["X-Frame"] = std::to_string(f.number);
     r.headers["X-Revision"] = std::to_string(f.revision);
     r.headers["X-Size"] = std::to_string(f.width) + "x" + std::to_string(f.height);
+    return r;
+  }
+  // The surface of a volume at a frame, for painting on it and for the quick displays. Little-endian numbers:
+  // points, triangles, voxels along the longest side, and one that is free; three floats for each point in
+  // the volume's own units; three corners for each triangle.
+  HttpResponse surface(const Json& in) {
+    struct Loaded : VTGridData {
+      Loaded() : VTGridData{} {}
+      ~Loaded() { vt_grid_free(this); }
+    } d;
+    FrameSource s(in["path"].string(""));
+    int stored = 0;
+    HttpResponse r;
+    r.type = "application/octet-stream";
+    mb::TriMesh m;
+    int longest = 1;
+    if (s.stored(int(in["frame"].integer()), SequenceEnd::hold, stored)) {
+      const VdbFile f(s.open(stored, nullptr));
+      int grid = -1;
+      for (int i = 0; i < int(f.grids.size()); i++)
+        if (const auto& g = f.grids[size_t(i)]; g.supported && g.hasBBox && g.channels == 1 && (grid < 0 || std::string(g.name) == "density")) grid = i;
+      char err[VT_ERR_LEN] = "";
+      if (grid < 0) throw Error("There is no density in " + fileName(in["path"].string("")) + ".");
+      if (!vt_grid_load(f.handle(), grid, 0, VT_PRECISION_AUTO, size_t(2) << 30, cpuCount(), nullptr, [](void*, double) {}, nullptr, &d, err)) throw Error(err);
+      for (int a = 0; a < 3; a++) longest = std::max(longest, d.bboxMax[a] - d.bboxMin[a]);
+      mb::SurfaceSettings how;
+      how.cell = std::max(1.0, double(longest) / double(std::clamp<int64_t>(in["detail"].integer(160), 32, 400)));
+      how.level = 0.2, how.blur = 0.5, how.smooth = 2, how.threads = cpuCount();
+      m = mb::findSurface(d, how, [](const char*, double) {});
+      const Affine out = Affine::from(f.grids[size_t(grid)].indexToWorld);
+      if (out.determinant() < 0)
+        for (size_t t = 0; t < m.corners.size(); t += 3) std::swap(m.corners[t + 1], m.corners[t + 2]);
+      for (auto& p : m.points) {
+        const double3 v = out.point(d3(double(p.x), double(p.y), double(p.z)));
+        p = {float(v.x), float(v.y), float(v.z)};
+      }
+    }
+    const uint32_t head[4] = {uint32_t(m.points.size()), uint32_t(m.triangles()), uint32_t(longest), 0};
+    static_assert(sizeof(mb::Vec3f) == 12);
+    r.body.assign(reinterpret_cast<const char*>(head), sizeof head);
+    r.body.append(reinterpret_cast<const char*>(m.points.data()), m.points.size() * 12);
+    r.body.append(reinterpret_cast<const char*>(m.corners.data()), m.corners.size() * 4);
     return r;
   }
   HttpResponse previewImage(const HttpRequest& q) {
@@ -628,7 +674,7 @@ class Studio {
       for (char& c : t)
         if (c == '\n' || c == '\r') c = ' ';
       // Curves with thousands of keyframes don't fit on a command line.
-      if (t.size() > 1000 && spec->animatable) longOnes += k + " = " + t + "\n";
+      if (t.size() > 1000 && (spec->animatable || k == "weights")) longOnes += k + " = " + t + "\n";
       else a.push_back("--" + k + "=" + t);
     }
     if (!longOnes.empty()) {
@@ -650,6 +696,8 @@ class Studio {
       const std::string drafts = joinPath(dataDir(), "drafts-" + std::to_string(getpid()));
       startHeadless(Json::object().set("kind", kind).set("title", title).set("argv", command).set("info", info).set("project", in["project"]).set("reopen", again).set("remove", drafts));
       keepDrafts = true;
+      // Its progress in a terminal, unless that isn't wanted. The work goes on without one too.
+      if (std::string why; in["terminal"].boolean() && env("QUASIVOL_NO_TERMINAL").empty() && !showHeadlessProgress(why)) std::fprintf(stderr, "warning: no terminal for the progress: %s\n", why.c_str());
       return Json::object().set("headless", true).set("reopens", !reopen.empty());
     }
     std::string err;

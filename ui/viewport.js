@@ -5,10 +5,23 @@ import { pref } from "./prefs.js";
 import { provide } from "./shortcuts.js";
 import { S, $, api, raw, edit, remember, touch, refresh, emit, on, num, clamp, complain, baseName, fingerprint, loose, setLoose, dropLoose } from "./core.js";
 import { F, T, isAnim, shapeMoves, CHANNELS, get } from "./channels.js";
+import { drawSolid, solidProblem, surfaceOf } from "./solid.js";
+import { weightText } from "./weights.js";
 import { add, sub, mul, dot, cross, unit, len, rotation, apply, transpose, times, column, angles, evaluate, corners, placed, extent, Projection } from "./scene_math.js";
 
-export const View = { target: [0, 0, 0], distance: 6, angles: [68, 0, 35], focal: 50, camera: false, lock: false, tool: "select", overlays: true, pass: "beauty" };
-const scene = () => S.doc.scene;
+export const View = { target: [0, 0, 0], distance: 6, angles: [68, 0, 35], focal: 50, camera: false, lock: false, tool: "select", overlays: true, pass: "beauty", show: "image" };
+// How the volumes are drawn: as the light would show them, or only their surfaces. And the parts of the picture.
+export const SHOWS = [["image", "Image", "The real light, colors and shadows."], ["solid", "Solid", "Only the surface, in one color. It turns smoothly on slow computers."], ["wire", "Wireframe", "The triangles of the surface as lines."], ["weights", "Weights", "The painted weights, from blue for 0 to red for 1."]];
+export const PASSES = [["albedo", "Color guide", "Only the colors, without light."], ["normal", "Direction guide", "Which way the surface looks, as colors."], ["alpha", "Transparency", "White where the volume is thick, black where nothing is."]];
+// What weight painting does with the mouse in this view, and draws over it (see paint.js).
+export const Hooks = { down: () => false, move: () => false, up: () => false, out() {}, cancel() {}, draw() {}, brush: () => ({}) };
+const scene = () => S.doc.scene, MAC = /Mac/.test(navigator.platform);
+// What keeps the surfaces from being drawn, in words.
+export function surfaceProblem() {
+  if (View.show === "image") return "";
+  const v = fractalVolume();
+  return solidProblem() || (v?.visible && surfaceOf(v).error) || "";
+}
 
 // ================================================================ objects
 export const fractalVolume = () => scene().volumes.find(v => v.id === "fractal");
@@ -57,12 +70,13 @@ export function toggleObjectKey(s) {
 }
 
 // ================================================================ the fractal's volume: baked, or a quick draft
-const NOT_CONTENT = new Set(["output", "threads", "memory_limit", "preflight", "report", "resume", "zip_every", "zip_every_gb", "zip_delete", "zip_repeats", "zip_level", "compression", "step"]);
+const NOT_CONTENT = new Set(["output", "threads", "memory_limit", "preflight", "report", "resume", "zip_every", "zip_every_gb", "zip_delete", "zip_repeats", "zip_level", "compression", "step", "weights"]);
 export function fractalSettings() {
   const s = {};
   for (const [k, v] of Object.entries(F().settings)) if (v !== "" && v !== null) s[k] = v;
   delete s.frames;
   if (isAnim()) { s.frames = `${T().start}-${Math.max(T().start, T().end)}`; s.fps = T().fps; }
+  if (Object.entries(s).some(([k, v]) => v && isEffect(k) && /_weights$/.test(k))) s.weights = weightText();
   return s;
 }
 // What the view shows: also values that have no keyframe yet. Bakes leave those out.
@@ -70,10 +84,10 @@ const looseSettings = () => Object.keys(CHANNELS).filter(k => loose(k) && !isEff
 function shownSettings() {
   const s = fractalSettings();
   for (const k of looseSettings()) s[k] = String(loose(k).v);
-  for (const k of Object.keys(s)) if (isEffect(k)) delete s[k];  // drawn by the view itself
+  for (const k of Object.keys(s)) if (isEffect(k) || k === "weights") delete s[k];  // drawn by the view itself
   return s;
 }
-const showsBaked = () => isBaked() && !looseSettings().length;
+export const showsBaked = () => isBaked() && !looseSettings().length;
 // The text of a formula written on the Code page: the same file can calculate something else now.
 const codeKey = () => { const r = F().kernelRev; return Array.isArray(r) && r[0] === baseName(get("kernel")) ? [["formula text", r[1]]] : []; };
 // Projects are shared, so the key names files without the folders they are in.
@@ -171,7 +185,7 @@ function imageRect() {
   const o = scene().output, a = o.width / Math.max(o.height, 1), m = 26, w = Math.min(W - 2 * m, (H - 2 * m) * a);
   return w > 8 ? { x: Math.round((W - w) / 2), y: Math.round((H - w / a) / 2), w: Math.round(w), h: Math.round(w / a) } : { x: 0, y: 0, w: W, h: H };
 }
-const project = () => new Projection(activeCamera(), imageRect());
+export const project = () => new Projection(activeCamera(), imageRect());
 function leaveCamera() {
   const c = activeCamera(), f = forward(c.transform.rotation), d = Math.max(dot(sub(center(), c.transform.position), f), 0.1);
   Object.assign(View, { target: add(c.transform.position, mul(f, d)), distance: d, angles: [c.transform.rotation[0], 0, c.transform.rotation[2]], camera: false });
@@ -190,7 +204,7 @@ function navigate(fn) {
   refresh();
 }
 export const orbit = (dx, dy) => navigate(v => { v.angles = [clamp(v.angles[0] - dy * 0.0035 * pref("turnSpeed"), -180, 180), v.angles[1], v.angles[2] - dx * 0.0035 * pref("turnSpeed")]; });
-const pan = (dx, dy) => navigate(v => {
+export const pan = (dx, dy) => navigate(v => {
   const m = rotation(v.angles), k = v.distance * 36 / v.focal / Math.max($("view").clientHeight, 1);
   v.target = sub(v.target, mul(sub(mul(column(m, 0), dx), mul(column(m, 1), dy)), k));
 });
@@ -319,9 +333,10 @@ export function update() {
   overlay();
   const r = imageRect(), q = { half: 0.5, standard: 1, full: window.devicePixelRatio || 1 }[pref("quality")] || 1;
   if (r.w < 8 || r.h < 8 || (waits && !S.draft.path && !S.draft.error && !S.draft.ask && !scene().volumes.some(v => v.path))) return;
-  const s = liveScene();
-  s.camera = activeCamera();
-  const body = { scene: s, frame: S.frame, width: Math.round(r.w * q), height: Math.round(r.h * q), pass: View.pass };
+  // Behind a drawing of the surfaces there is only a tiny picture, which still finds out how large everything is.
+  const s = liveScene(), small = View.show !== "image";
+  if (small) delete s.lightning; else s.camera = activeCamera();
+  const body = { scene: s, frame: S.frame, width: small ? 48 : Math.round(r.w * q), height: small ? 32 : Math.round(r.h * q), pass: small ? "beauty" : View.pass };
   const text = JSON.stringify(body);
   if (text === last) return;
   if (sending) { again = true; return; }
@@ -364,9 +379,10 @@ function place() {
   Object.assign(c.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
 }
 export function thumbnail() {
-  const c = $("pic"), t = document.createElement("canvas"), k = Math.min(1, 384 / Math.max(c.width, c.height, 1));
-  if (!shown) return "";
+  const surfaces = View.show !== "image", c = $(surfaces ? "solid" : "pic"), t = document.createElement("canvas"), k = Math.min(1, 384 / Math.max(c.width, c.height, 1));
+  if (!shown && !surfaces) return "";
   t.width = Math.max(1, c.width * k); t.height = Math.max(1, c.height * k);
+  if (surfaces) t.getContext("2d").fillRect(0, 0, t.width, t.height);
   t.getContext("2d").drawImage(c, 0, 0, t.width, t.height);
   return t.toDataURL("image/png").split(",")[1];
 }
@@ -376,7 +392,7 @@ const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], COLORS = ["#ff5d62", "#7ccf5a", 
 let mouse = [0, 0], hovered = null, act = null;
 function gizmo(q) {
   const s = selected();
-  if (!View.overlays || View.tool === "select" || !s || (s.kind === "camera" && View.camera) || (View.tool === "scale" && s.kind !== "volume")) return null;
+  if (!View.overlays || S.paint || View.tool === "select" || !s || (s.kind === "camera" && View.camera) || (View.tool === "scale" && s.kind !== "volume")) return null;
   const o = transformOf(s).position;
   return q.depth(o) > 0.01 ? { o, r: q.unit(o) * REACH, s } : null;
 }
@@ -412,7 +428,7 @@ function navPoints(q) {
 // The little menu beside the camera: over the camera itself, or over its frame while looking through it.
 let cameraMenu = null, cameraGone = 0;
 function overCamera(p, q) {
-  if (!View.overlays || !S.doc || S.page === "fractal" || S.page === "bake" || S.page === "code") return null;
+  if (!View.overlays || !S.doc || S.paint || S.page === "fractal" || S.page === "bake" || S.page === "code") return null;
   if (View.camera) { const r = q.r, d = Math.max(r.x - p[0], p[0] - r.x - r.w, r.y - p[1], p[1] - r.y - r.h); return Math.abs(d) < 9 ? [clamp(p[0], r.x, r.x + r.w - 150), r.y + (p[1] > r.y + r.h / 2 ? r.h - 40 : 8)] : null; }
   const s = q.point(cameraNow().transform.position);
   return s && Math.hypot(s[0] - p[0], s[1] - p[1]) < 34 ? [s[0] + 12, s[1] + 12] : null;
@@ -442,9 +458,9 @@ function initCameraMenu() {
   $("cam_key").onclick = done(() => toggleObjectKey(selected("camera")));
 }
 // What lies under the mouse: the id of a light, the camera or a volume.
-function pickObject(p, q) {
+function pickObject(p, q, only) {
   let best = null, bd = 16;
-  if (View.overlays) {
+  if (View.overlays && !only) {
     for (const l of scene().lights) { const s = q.point(transformOf({ o: l, value: "power" }).position); if (s) { const d = Math.hypot(s[0] - p[0], s[1] - p[1]); if (d < bd) { bd = d; best = l.id; } } }
     if (!View.camera) { const s = q.point(transformOf(selected("camera")).position); if (s && Math.hypot(s[0] - p[0], s[1] - p[1]) < bd) return "camera"; }
   }
@@ -473,7 +489,9 @@ export function overlay() {
   if (!W || !S.doc) return;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   place();
-  const g = cv.getContext("2d"), q = project(), r = q.r;
+  const g = cv.getContext("2d"), q = project(), r = q.r, surfaces = View.show !== "image";
+  $("pic").classList.toggle("hidden", surfaces); $("solid").classList.toggle("hidden", !surfaces);
+  if (surfaces) drawSolid(q, scene().volumes.filter(v => v.visible), { how: View.show, ...Hooks.brush() });
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const line = (a, b) => { const s = q.segment(a, b); if (s) { g.moveTo(...s[0]); g.lineTo(...s[1]); } };
   const stroke = (c, w = 1) => { g.strokeStyle = c; g.lineWidth = w; g.stroke(); g.beginPath(); };
@@ -483,7 +501,7 @@ export function overlay() {
     g.strokeStyle = View.lock ? "#7dff5a" : "#777"; g.strokeRect(r.x - 0.5, r.y - 0.5, r.w + 1, r.h + 1);
     label(`Camera ${Math.round(scene().output.width * scene().output.percent / 100)} × ${Math.round(scene().output.height * scene().output.percent / 100)}${View.lock ? ", follows the view" : ""}`, r.x, r.y - 6);
   }
-  if (!View.overlays) return;
+  if (!View.overlays) return Hooks.draw(g, q, W, H);
   g.save();
   if (View.camera) { g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip(); g.beginPath(); }
   else {
@@ -498,10 +516,12 @@ export function overlay() {
     if (!v.visible || !S.bounds[v.id] || (View.camera && !on)) continue;
     const c = corners(v, S.bounds[v.id], S.frame);
     for (let i = 0; i < 8; i++) for (const b of [1, 2, 4]) if (!(i & b)) line(c[i], c[i | b]);
-    stroke(on ? "rgba(125,255,90,.85)" : "rgba(255,255,255,.16)");
+    stroke(on && !S.paint ? "rgba(125,255,90,.85)" : "rgba(255,255,255,.16)");
   }
-  for (const l of scene().lights) drawLight(l, S.selection === l.id);
-  if (!View.camera) drawCamera(S.selection === "camera");
+  if (!S.paint) {
+    for (const l of scene().lights) drawLight(l, S.selection === l.id);
+    if (!View.camera) drawCamera(S.selection === "camera");
+  }
   g.restore(); g.beginPath();
   drawGizmo();
   for (const { i, p } of navPoints(q)) {
@@ -513,6 +533,7 @@ export function overlay() {
     } else { g.fillStyle = "#101410"; g.arc(...p, 6, 0, 7); g.fill(); stroke(COLORS[i - 3], 1.3); }
   }
   if (act && act.text) label(act.text, 14, H - 14, "#fff", "12px Ubuntu, sans-serif");
+  Hooks.draw(g, q, W, H);
 
   function drawLight(l, on) {
     const t = transformOf({ o: l, value: "power" }), p = t.position, col = on ? "#7dff5a" : l.visible ? "rgba(225,225,225,.9)" : "rgba(130,130,130,.8)", u = q.unit(p), s = q.point(p);
@@ -649,10 +670,12 @@ export function initViewport() {
       const h = handleAt(mouse, q);
       if (h !== null) return begin(View.tool, h, false);
     }
-    drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button === 2 || e.shiftKey, moved: false, button: e.button };
+    if (Hooks.down(e, mouse)) return;
+    drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button === 2 || e.shiftKey, moved: false, button: e.button === 0 && e.ctrlKey && MAC ? 2 : e.button };
   };
   cv.onpointermove = e => {
     at(e);
+    if (Hooks.move(e, mouse)) return;
     if (act) return apply2();
     if (!drag) { const q = project(), h = handleAt(mouse, q); showCameraMenu(h === null ? overCamera(mouse, q) : null); if (h !== hovered) { hovered = h; overlay(); } return; }
     if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 3) return;
@@ -662,19 +685,21 @@ export function initViewport() {
   };
   cv.onpointerup = e => {
     at(e);
+    if (Hooks.up(e, mouse)) return void (drag = null);
     if (act && !act.modal) end(true);
+    if (drag && !drag.moved && drag.button === 2) emit("view-menu", { x: e.clientX, y: e.clientY, id: pickObject(mouse, project(), true) });
     if (drag && !drag.moved && drag.button === 0) { const id = pickObject(mouse, project()); if (id !== S.selection) { S.selection = id || ""; emit("select"); refresh(true); } }
     drag = null;
   };
-  cv.onpointerleave = () => showCameraMenu(null);
+  cv.onpointerleave = () => { showCameraMenu(null); Hooks.out(); };
   initCameraMenu();
-  cv.onpointercancel = () => { drag = null; if (act) end(false); };
+  cv.onpointercancel = () => { drag = null; Hooks.cancel(); if (act) end(false); };
   cv.addEventListener("wheel", e => { e.preventDefault(); if (e.shiftKey) pan(-e.deltaX - e.deltaY * (e.deltaX ? 0 : 1), 0); else zoom(Math.exp(clamp(e.deltaY, -80, 80) * (e.ctrlKey ? 0.01 : 0.002) * pref("zoomSpeed") / 100)); }, { passive: false });
   new ResizeObserver(() => { last = ""; update(); }).observe($("view"));
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { update(); frames(); } });
 }
 on("change", update);
-on("loaded", () => { last = ""; need = Infinity; draftNumber++; const c = $("pic"); c.getContext("2d").clearRect(0, 0, c.width, c.height); S.draft = { path: "", key: "", busy: false, error: "" }; S.live = {}; frameWhenReady = !S.doc.view; View.overlays = pref("outlines"); });
+on("loaded", () => { last = ""; need = Infinity; draftNumber++; const c = $("pic"); c.getContext("2d").clearRect(0, 0, c.width, c.height); S.draft = { path: "", key: "", busy: false, error: "" }; S.live = {}; frameWhenReady = !S.doc.view; View.overlays = pref("outlines"); View.show = "image"; });
 on("restored", () => { last = ""; });
 on("prefs", k => { if (!k || k === "outlines") { View.overlays = pref("outlines"); refresh(); } });
 export { get, cross };

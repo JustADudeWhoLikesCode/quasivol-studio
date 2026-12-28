@@ -52,6 +52,8 @@ struct FrameParams {
   double meshAt = 0;     // frame of the mesh, from 0
   double freedom = 0.35, meshLimit = 0;
   bool protectThin = true, meshFit = true;
+  bool mandelbox = false;  // in the boxes of the mesh, instead of relief and holes
+  MandelboxSettings box;
   ReliefSettings relief;
   ReliefLayout reliefLayout = ReliefLayout::Separate;
   double reliefSeam = 2;
@@ -181,6 +183,7 @@ class ParamSet {
   const State& state(const std::string& name) const;
   void reset(const ParamSpec& spec);  // to its default
   bool prepareEffects(std::string& err);
+  bool weightsNamed(const std::string& name, std::shared_ptr<const WeightMap>& out, std::string& err) const;
 
   std::map<std::string, State> states_;
   // The values of the effects over the animation, by their number.

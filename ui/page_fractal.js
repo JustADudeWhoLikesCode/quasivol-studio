@@ -10,7 +10,6 @@ import { fitView } from "./graph.js";
 import { editorOf, showEditor } from "./layout.js";
 import "./guide.js";
 import { cleanRate } from "./time.js";
-import { effectPanels, effectAdd } from "./effects.js";
 import { channelRow } from "./rows.js";
 import { fromFile, filePath, fileChoices, chooseFile, openFile, setSource, reads, inputProblem, ownFile, Watch, runAgain, follow } from "./formula.js";
 
@@ -115,7 +114,7 @@ function applyMesh(d, file, object) {
     put("mesh", d.mesh);
     if (!F().settings.relief) chooseRelief("newton");
     if (get("relief_layout") === "uv" && !d.uv) put("relief_layout", "");
-    F().mesh = { file, object, frames: d.frames, triangles: d.triangles, follows: d.follows, uv: !!d.uv };
+    F().mesh = { file, object, frames: d.frames, triangles: d.triangles, follows: d.follows, uv: !!d.uv, boxes: d.boxes, others: d.others };
     if (moves && follow) { F().animated = true; T().start = 1; T().end = d.frames; if (d.fps > 0) T().fps = cleanRate(d.fps); S.frame = 1; }
     else if (!moves && follow && before?.frames > 1) setAnimated(false);
     syncCurves();
@@ -123,7 +122,7 @@ function applyMesh(d, file, object) {
   emit("open-panel", "Fractalize a mesh");
   if (!same) frameSoon(moves ? d.room : null);
   retryDraft();
-  toast(same ? "Read the mesh again." : moves ? `The mesh has ${d.frames} frames, and the fractal moves with it. Press Space to play.` : "A fractal lies around the mesh now. Height says how far it stands out.", "good");
+  toast(same ? "Read the mesh again." : moves ? `The mesh has ${d.frames} frames, and the fractal moves with it. Press Space to play.` : d.boxes && !d.others ? "A fractal lies around the mesh now. Its faces are rectangles, so it can also become a Mandelbox: choose it under Kind." : "A fractal lies around the mesh now. Height says how far it stands out.", "good");
 }
 const removeMesh = () => edit(null, () => { put("mesh", ""); delete F().mesh; delete F().kept?.mesh; syncCurves(); }, true);
 // Switched off, the mesh is remembered.
@@ -162,18 +161,25 @@ export function renewMesh(f) {
   return !!had;
 }
 // Does the formula of the Shape panel count?
-export const wraps = () => !hasMesh() || get("relief") === "formula";
+export const wraps = () => !hasMesh() || (get("relief") === "formula" && get("mesh_fractal") !== "mandelbox");
 // The panel of Fractalize.
 function meshPanel(defaults) {
-  const channel = channelRow(defaults), on_ = () => defaults || hasMesh(), relief = () => on_() && get("relief") !== "none", built = () => relief() && get("relief") !== "formula";
-  const laid = k => relief() && get("relief_layout") === k, holes = () => on_() && get("holes") !== "none", formed = () => built() && ["julia", "rings"].includes(get("relief"));
+  const channel = channelRow(defaults), on_ = () => defaults || hasMesh(), box = () => on_() && get("mesh_fractal") === "mandelbox", flat = () => on_() && !box(), relief = () => flat() && get("relief") !== "none", built = () => relief() && get("relief") !== "formula";
+  const laid = k => relief() && get("relief_layout") === k, holes = () => flat() && get("holes") !== "none", formed = () => built() && ["julia", "rings"].includes(get("relief"));
   const about = () => { const m = F().mesh || {}; return [m.object || "", baseName(m.file || get("mesh")), m.frames > 1 ? `${m.frames} frames` : "", m.triangles ? `${m.triangles.toLocaleString()} triangles` : ""].filter(Boolean).join(" · "); };
   return new Panel("Fractalize a mesh", [
-    !defaults && note("Lays flat fractals on a mesh as a relief, and cuts the holes of Sierpinski triangles. The mesh keeps its form, and if it moves, the fractal moves with it.", { when: () => !hasMesh() }),
+    !defaults && note("Lays flat fractals on a mesh as a relief, cuts the holes of Sierpinski triangles, or fills meshes made of boxes with Mandelboxes. The mesh keeps its form, and if it moves, the fractal moves with it.", { when: () => !hasMesh() }),
     !defaults && note(about, { when: hasMesh }),
     !defaults && buttons([{ label: "Choose a mesh…", do: () => importMesh() }, { label: "Choose a folder of frames…", do: () => importMesh({ folder: true }) }], { free: true }),
     !defaults && buttons([{ label: "Read it again", when: () => !!F().mesh?.file && /[\\/]/.test(F().mesh.file), do: () => importMesh({ again: true }) }, { label: "Remove the mesh", do: removeMesh }], { when: hasMesh }),
-    select({ label: "Relief", when: on_, options: RELIEFS, ...P("relief"), set: v => edit(null, () => { chooseRelief(v); syncCurves(); }) }),
+    select({ label: "Kind", when: on_, options: [["relief", "Relief"], ["mandelbox", "Mandelbox"]], ...P("mesh_fractal") }),
+    !defaults && note("A Mandelbox needs a closed mesh made of rectangular faces, like a cube or a staircase. This one has none: choose the relief, or another mesh.", { when: () => hasMesh() && box() && F().mesh?.boxes === 0 }),
+    !defaults && note(() => `${F().mesh.others} of its ${F().mesh.boxes + F().mesh.others} parts have other faces than rectangles. They stay as they are.`, { when: () => hasMesh() && box() && F().mesh?.boxes > 0 && F().mesh.others > 0 }),
+    channel("box_scale", { when: box }), channel("box_iterations", { when: box }), channel("box_depth", { when: box }),
+    number({ label: "Boxes side by side", min: 1, max: 8, hardMax: 32, step: 1, whole: true, when: box, ...P("box_number") }),
+    check({ label: "Stretch to long parts", when: box, ...P("box_stretch") }),
+    channel("box_fold", { when: box }), channel("box_inner", { when: box }), channel("box_outer", { when: box }), channel("box_turn", { when: box }),
+    select({ label: "Relief", when: flat, options: RELIEFS, ...P("relief"), set: v => edit(null, () => { chooseRelief(v); syncCurves(); }) }),
     select({ label: "Placed", when: relief, options: [["whole", "Seamless, all around"], ["separate", "Many, side by side"], ["uv", "One, by the mesh's UV map"]], ...P("relief_layout") }),
     !defaults && note("This mesh has no UV map. Unwrap it in Blender or Maya and export it with its UVs, or choose another place.", { when: () => hasMesh() && laid("uv") && F().mesh?.uv === false }),
     channel("freedom", { when: relief }),
@@ -190,8 +196,8 @@ function meshPanel(defaults) {
     number({ label: "Arrangement", min: 1, max: 50, hardMax: 1e6, step: 1, whole: true, slider: false, adv: true, when: () => laid("separate"), ...P("relief_seed") }),
     channel("relief_seam", { when: () => laid("uv") }),
     channel("mesh_limit", { when: relief }),
-    select({ label: "Holes", when: on_, options: [["none", "None"], ["even", "Sierpinski triangles, spread evenly"], ["faces", "One in every triangle of the mesh"]], ...P("holes") }),
-    number({ label: "Triangles with holes", min: 4, max: 400, hardMax: 20000, step: 1, whole: true, when: () => on_() && get("holes") === "even", ...P("hole_number") }),
+    select({ label: "Holes", when: flat, options: [["none", "None"], ["even", "Sierpinski triangles, spread evenly"], ["faces", "One in every triangle of the mesh"]], ...P("holes") }),
+    number({ label: "Triangles with holes", min: 4, max: 400, hardMax: 20000, step: 1, whole: true, when: () => flat() && get("holes") === "even", ...P("hole_number") }),
     channel("hole_levels", { when: holes }), channel("hole_depth", { when: holes }), channel("hole_size", { when: holes }),
     check({ label: "Hollow, to look through", when: holes, ...P("hole_hollow") }),
     check({ label: "Protect thin parts", adv: true, when: relief, ...P("protect_thin") }),
@@ -204,9 +210,6 @@ function meshPanel(defaults) {
     check({ label: "Fit to the usual size", adv: true, when: on_, ...P("mesh_fit") }),
   ], { toggle: defaults ? undefined : { get: hasMesh, set: useMesh } });
 }
-// Effects that come with the app. More of them go here.
-const effectsPanel = defaults => new Panel("In-House Effects", [], { inside: [meshPanel(defaults), ...effectPanels(defaults)], after: defaults ? null : effectAdd() });
-
 // defaults: for the settings panel, without the parts that need a project.
 // Which program calculates, or what is missing.
 export const toolNote = o => note(() => { const e = get("engine"), t = S.hello.tools[e]; return !fromFile() ? "" : t ? `Uses ${t}. ${e === "python" ? "Python needs NumPy and is slower than C++." : e === "lean" ? "Compiled the first time, then reused." : "Compiled the first time, then reused."}` : { python: "Python 3 wasn't found. Install it from python.org, with NumPy.", cpp: "No C++ compiler was found. Install Clang or GCC.", lean: "Lean wasn't found. Install it with elan (see lean-lang.org)." }[e]; }, o);
@@ -215,7 +218,7 @@ function sourcePanel(defaults) {
   const file = () => fromFile(), unused = () => !defaults && !wraps();
   return new Panel("Source", [
     select({ label: "Fractal from", options: [["app", "Made in the app"], ["file", "A code file"]], off: unused, get: () => file() ? "file" : "app", set: v => setSource(v === "file") }),
-    note("The mesh has a built-in relief, so this isn't used. Choose Relief > Your formula or code to use it.", { when: unused }),
+    note(() => get("mesh_fractal") === "mandelbox" ? "The mesh is filled with Mandelboxes, so this isn't used." : "The mesh has a built-in relief, so this isn't used. Choose Relief > Your formula or code to use it.", { when: unused }),
     select({ label: "File", when: file, off: unused, options: fileChoices, get: filePath, set: chooseFile }),
     !defaults && buttons([{ label: "Open a file…", do: openFile }, { label: "Edit the code…", do: () => emit("edit-formula") }, { label: "Run it again", do: () => runAgain() }], { when: file, off: unused }),
     !defaults && check({ label: "Autoupdate", when: file, off: () => unused() || !ownFile(), get: () => Watch.follows, set: follow }),
@@ -250,7 +253,7 @@ export function fractalPanels(defaults) {
       select({ label: "Angle formula", options: [["standard", "Standard (from the pole)"], ["latitude", "Latitude (from the equator)"]], adv: true, when: () => wraps() && !fromFile(), ...P("formula") }),
     ], { when: () => !!defaults || wraps() }),
     !defaults && inputsPanel(),
-    effectsPanel(defaults),
+    meshPanel(defaults),
     !defaults && new Panel("Rotation and cube", [
       channel("rotation_x"), channel("rotation_y"), channel("rotation_z"),
       buttons([{ label: "Read a cube from Blender or Maya…", do: () => importCube() }, { label: "Reset", do: () => edit(null, () => { for (const k of ["rotation_x", "rotation_y", "rotation_z"]) { delete C()[k]; put(k, ""); } const v = fractalVolume(); if (v) { v.transform = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }; v.keys = []; } syncCurves(); }, true) }]),

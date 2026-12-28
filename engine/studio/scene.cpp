@@ -408,6 +408,7 @@ static void addEffects(Scene& s, const Json& l) {
         if (k == name + "_color") std::sscanf(v.string("").c_str(), "%lf %lf %lf", color, color + 1, color + 2);
         else if (k == name || k.rfind(name + "_", 0) == 0) own.set(first + k.substr(name.size()), v);
       }
+      if (own.has((first + "_weights").c_str())) own.set("weights", l["settings"]["weights"]);
       VolumeObject v = fractal;
       v.id = name, v.name = first + " " + std::to_string(n), v.interpolation = {};
       v.name[0] = char(std::toupper(v.name[0]));

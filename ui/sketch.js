@@ -95,7 +95,11 @@ export function initSketch() {
     V.pitch = Math.min(Math.max(drag[3] + (e.clientY - drag[1]) * 1e-4 * pref("turnSpeed"), -Math.PI / 2), Math.PI / 2);
     drawSketch(true);
   };
-  cv.onpointerup = cv.onpointercancel = () => { drag = null; drawSketch(); };
+  cv.onpointerup = cv.onpointercancel = e => {
+    const still = drag && Math.hypot(e.clientX - drag[0], e.clientY - drag[1]) < 3;
+    drag = null; drawSketch();
+    if (still && e.type === "pointerup" && (e.button === 2 || (e.ctrlKey && /Mac/.test(navigator.platform)))) emit("view-menu", { x: e.clientX, y: e.clientY, id: "fractal", sketch: true });
+  };
   cv.addEventListener("wheel", e => { e.preventDefault(); V.half = Math.min(Math.max(V.half * Math.exp(e.deltaY * 1e-5 * pref("zoomSpeed")), 0.15), 3); drawSketch(); }, { passive: false });
   cv.ondblclick = () => lookFrom("angle");
   new ResizeObserver(() => drawSketch()).observe(cv.parentElement);

@@ -5,7 +5,7 @@ import { pref } from "./prefs.js";
 import { COMMAND_HINTS } from "./hints.js";
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
-export const AREAS = [["app", "Everywhere"], ["timeline", "Timeline"], ["graph", "Graph editor"], ["view", "Scene view"], ["nodes", "Material nodes"], ["code", "Code"]];
+export const AREAS = [["app", "Everywhere"], ["timeline", "Timeline"], ["graph", "Graph editor"], ["view", "Scene view"], ["paint", "Weight painting"], ["nodes", "Material nodes"], ["code", "Code"]];
 // area, id, label, keys. "Mod" is Command on a Mac and Ctrl elsewhere.
 const TABLE = [
   ["app", "file.new", "New project", "Alt+N", "Mod+N"],
@@ -36,6 +36,7 @@ const TABLE = [
   ["app", "view.nodes", "Material nodes", "Alt+W", "Shift+F3"],
   ["app", "view.dock", "Show or hide the bottom editor", "Shift+Mod+\\"],
   ["app", "view.advanced", "Show or hide every advanced setting", "Alt+A"],
+  ["app", "view.paint", "Weight painting", "Shift+Alt+W"],
   ["app", "view.edits", "Edit overlay", "Shift+Alt+E"],
   ["app", "view.full", "Full screen", "F11"],
   ["app", "view.reset", "Reset the panel sizes", "Alt+0"],
@@ -144,6 +145,23 @@ const TABLE = [
   ["view", "nextObject", "Select the next object", "]"],
   ["view", "previousObject", "Select the previous object", "["],
 
+  ["paint", "tool.draw", "Draw", "D"],
+  ["paint", "tool.blur", "Blur", "B"],
+  ["paint", "tool.average", "Average", "V"],
+  ["paint", "tool.smear", "Smear", "M"],
+  ["paint", "tool.gradient", "Gradient", "G"],
+  ["paint", "tool.sample", "Sample a weight", "Shift+X"],
+  ["paint", "size", "Brush size, with the mouse", "F"],
+  ["paint", "strength", "Strength, with the mouse", "Shift+F"],
+  ["paint", "weight", "Weight, with the mouse", "Mod+F"],
+  ["paint", "smaller", "Smaller brush", "["],
+  ["paint", "larger", "Larger brush", "]"],
+  ["paint", "fill", "Fill with the weight", "Mod+X"],
+  ["paint", "clear", "Clear all weights", "Alt+X"],
+  ["paint", "invert", "Invert all weights", "Mod+I"],
+  ["paint", "smooth", "Smooth all weights", "Alt+O"],
+  ["paint", "done", "Finish painting", "Esc"],
+
   ["nodes", "add", "Add a node", "Shift+A"],
   ["nodes", "delete", "Delete", "X", "Delete", "Backspace"],
   ["nodes", "duplicate", "Duplicate", "Shift+D"],
@@ -222,7 +240,8 @@ export function missing() { return TABLE.filter(c => !actions[c.area]?.[c.id]).m
 const MOUSE = {
   timeline: [["Drag a diamond", "Move it in time, with all selected ones"], ["Drag in a row", "Select with a box; Shift adds"], ["Drag in the ruler", "Move through time; the ends of its bar set the first and last frame"], ["Double-click", "Go to that frame"], ["Scroll", "Up and down, left and right; with Ctrl or a pinch, zoom"], ["Middle button, Alt + drag", "Move the view"]],
   graph: [["Click, drag", "Select, move; empty space selects with a box"], ["Double-click", "Add a keyframe"], ["Right-click", "All actions"], ["Shift + right-click", "Place the cursor (see Pivot)"], ["Middle button, Alt + drag", "Move the view; with Ctrl, zoom"], ["Scroll", "Zoom; Shift: values only, Alt: frames only"], ["While moving", "X or Y, a number, Shift for precision, Ctrl to switch snapping"]],
-  view: [["Drag", "Turn the view; with Shift or the right button, move it"], ["Scroll", "Zoom"], ["While moving", "X, Y or Z, and a number"]],
+  paint: [["Drag on the fractal", "Paint; Ctrl does the opposite, Shift blurs"], ["Drag beside it, right button", "Turn or move the view"], ["While changing the brush", "Type a number; click keeps it"]],
+  view: [["Drag", "Turn the view; with Shift or the right button, move it"], ["Scroll", "Zoom"], ["While moving", "X, Y or Z, and a number"], ["Right-click", "How the fractal is shown, its information and its material"]],
   nodes: [["Right-click", "Add a node"], ["Drag from a square", "Connect"], ["Drag", "Move the view; Shift selects with a box"], ["Scroll", "Zoom"]],
 };
 export function shortcutList() {

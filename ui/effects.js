@@ -1,9 +1,10 @@
 // The in-house effects: what the scene and the bake need to know about them, and their panels.
-import { S, edit, emit, h, loose } from "./core.js";
+import { S, edit, emit, h, loose, fingerprint } from "./core.js";
 import { Panel, number, select, check, color, note, buttons } from "./controls.js";
 import { C, F, T, SPEC, get, put, isAnim, setAnimated, syncCurves } from "./channels.js";
 import { EFFECTS, MOST, prefix, effectOf, isEffect, effectTitle } from "./effect_values.js";
 import { channelRow } from "./rows.js";
+import { weightGroups, weightText } from "./weights.js";
 
 const KINDS = Object.keys(EFFECTS), of = (kind, n, key) => prefix(kind, n) + "_" + key;
 const own = (kind, n) => Object.keys(F().settings).filter(k => { const e = effectOf(k); return e && e.kind === kind && e.n === n; });
@@ -15,12 +16,13 @@ export const hasEffects = () => KINDS.some(k => used(k).length);
 export const hasLightning = () => used("lightning").length > 0;
 const settings = now => {
   const s = Object.fromEntries(Object.entries(F().settings).filter(([k, v]) => isEffect(k) && v !== "" && v !== null).map(([k, v]) => [k, v === true ? "on" : v === false ? "off" : String(v)]));
+  if (KINDS.some(k => used(k).some(n => get(of(k, n, "weights"))))) s.weights = weightText();
   // Values that were changed at this frame but have no keyframe yet.
   if (now) for (const kind of KINDS) for (const n of used(kind)) for (const key of Object.keys(EFFECTS[kind].values)) { const l = loose(of(kind, n, key)); if (l) s[of(kind, n, key)] = String(l.v); }
   return s;
 };
 // What the effects in a baked file look like, to see later whether they still do. Colors aren't in the file.
-export const effectsKey = () => hasEffects() ? JSON.stringify([Object.entries(settings()).filter(([k]) => !k.endsWith("_color")).sort(), isAnim() ? [T().start, T().end] : 0]) : "";
+export const effectsKey = () => hasEffects() ? JSON.stringify([Object.entries(settings()).filter(([k]) => !k.endsWith("_color")).map(([k, v]) => [k, k === "weights" ? fingerprint(v) : v]).sort(), isAnim() ? [T().start, T().end] : 0]) : "";
 // The grids of the effects that are in the baked files.
 const inBake = () => { try { return JSON.parse(F().baked.lightning)[0].filter(([k, v]) => v === "on" && !effectOf(k)?.key).map(([k]) => k); } catch { return []; } };
 // For the engine and for Blender and Maya. The first draws the effects, the others need them baked.
@@ -60,9 +62,18 @@ function panel(kind, n, defaults) {
   const when = [
     !defaults && buttons([{ label: "Use 120 frames", do: () => edit(null, () => { T().end = T().start + 119; }) }], { when: still }),
     !defaults && check({ label: "Only in a part", when: () => !still() || !!part(kind, n), names: "settings." + name("frames"), get: () => !!part(kind, n), set: v => edit(null, () => put(name("frames"), v ? scene().join("-") : "")) }),
-    !defaults && number({ label: "From frame", slider: false, step: 1, whole: true, when: () => !!part(kind, n), ...end(0) }),
-    !defaults && number({ label: "To frame", slider: false, step: 1, whole: true, when: () => !!part(kind, n), ...end(1) }),
+    !defaults && number({ label: "From frame", slider: false, late: true, step: 1, whole: true, when: () => !!part(kind, n), ...end(0) }),
+    !defaults && number({ label: "To frame", slider: false, late: true, step: 1, whole: true, when: () => !!part(kind, n), ...end(1) }),
+    !defaults && kind === "drip" && number({ label: "Eases in and out", none: 0, some: 12, unit: "frames", min: 0, max: 120, step: 1, hardMax: 10000, hint: "Frames over which the dripping swells at the start and dries up at the end. More are smoother; off starts and stops at once.", when: () => !!part(kind, n), ...P("ease") }),
     !defaults && note("This part lies outside the frames of the scene, so nothing is seen of it.", { how: "warn", when: () => !!part(kind, n) && (range()[0] > scene()[1] || range()[1] < scene()[0]) }),
+  ];
+  // Where it comes from: anywhere, or where weights are painted on the fractal.
+  const groups = () => weightGroups().map(g => g.name), from = () => get(name("weights")) || "", painted = () => !!from();
+  const source = defaults ? [] : [
+    select({ label: "Comes from", options: () => [["", "Everywhere"], ...groups().map(g => [g, "Weights: " + g]), ...(painted() && !groups().includes(from()) ? [[from(), from() + " (missing)"]] : [])], ...P("weights") }),
+    check({ label: "Where nothing is painted", when: painted, ...P("weights_invert") }),
+    note("These weights don't exist any more, so choose others.", { how: "warn", when: () => painted() && !groups().includes(from()) }),
+    buttons([{ label: "Paint weights…", do: () => emit("paint", { effect: name("weights") }) }]),
   ];
   const rows = {
     lightning() {
@@ -70,28 +81,28 @@ function panel(kind, n, defaults) {
       const total = () => Math.max(1, Math.round(+get(name("rate")) * length()));
       return [
         !defaults && note(() => `${Number.isFinite(total()) ? `${total()} flash${total() === 1 ? "" : "es"}` : "Flashes"} in ${length()} frame${length() > 1 ? "s" : ""}.${still() ? " Give the scene more frames to see them move." : " Press Space to see them."}`),
-        ...when,
+        ...when, ...source,
         select({ label: "Kind of flash", options: [["bolt", "Bolts"], ["point", "Points"], ["both", "Both"]], ...P("shape") }),
         value("min"), value("max"), tint("Light color"), value("rate"), value("linger"),
         value("point_size", { off: () => get(name("shape")) === "bolt" }),
         ...["breaks", "branches", "straightness", "length", "growth", "width", "taper"].map(k => value(k, { off: unbolt })),
         check({ label: "Hidden in the fractal", ...P("hidden") }), value("inset", { off: () => !get(name("hidden")) }),
-        value("flicker"), value("area"), value("hollow"),
+        value("flicker"), value("area", { off: painted }), value("hollow", { off: painted }),
         number({ label: "Arrangement of flashes", min: 1, slider: false, step: 1, whole: true, hardMax: 1e6, ...P("seed") }),
         number({ label: "Detail of the flashes", min: 32, max: 512, step: 16, whole: true, hardMax: 1024, unit: "voxels", adv: true, ...P("detail") }),
       ];
     },
     drip: () => [
       !defaults && note("Give the scene more frames to see it drip.", { when: still }), !defaults && note("Press Space to see it drip.", { when: () => !still() && on() }),
-      ...when,
+      ...when, ...source,
       select({ label: "Drips towards", options: [["-z", "Down"], ["+z", "Up"], ["-x", "Left (−X)"], ["+x", "Right (+X)"], ["-y", "Front (−Y)"], ["+y", "Back (+Y)"]], ...P("axis") }),
-      ...["points", "spread", "size", "vary", "every", "stream", "speed", "gravity", "dissolve", "extend", "wobble", "density"].map(k => value(k)),
+      value("points"), value("spread", { off: painted }), ...["run", "size", "vary", "every", "stream", "speed", "gravity", "dissolve", "extend", "wobble", "density"].map(k => value(k)),
       number({ label: "Arrangement of drops", min: 1, slider: false, step: 1, whole: true, hardMax: 1e6, ...P("seed") }),
       number({ label: "Detail of the drops", min: 32, max: 1024, step: 16, whole: true, hardMax: 1024, unit: "voxels", adv: true, ...P("detail") }),
     ],
     smoke: () => [
       !defaults && note("Give the scene more frames to see it move.", { when: still }), !defaults && note("Press Space to see it move.", { when: () => !still() && on() }),
-      ...when,
+      ...when, ...source,
       ...["sources", "size", "amount"].map(k => value(k)), tint("Smoke color"),
       ...["speed", "rise", "growth", "dissolve", "extend", "noise", "grain"].map(k => value(k)),
       number({ label: "Arrangement of smoke", min: 1, slider: false, step: 1, whole: true, hardMax: 1e6, ...P("seed") }),

@@ -133,11 +133,12 @@ function sections() {
     ]],
     ["New projects", "The fractal's settings and bake options every new project starts with. The open project stays as it is.", [
       named("Take over from the open project", [note("Set up a project the way you like it, then make it the starting point."), buttons([{ label: "Use its settings", do: () => { takeValues(); resync(); redraw(); } }, { label: "Use its scene", do: () => { takeScene(); resync(); redraw(); } }, { label: "Factory start", do: () => { setPref("start", {}); resync(); redraw(); } }])]),
-      ...make(() => configPanels(true)).map(p => key(p, "defaults " + p.title)), ...make(() => [...allPanels(fractalPanels(true)).filter(p => p.rows.length), ...bakePanels(true)]).map(p => key(p, "defaults " + p.title)),
+      ...make(() => configPanels(true)).map(p => key(p, "defaults " + p.title)), ...make(() => [...allPanels(fractalPanels(true)).filter(p => p.rows.length), ...allPanels(bakePanels(true)).filter(p => p.rows.length)]).map(p => key(p, "defaults " + p.title)),
     ]],
     ["Rendering", "The image, quality and look every new project starts with.", [
       ...make(() => renderPanels(true)).map(p => key(p, "defaults " + p.title)),
       named("When you render", [P("unbaked", select, { label: "If the fractal isn't baked", options: [["ask", "Ask"], ["bake", "Bake it first"], ["draft", "Render the draft"]] })]),
+      named("Without the window", [P("terminal", check, { label: "Show the progress in a terminal" })]),
     ]],
     ["Files and undo", "", [
       named("Saving", [

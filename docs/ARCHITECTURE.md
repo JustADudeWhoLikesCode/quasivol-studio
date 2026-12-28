@@ -7,7 +7,7 @@ serves to this computer only. On a Mac a small Swift app wraps that page; elsewh
 | --- | --- |
 | `engine/platform` | Files, memory, processes and file windows on macOS, Linux and Windows |
 | `engine/bake` | Fractal → OpenVDB: formula, culling, writing, animations, zips |
-| `engine/mesh` | Fractalize: reading meshes, their distance field, the flat fractals and the holes. Also the way back: a surface from a volume |
+| `engine/mesh` | Fractalize: reading meshes, their distance field, the flat fractals, the holes and the Mandelboxes. Also the way back: a surface from a volume |
 | `engine/volume` | Reading OpenVDB files and zip archives |
 | `engine/render` | Path tracer. `shaders/` is compiled twice: as Metal for the GPU and as C++ for the CPU |
 | `engine/studio` | Project files, scene, web server, jobs |
@@ -33,6 +33,10 @@ serves to this computer only. On a Mac a small Swift app wraps that page; elsewh
 * **Work without the window** (`engine/studio/headless.cpp`): the app writes down the command, starts `quasivol headless` detached and closes. That program waits for it to end, runs the
   work, keeps its state in the data folder, and opens the app again. An app that is opened meanwhile follows the state instead.
 * **Checks** (`ui/checks.js`) look at a bake, render or save before it starts. The size of a bake comes from the engine's own estimate.
+* **Mandelboxes in a mesh** (`engine/mesh/mandelbox.cpp`): a closed body with only right angles can be cut into boxes. Its faces are the cuts, the winding number tells which
+  cells are inside, and neighbours are joined to large boxes. Each is mapped to the cube that the Mandelbox of this scale fills exactly.
+* **Painted weights** (`ui/paint.js`, `ui/weights.js`, `ui/solid.js`): the page draws the surface itself with WebGL and keeps the weights as a coarse grid in space, which the engine
+  asks when it chooses where a drop, flash or puff begins.
 * **Mesh export** (`engine/mesh/surface.cpp`, `engine/studio/mesh_export.cpp`) puts one point into every cell that the surface crosses (surface nets), smooths
   the mesh without shrinking it and leaves out triangles by their error. Its colors come from the renderer's own material nodes. An estimate builds samples of it.
 * **Projects** are `.quasi` files ([FILE_FORMAT.md](FILE_FORMAT.md)): zip archives with a JSON project inside.

@@ -2,6 +2,7 @@
 import { openGuide } from "./guide.js";
 import { home, pref } from "./prefs.js";
 import { hidden, editorOf } from "./layout.js";
+import { openMenu, closeMenus } from "./menu.js";
 import "./hints.js";
 import { entry, provide, shortcutList } from "./shortcuts.js";
 import { openSettings, startDoc } from "./settings.js";
@@ -249,19 +250,9 @@ async function toMaya() {
 // A menu of the top bar. items: a function, so that it is up to date each time it opens.
 function menu(id, items) {
   const b = $(id);
-  const show = () => {
-    closeMenus();
-    const m = h("div", { class: "popup menu", role: "menu" }, items().filter(Boolean).map(i => i === "-" ? h("hr") : i.title ? h("b", {}, i.title) : h("button", { type: "button", role: i.on === undefined ? "menuitem" : "menuitemcheckbox", "aria-checked": i.on === undefined ? null : String(i.on), disabled: i.off, title: i.hint || "", onclick: () => { closeMenus(); Promise.resolve(i.do()).catch(complain); } }, h("span", {}, i.on === undefined ? null : h("i", { class: "tick", "aria-hidden": "true" }), i.label), i.keys ? h("kbd", {}, i.keys) : null)));
-    document.body.append(m);
-    const r = b.getBoundingClientRect();
-    m.style.left = Math.min(r.left, innerWidth - m.offsetWidth - 8) + "px"; m.style.top = r.bottom + 4 + "px"; m.style.maxHeight = innerHeight - r.bottom - 16 + "px";
-    b.setAttribute("aria-expanded", "true"); m.dataset.of = id;
-    m.querySelector("button:not(:disabled)")?.focus();
-    m.onkeydown = e => { const l = [...m.querySelectorAll("button:not(:disabled)")], k = l.indexOf(document.activeElement); if (e.key === "ArrowDown") l[(k + 1) % l.length].focus(); else if (e.key === "ArrowUp") l[(k - 1 + l.length) % l.length].focus(); else if (e.key === "Escape") { closeMenus(); b.focus(); } else return; e.preventDefault(); e.stopPropagation(); };
-  };
+  const show = () => { const r = b.getBoundingClientRect(); openMenu(items(), { x: r.left, y: r.bottom + 4, of: id, back: b }); b.setAttribute("aria-expanded", "true"); };
   b.onclick = () => document.querySelector(`.menu[data-of="${id}"]`) ? closeMenus() : show();
 }
-function closeMenus() { document.querySelectorAll(".menu").forEach(m => { $(m.dataset.of).setAttribute("aria-expanded", "false"); m.remove(); }); }
 provide("app", {
   "file.new": async () => { if (await mayLeave()) await newProject(); }, "file.open": () => open(), "file.save": () => save(), "file.saveAs": () => save(true),
   "file.unpack": () => packedOnes().length ? unpack() : toast("This project has no packed volumes."),
@@ -275,7 +266,7 @@ export function initFiles() {
     e("file.mesh"), e("file.volume"), e("file.cube"), "-", e("file.code"), codeShown() ? { label: "Hide the Code page", hint: "Takes the Code page out of the row at the top. Open files and their text are kept.", do: () => emit("hide-code") } : null, "-", e("run.mesh"), e("file.blender"), e("file.maya"),
     ...(S.settings.recent?.length ? ["-", { title: "Recent" }, ...S.settings.recent.slice(0, 6).map(p => ({ label: baseName(p), hint: p, do: () => open(p) }))] : [])]);
   menu("m_edit", () => [e("edit.undo", { off: !canUndo() }), e("edit.redo", { off: !canRedo() }), "-", e("edit.settings")]);
-  menu("m_view", () => [e("view.config", { on: !!S.config }), "-", e("view.timeline", { on: editorOf() === "timeline" }), e("view.graph", { on: editorOf() === "graph" }), e("view.nodes", { on: editorOf() === "nodes" }), e("view.edits", { on: pref("editOverlay") }), "-", e("view.side", { label: hidden("hideSide") ? "Show the side panel" : "Hide the side panel" }), e("view.dock", { label: editorOf() ? "Hide the bottom editor" : "Show the bottom editor" }), e("view.advanced", { label: pref("allAdvanced") ? "Show advanced settings only where ticked" : "Show every advanced setting" }), "-",
+  menu("m_view", () => [e("view.config", { on: !!S.config }), "-", e("view.timeline", { on: editorOf() === "timeline" }), e("view.graph", { on: editorOf() === "graph" }), e("view.nodes", { on: editorOf() === "nodes" }), e("view.paint", { on: !!S.paint }), e("view.edits", { on: pref("editOverlay") }), "-", e("view.side", { label: hidden("hideSide") ? "Show the side panel" : "Hide the side panel" }), e("view.dock", { label: editorOf() ? "Hide the bottom editor" : "Show the bottom editor" }), e("view.advanced", { label: pref("allAdvanced") ? "Show advanced settings only where ticked" : "Show every advanced setting" }), "-",
     e("view.preview"), document.fullscreenEnabled ? e("view.full", { label: document.fullscreenElement ? "Leave full screen" : "Full screen" }) : null, e("view.reset"), "-", ...["fractal", codeShown() && "code", "bake", "scene", "shading", "render"].filter(Boolean).map(p => e("page." + p))]);
   menu("m_examples", () => [...S.hello.examples.map(x => ({ label: x.title, hint: x.about, do: () => open(x.path) }))]);
   menu("m_help", () => [e("help.find"), "-", e("help.guide"), e("help.keys"), "-", e("help.blender"), e("help.maya"), "-", { label: `About QuasiVol Studio ${S.hello.version}`, hint: "Version, license and what the app found on this computer.", do: about }]);
@@ -308,4 +299,3 @@ function keysHelp() {
 function about() {
   dialog("QuasiVol Studio", [h("p", {}, `Version ${S.hello.version}. Fractals as volumes: calculate them, light them, render them.`), h("p", { class: "note" }, "Free software under the MIT license. The notices for the parts made by others are in the guide, under “Work by others”."), h("p", { class: "note" }, `Runs on: ${S.hello.devices.map(d => d.name).join(", ")}. Denoiser: ${S.hello.denoiser ? "found" : "not installed"}. Blender: ${S.hello.blender ? "found" : "not installed"}.`)], [["Close", undefined, "primary"]]);
 }
-export { closeMenus };

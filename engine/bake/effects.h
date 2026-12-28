@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace mb {
@@ -66,6 +67,30 @@ void onAllCores(int n, const std::function<void(int)>& f);
 // From every cell to the nearest one that holds 0, in cells. Cells that are none hold 1e12.
 void distances(std::vector<float>& f, const int n[3]);
 
+// Weights painted on a fractal: a box of cells, each 0 to 1, in the units of the file.
+class WeightMap {
+ public:
+  // "x,y,z,cell,nx,ny,nz:data", where x, y, z is the middle of the first cell. The data has a part for
+  // each of the nx layers, with dots between them. A part is base64 of runs: 0-63 is that many zeros and
+  // one more, 64-127 the same with a second byte below it, 128-255 the number of values that follow, less
+  // 127. The cells go along z first, then y. What is missing at the end of a part is zero.
+  static std::shared_ptr<const WeightMap> read(const std::string& text, std::string& err);
+  double at(const P3& p) const;
+
+ private:
+  int n_[3] = {};
+  double lo_[3] = {}, cell_ = 1;
+  std::vector<uint8_t> v_;
+};
+// Which weights an effect uses, and whether it wants the places without paint instead.
+struct Weights {
+  std::shared_ptr<const WeightMap> map;
+  bool inverted = false;
+  explicit operator bool() const { return !!map; }
+  double at(const P3& p) const { return inverted ? 1 - map->at(p) : map->at(p); }
+  bool operator==(const Weights&) const = default;
+};
+
 using Filled = std::function<bool(const double p[3])>;  // whether there is something at a point; asked from many threads
 
 // How far every place is from the surface of the fractal, in cells of a 128th of the box's longest side.
@@ -81,16 +106,21 @@ class Surroundings {
   // Seen along an axis from the outside (sign: from which end), how far out the fractal reaches beside
   // a place. Moves the place to where there is something, and by `gather` cells towards parts farther out.
   double farthest(int axis, int sign, P3& p, double gather) const;
+  // A random place on the surface; the higher the weight of a place, the likelier it is. False: all weights are 0.
+  // Painting somewhere else leaves the place where it is.
+  bool pick(Dice d, const Weights& w, P3& p) const;
 
  private:
   size_t at(int x, int y, int z) const { return (size_t(x) * size_t(n_[1]) + size_t(y)) * size_t(n_[2]) + size_t(z); }
   void findEnds(int axis, int sign) const;
+  void findSkin() const;
   int n_[3] = {};
   double lo_[3] = {}, cell_ = 1;  // lo_: the middle of cell 0
   bool empty_ = true;
   std::vector<float> d_;
   mutable std::vector<float> ends_;  // for one axis and sign: the last filled cell of each column, or -1e9
   mutable int endsOf_ = 0;
+  mutable std::vector<uint32_t> skin_;  // the empty cells that touch the fractal
 };
 
 // Voxels in blocks of 8^3, as they are in an OpenVDB file.

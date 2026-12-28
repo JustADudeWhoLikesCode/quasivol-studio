@@ -91,6 +91,17 @@ const std::vector<ParamSpec> kSpecs = {
     {"mesh", "", PType::Text, false, "", "", "Mesh",
      "Fractalize: lays flat fractals on this mesh instead of calculating a formula in space. OBJ, STL, PLY, glTF (numbered files are an "
      "animation), or a .qvmesh made from .blend, FBX, Alembic, USD or Collada with: quasivol mesh"},
+    {"mesh_fractal", "", PType::Choice, false, "relief", "relief|mandelbox", "Mesh",
+     "relief: flat fractals on the surface. mandelbox: fills the boxes of a closed mesh made of rectangular faces with Mandelboxes."},
+    {"box_scale", "", PType::Number, true, "2.5", "", "Mesh", "mandelbox: its scale, from 1.2 to 5 or from -5 to -1.1. 2 is the classic one and nearly closed, -1.5 the most massive."},
+    {"box_iterations", "", PType::Number, true, "12", "", "Mesh", "mandelbox: how often the formula repeats. 0 is the mesh itself; fractional values blend smoothly."},
+    {"box_number", "", PType::Integer, false, "1", "", "Mesh", "mandelbox: how many lie side by side along the shortest side of each box."},
+    {"box_stretch", "", PType::Bool, false, "off", "", "Mesh", "mandelbox: on stretches them to the length of a box, off fills long boxes with more of them."},
+    {"box_depth", "", PType::Number, true, "100", "", "Mesh", "mandelbox: how deep it reaches into the mesh, in %. Below 100 a solid core stays."},
+    {"box_fold", "", PType::Number, true, "1", "", "Mesh", "mandelbox: where space is folded."},
+    {"box_inner", "", PType::Number, true, "0.5", "", "Mesh", "mandelbox: radius of the inner sphere, inside which everything is magnified the same."},
+    {"box_outer", "", PType::Number, true, "1", "", "Mesh", "mandelbox: radius of the outer sphere, inside which space is turned inside out."},
+    {"box_turn", "", PType::Number, true, "0", "", "Mesh", "mandelbox: turns every step around the upright axis, in degrees."},
     {"freedom", "", PType::Number, true, "0.35", "", "Mesh",
      "How far the relief may move the surface: 0 is the mesh itself, 1 reshapes it heavily."},
     {"relief", "", PType::Choice, false, "newton", "none|mandelbrot|julia|burning_ship|tricorn|newton|rings|formula", "Mesh",
@@ -156,9 +167,13 @@ const std::vector<ParamSpec> kSpecs = {
     {"lightning_hidden", "", PType::Bool, false, "off", "", "Lightning", "Keeps all flashes inside the fractal, so that they shine through it from within."},
     {"lightning_inset", "", PType::Number, true, "0.03", "", "Lightning", "With lightning_hidden: how far below the surface they stay, as a part of the volume's longest side."},
     {"lightning_frames", "", PType::Text, false, "", "", "Lightning", "The part of the animation with flashes, such as 20-60. Empty: all of it."},
+    {"lightning_weights", "", PType::Text, false, "", "", "Lightning", "Name of painted weights (see weights). Flashes then start on the surface, where it is painted."},
+    {"lightning_weights_invert", "", PType::Bool, false, "off", "", "Lightning", "Flashes start where nothing is painted instead."},
     {"lightning_color", "", PType::Text, false, "0.55 0.72 1", "", "Lightning", "Color of the light: red, green and blue, 1 is full. The file holds only the brightness; the material of this app, Blender and Maya adds the color."},
     {"lightning_seed", "", PType::Integer, false, "1", "", "Lightning", "Another number, other flashes."},
     {"lightning_detail", "", PType::Integer, false, "256", "", "Lightning", "Voxels of the lightning grid along the longest side. It has its own voxels, so it stays small in large bakes."},
+
+    {"weights", "", PType::Text, false, "", "", "Effects", "Weights painted on the fractal in the app, for the effects. Each has a name; NAME_weights chooses one."},
 
     // ---------------------------------------------------------------- Drip
     {"drip", "", PType::Bool, false, "off", "", "Drip", "The fractal melts and drips along an axis. Stored as a grid named drip."},
@@ -176,6 +191,10 @@ const std::vector<ParamSpec> kSpecs = {
     {"drip_wobble", "", PType::Number, true, "0.3", "", "Drip", "How much the way down bends. 0: straight."},
     {"drip_density", "", PType::Number, true, "1", "", "Drip", "How thick the drops are. The inside of the fractal has 1."},
     {"drip_frames", "", PType::Text, false, "", "", "Drip", "The part of the animation in which drops leave, such as 20-60. Empty: always."},
+    {"drip_ease", "", PType::Number, false, "12", "", "Drip", "With drip_frames: over how many frames the dripping swells at its beginning and dries up before its end. 0: at once."},
+    {"drip_run", "", PType::Number, true, "0.2", "", "Drip", "How far the liquid runs down along the surface before it falls, as a part of the volume's longest side. With painted weights it runs from there until it hangs over."},
+    {"drip_weights", "", PType::Text, false, "", "", "Drip", "Name of painted weights (see weights). It then drips from where the fractal is painted."},
+    {"drip_weights_invert", "", PType::Bool, false, "off", "", "Drip", "Drips from where nothing is painted instead."},
     {"drip_seed", "", PType::Integer, false, "1", "", "Drip", "Another number, other places."},
     {"drip_detail", "", PType::Integer, false, "256", "", "Drip", "Voxels of the drip grid along the volume's longest side. It has its own voxels."},
 
@@ -192,6 +211,8 @@ const std::vector<ParamSpec> kSpecs = {
     {"smoke_noise", "", PType::Number, true, "0.6", "", "Smoke", "How torn and winding the wisps are. 0: smooth."},
     {"smoke_grain", "", PType::Number, true, "0.12", "", "Smoke", "Size of the noise, as a part of that side."},
     {"smoke_frames", "", PType::Text, false, "", "", "Smoke", "The part of the animation in which smoke leaves, such as 20-60. Empty: always."},
+    {"smoke_weights", "", PType::Text, false, "", "", "Smoke", "Name of painted weights (see weights). The smoke then comes from where the fractal is painted."},
+    {"smoke_weights_invert", "", PType::Bool, false, "off", "", "Smoke", "The smoke comes from where nothing is painted instead."},
     {"smoke_color", "", PType::Text, false, "0.8 0.8 0.82", "", "Smoke", "Color of the smoke: red, green and blue, 1 is full. The file holds only how thick it is."},
     {"smoke_seed", "", PType::Integer, false, "1", "", "Smoke", "Another number, other places."},
     {"smoke_detail", "", PType::Integer, false, "144", "", "Smoke", "Voxels of the smoke grid along the volume's longest side. It has its own voxels."},
@@ -269,7 +290,7 @@ const std::vector<ParamSpec> kSpecs = {
      "GB of finished voxel data kept in RAM before it is spilled to a temp file next to the output."},
 };
 
-const char* kGroups[] = {"Fractal", "Mesh", "Lightning", "Drip", "Smoke", "Density", "Volume", "Output", "Animation", "Performance"};
+const char* kGroups[] = {"Fractal", "Mesh", "Lightning", "Drip", "Smoke", "Effects", "Density", "Volume", "Output", "Animation", "Performance"};
 
 struct InterpAlias {
   const char* name;
@@ -397,8 +418,9 @@ std::string stripComment(const std::string& line) {
     const char c = line[i];
     if (c == '"') quote = !quote;
     if (quote) continue;
-    if (c == '#' && (i == 0 || std::isspace(static_cast<unsigned char>(line[i - 1])))) return line.substr(0, i);
-    if (c == '/' && i + 1 < line.size() && line[i + 1] == '/') return line.substr(0, i);
+    // Only after a space: painted weights and paths may have these signs in them.
+    if (i > 0 && !std::isspace(static_cast<unsigned char>(line[i - 1]))) continue;
+    if (c == '#' || (c == '/' && i + 1 < line.size() && line[i + 1] == '/')) return line.substr(0, i);
   }
   return line;
 }
@@ -773,11 +795,26 @@ struct Range { const char* name; double lo, hi; };
 const std::vector<Range> kRanges[] = {
     {{"min", 0, 1e4}, {"max", 0, 1e4}, {"rate", 0, 100}, {"linger", 0, 1e4}, {"point_size", 0.001, 1}, {"breaks", 1, 200}, {"branches", 0, 60}, {"straightness", 0, 1}, {"length", 0.01, 5},
      {"growth", 0.001, 100}, {"width", 0.0005, 0.2}, {"taper", 0, 1}, {"inset", 0, 0.5}, {"flicker", 0, 1}, {"area", 0, 3}, {"hollow", 0, 1}, {"detail", 32, 1024}},
-    {{"points", 0, 500}, {"spread", 0, 1}, {"size", 0.002, 1}, {"vary", 0, 0.95}, {"every", 0.5, 1e4}, {"stream", 0, 1}, {"speed", 0, 1}, {"gravity", 0, 0.1}, {"dissolve", 0, 1}, {"extend", 0, 10}, {"wobble", 0, 3}, {"density", 0, 100}, {"detail", 32, 1024}},
+    {{"points", 0, 500}, {"ease", 0, 1e4}, {"run", 0, 3}, {"spread", 0, 1}, {"size", 0.002, 1}, {"vary", 0, 0.95}, {"every", 0.5, 1e4}, {"stream", 0, 1}, {"speed", 0, 1}, {"gravity", 0, 0.1}, {"dissolve", 0, 1}, {"extend", 0, 10}, {"wobble", 0, 3}, {"density", 0, 100}, {"detail", 32, 1024}},
     {{"sources", 0, 2000}, {"size", 0.005, 1}, {"amount", 0, 100}, {"speed", 0, 1}, {"rise", 0, 10}, {"growth", 0, 20}, {"dissolve", 0.002, 1}, {"extend", 0, 5}, {"noise", 0, 1}, {"grain", 0.01, 2}, {"detail", 32, 512}},
 };
 }  // namespace
 
+// "Name=x,y,z,cell,nx,ny,nz:data Name2=...", with everything but letters and digits of a name written as %20.
+bool ParamSet::weightsNamed(const std::string& name, std::shared_ptr<const WeightMap>& out, std::string& err) const {
+  for (const std::string& one : splitList(text("weights"), " ")) {
+    const size_t eq = one.find('=');
+    if (eq == std::string::npos) continue;
+    std::string called;
+    for (size_t i = 0; i < eq; ++i) {
+      if (one[i] == '%' && i + 2 < eq) called += char(std::strtol(one.substr(i + 1, 2).c_str(), nullptr, 16)), i += 2;
+      else called += one[i];
+    }
+    if (called == name) return !!(out = WeightMap::read(one.substr(eq + 1), err));
+  }
+  err = "there are no painted weights called '" + name + "'";
+  return false;
+}
 // Finds the values of every effect that is switched on, once for all frames, and what is wrong with them.
 bool ParamSet::prepareEffects(std::string& err) {
   lightning_.clear(), drip_.clear(), smoke_.clear();
@@ -822,6 +859,11 @@ bool ParamSet::prepareEffects(std::string& err) {
         return true;
       };
       auto word = [&](const char* name) { return text(effectName(kind, n, name)); };
+      Weights painted;
+      if (const std::string name = trim(word("weights")); !name.empty()) {
+        if (!weightsNamed(name, painted.map, err)) return err = effectName(kind, n, "weights") + ": " + err, false;
+        painted.inverted = boolean(effectName(kind, n, "weights_invert"));
+      }
       bool ok = true;
       if (kind == EffectKind::Lightning)
         ok = fill(lightning_[n], [&](LightningSettings& l, auto value, auto whole) {
@@ -830,7 +872,7 @@ bool ParamSet::prepareEffects(std::string& err) {
           l.minLight = value("min"), l.maxLight = value("max"), l.rate = value("rate"), l.linger = value("linger"), l.flicker = value("flicker");
           l.pointSize = value("point_size"), l.breaks = whole("breaks"), l.branches = whole("branches"), l.straightness = value("straightness");
           l.length = value("length"), l.growth = value("growth"), l.width = value("width"), l.taper = value("taper");
-          l.area = value("area"), l.hollow = value("hollow"), l.hidden = boolean(effectName(kind, n, "hidden")), l.inset = value("inset");
+          l.area = value("area"), l.hollow = value("hollow"), l.hidden = boolean(effectName(kind, n, "hidden")), l.inset = value("inset"), l.weights = painted;
           l.seed = whole("seed"), l.detail = whole("detail");
         }, [](const LightningSettings& l) { return l.rate; });
       else if (kind == EffectKind::Drip)
@@ -839,12 +881,13 @@ bool ParamSet::prepareEffects(std::string& err) {
           d.axis = axis[1] - 'x', d.up = axis[0] == '+';
           d.points = value("points"), d.spread = value("spread"), d.size = value("size"), d.vary = value("vary"), d.every = value("every"), d.stream = value("stream");
           d.speed = value("speed"), d.gravity = value("gravity"), d.dissolve = value("dissolve"), d.extend = value("extend"), d.wobble = value("wobble"), d.density = value("density");
+          d.ease = value("ease"), d.run = value("run"), d.weights = painted;
           d.seed = whole("seed"), d.detail = whole("detail");
         }, [](const DripSettings& d) { return 1 / d.every; });
       else
         ok = fill(smoke_[n], [&](SmokeSettings& m, auto value, auto whole) {
           m.sources = value("sources"), m.size = value("size"), m.amount = value("amount"), m.speed = value("speed"), m.rise = value("rise"), m.growth = value("growth");
-          m.dissolve = value("dissolve"), m.extend = value("extend"), m.noise = value("noise"), m.grain = value("grain");
+          m.dissolve = value("dissolve"), m.extend = value("extend"), m.noise = value("noise"), m.grain = value("grain"), m.weights = painted;
           m.seed = whole("seed"), m.detail = whole("detail");
         }, [](const SmokeSettings&) { return 1.0; });
       if (!ok) return false;
@@ -892,6 +935,9 @@ FrameParams ParamSet::evaluate(int frame) const {
     p.mesh.rest = number("mesh_rest", ctx) - 1;
     p.freedom = number("freedom", ctx), p.meshLimit = number("mesh_limit", ctx);
     p.protectThin = boolean("protect_thin"), p.meshFit = boolean("mesh_fit");
+    p.mandelbox = text("mesh_fractal") == "mandelbox";
+    p.box = {number("box_scale", ctx), number("box_fold", ctx), number("box_inner", ctx), number("box_outer", ctx), number("box_iterations", ctx), std::remainder(number("box_turn", ctx), 360.0) * M_PI / 180,
+             number("box_number", ctx), boolean("box_stretch"), number("box_depth", ctx) / 100};
     ReliefSettings& r = p.relief;
     r.kind = kind == "none" ? ReliefKind::None : kind == "mandelbrot" ? ReliefKind::Mandelbrot : kind == "burning_ship" ? ReliefKind::BurningShip : kind == "tricorn" ? ReliefKind::Tricorn : kind == "newton" ? ReliefKind::Newton : kind == "rings" ? ReliefKind::Rings : kind == "formula" ? ReliefKind::Formula : ReliefKind::Julia;
     r.power = number("relief_power", ctx);
@@ -993,6 +1039,15 @@ bool ParamSet::finalize(std::string& err) {
       if (!finite(p.freedom) || p.freedom < 0 || p.freedom > 1) return bad("freedom must be in [0, 1]");
       if (!finite(p.meshLimit) || p.meshLimit < 0 || p.meshLimit > 50) return bad("mesh_limit must be in [0, 50] %");
       auto within = [&](double v, double lo, double hi) { return finite(v) && v >= lo && v <= hi; };
+      const MandelboxSettings& m = p.box;
+      if (!within(m.scale, 1.2, 5) && !within(m.scale, -5, -1.1)) return bad("box_scale must be in [1.2, 5] or [-5, -1.1]");
+      if (!within(m.iterations, 0, 60)) return bad("box_iterations must be in [0, 60]");
+      if (!within(m.number, 1, 32)) return bad("box_number must be in [1, 32]");
+      if (!within(m.depth, 0, 1)) return bad("box_depth must be in [0, 100] %");
+      if (!within(m.fold, 0.2, 3)) return bad("box_fold must be in [0.2, 3]");
+      if (!within(m.inner, 0.01, 3)) return bad("box_inner must be in [0.01, 3]");
+      if (!within(m.outer, 0.01, 3)) return bad("box_outer must be in [0.01, 3]");
+      if (!finite(m.turn)) return bad("box_turn must be finite");
       const ReliefSettings& r = p.relief;
       if (!within(p.reliefNumber, 0, 2000)) return bad("relief_number must be in [0, 2000]");
       if (!within(r.repeat, 1, 16)) return bad("relief_repeat must be in [1, 16]");

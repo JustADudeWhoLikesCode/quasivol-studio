@@ -6,7 +6,7 @@ import { allPanels } from "./controls.js";
 import { hasEffects, effectCount } from "./effects.js";
 import { initGraph, refreshGraph, fitView, graphModal, graphReady } from "./graph.js";
 import { initSketch, drawSketch, lookFrom } from "./sketch.js";
-import { View, initViewport, update, frames, frameSelected, toggleCamera, overlay, viewModal, selected, isBaked } from "./viewport.js";
+import { View, initViewport, update, frames, frameSelected, toggleCamera, overlay, viewModal, selected, isBaked, surfaceProblem } from "./viewport.js";
 import { initCatalog, initNodes, refreshNodes, fitNodes } from "./nodes.js";
 import { fractalPanels } from "./page_fractal.js";
 import { bakePanels, bake } from "./page_bake.js";
@@ -24,6 +24,9 @@ import { openSettings } from "./settings.js";
 import { initLayout, paintSliders, toggle, hidden, fullScreen, resetLayout, editorOf, switchEditor, toggleEditor } from "./layout.js";
 import { provide, press, run, comboOf, keysOf, command } from "./shortcuts.js";
 import { pref, setPref, applyPrefs } from "./prefs.js";
+import { initPaint, painting, paintPanels, paintModal, stopPainting } from "./paint.js";
+import "./view_menu.js";
+import { surfaceOf } from "./solid.js";
 import { initTips } from "./tips.js";
 import { initFind } from "./find.js";
 import { checkOldCopy } from "./checks.js";
@@ -31,7 +34,7 @@ import { initOverlay } from "./overlay.js";
 
 let panels = [], shape = "", playing = false, preview = "sketch";
 const customFormula = () => (F().settings.engine || "cpp") !== "cpp" || !!F().settings.kernel || !!F().settings.mesh;  // the sketch only knows the built-in formula
-const showsSketch = () => S.page === "fractal" && preview === "sketch" && !customFormula();
+const showsSketch = () => S.page === "fractal" && preview === "sketch" && !customFormula() && !painting();
 // On these pages the picture is only for looking: there is nothing to select or move.
 const onShape = () => ["fractal", "code", "bake"].includes(S.page);
 const opened = {};
@@ -39,6 +42,7 @@ const opened = {};
 let borrowed = false;  // the camera's view was only switched on for the Render page
 // Goes to a page. The Render page looks through the camera, and gives the view back afterwards.
 function setPage(p) {
+  if (painting()) stopPainting();
   if (p === "render" && S.page !== "render" && !View.camera && S.doc) View.camera = borrowed = true;
   else if (p !== "render" && borrowed) { if (View.camera) View.camera = false; borrowed = false; }
   if (p === "code" && !codeShown()) { S.settings.layout = { ...S.settings.layout, codeTab: true }; saveState({}); }
@@ -54,10 +58,10 @@ function hideCode() {
 }
 on("hide-code", hideCode); on("edit-formula", () => editUsed().catch(complain));
 on("loaded", () => { borrowed = S.page === "render"; if (borrowed) View.camera = true; });
-const MAKERS = { fractal: fractalPanels, code: codePanels, bake: bakePanels, scene: scenePanels, shading: shadingPanels, render: renderPanels, config: configPanels };
+const MAKERS = { fractal: fractalPanels, code: codePanels, bake: bakePanels, scene: scenePanels, shading: shadingPanels, render: renderPanels, config: configPanels, paint: paintPanels };
 // Makes the side panel anew, if the page or the selection changed. Panels stay open or closed as they were.
 function buildPanels() {
-  const s = selected(), place = S.config ? "config" : S.page, key = [place, S.selection, s && s.kind, s && s.o.kind, S.project, effectCount()].join();
+  const s = selected(), place = painting() ? "paint" : S.config ? "config" : S.page, key = [place, S.selection, s && s.kind, s && s.o.kind, S.project, effectCount()].join();
   if (key === shape) return;
   shape = key;
   for (const p of allPanels(panels)) opened[S.lastPage + (p.as || p.title)] = p.el.open;
@@ -65,6 +69,7 @@ function buildPanels() {
   panels = MAKERS[place]();
   for (const p of allPanels(panels)) { const o = opened[place + (p.as || p.title)]; if (o !== undefined) p.el.open = o; }
   $("panels").replaceChildren(...panels.map(p => p.el));
+  if (place === "paint") $("side_title").textContent = "Weight Paint";
   for (const b of $("tabs").children) {
     const on = b.dataset.page === place;
     b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1;
@@ -76,7 +81,7 @@ function buildPanels() {
 const AFTER = { fractal: "bake", code: "bake", bake: "scene", scene: "shading", shading: "render" }, SAYS = { bake: "Bake the volume", scene: "Place it in the scene", shading: "Give it colors", render: "Make the picture" };
 function drawNext() {
   const to = AFTER[S.page], n = $("next");
-  n.classList.toggle("hidden", !to || !!S.config);
+  n.classList.toggle("hidden", !to || !!S.config || painting());
   if (!to || n.dataset.to === to) return;
   n.dataset.to = to;
   $("next_what").textContent = SAYS[to]; $("b_next").firstElementChild.textContent = "Next: " + to[0].toUpperCase() + to.slice(1);
@@ -88,6 +93,7 @@ function openTab(p) {
 }
 // The side panel shows the settings of the page, or those of the whole scene.
 function showConfig(yes) {
+  if (painting()) stopPainting();
   S.config = yes;
   if (yes && hidden("hideSide")) toggle("hideSide");
   refresh(true); $("side").scrollTop = 0;
@@ -95,8 +101,9 @@ function showConfig(yes) {
 on("structure", () => S.doc && buildPanels());
 on("select", () => buildPanels());
 on("page", p => setPage(PAGES.includes(p) ? p : "fractal"));
-on("open-panel", t => { opened["fractal" + t] = true; const open = list => list.some(p => { const here = p.title === t || open(p.inside); if (here) p.el.open = true; return here; }); open(panels); });
+on("open-panel", t => { opened[S.page + t] = true; const open = list => list.some(p => { const here = p.title === t || open(p.inside); if (here) p.el.open = true; return here; }); open(panels); });
 on("show-volume", () => { preview = "volume"; refresh(); });
+on("show-sketch", () => { preview = "sketch"; refresh(); });
 on("change", () => {
   if (!S.doc) return;
   syncCurves();
@@ -110,11 +117,11 @@ on("change", () => {
   $("ed_count").textContent = count || ""; tip($("ed_count"), count === 1 ? "One setting moves" : `${count} settings move`);
   $("ed_hint").textContent = !open && !count && !moves && S.page === "fractal" ? "Make any setting move over time" : "";
   $("time").classList.toggle("hidden", !moves);
-  $("seg_preview").classList.toggle("hidden", S.page !== "fractal" || customFormula()); $("sk_view").classList.toggle("hidden", !sketch);
-  for (const id of ["seg_tool", "b_camera", "b_frame", "b_overlay", "b_pass"]) $(id).classList.toggle("hidden", sketch || (onShape() && id !== "b_frame"));
+  $("seg_preview").classList.toggle("hidden", S.page !== "fractal" || customFormula() || painting()); $("sk_view").classList.toggle("hidden", !sketch);
+  for (const id of ["seg_tool", "b_camera", "b_frame", "b_overlay", "b_pass"]) $(id).classList.toggle("hidden", sketch || ((onShape() || painting()) && id !== "b_frame" && (id !== "b_pass" || painting())));
   for (const b of $("seg_preview").children) b.setAttribute("aria-pressed", b.dataset.v === preview);
   for (const b of $("seg_tool").children) b.setAttribute("aria-pressed", b.dataset.v === View.tool);
-  $("b_camera").setAttribute("aria-pressed", View.camera); $("b_overlay").setAttribute("aria-pressed", View.overlays); $("b_pass").value = View.pass;
+  $("b_camera").setAttribute("aria-pressed", View.camera); $("b_overlay").setAttribute("aria-pressed", View.overlays); $("b_pass").value = View.show === "image" ? View.pass : View.show;
   for (const p of panels) p.refresh();
   drawNext();
   paintSliders();
@@ -127,6 +134,7 @@ on("change", () => {
   liveText();
 });
 // Whether the project is saved, next to its name. A click saves.
+const shownSurface = () => { const v = S.doc.scene.volumes.find(x => x.id === S.selection && x.visible) || S.doc.scene.volumes.find(x => x.visible); return v && surfaceOf(v).mesh; };
 let told = "";
 on("drawn", () => {
   const m = $("savemark"), state = S.saving ? "saving" : S.dirty ? "changed" : S.path ? "saved" : "new", at = S.savedAt ? new Date(S.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
@@ -141,7 +149,7 @@ on("drawn", () => {
 // The line above the view, and the message in it when something keeps it from drawing.
 function liveText() {
   const l = S.live, t = $("live_text"), m = $("view_msg"), view = !$("view").classList.contains("hidden");
-  const problem = l.error || (S.draft.error && !S.draft.busy && !isBaked() ? S.draft.error : "") || (S.draft.ask && !isBaked() ? "This formula hasn't been allowed to run." : "");
+  const problem = surfaceProblem() || l.error || (S.draft.error && !S.draft.busy && !isBaked() ? S.draft.error : "") || (S.draft.ask && !isBaked() ? "This formula hasn't been allowed to run." : "");
   const waiting = l.paused ? "Paused while the final render runs" : "";
   // The first part of a long message says it; the rest is what a compiler wrote.
   const say = (problem || waiting).split("\n\n")[0], fix = (F().settings.engine !== undefined || F().settings.kernel) && (/^The formula /.test(say) ? ["Edit the formula", "Opens the formula on the Code page, at the line with the mistake.", () => emit("edit-formula")] : /isn't installed/.test(say) ? ["Use C++ instead", "Calculates with the built-in C++ formula, which needs nothing else.", () => edit(null, () => { put("engine", "cpp"); put("kernel", ""); put("kernel_tool", ""); })] : null);
@@ -152,10 +160,11 @@ function liveText() {
   }
   m.classList.toggle("hidden", !view || !(problem || waiting));
   if (!view) { t.textContent = ""; return; }
+  if (View.show !== "image") { const m = shownSurface(); t.textContent = S.draft.busy ? "Calculating a draft…" : m ? `${(m.c.length / 3).toLocaleString("en")} triangles` : "Finding the surface…"; return; }
   const draft = S.doc?.scene.volumes.some(v => v.id === "fractal" && v.visible) && !isBaked();
   t.textContent = [S.draft.busy && draft ? "Calculating a draft…" : draft ? "Draft" : "", l.phase && !l.paused ? l.phase + (l.fraction ? ` ${Math.round(l.fraction * 100)}%` : "") : "", l.samples ? `${l.samples} / ${l.target} samples` : "", l.memory ? bytes(l.memory) : "", l.device || ""].filter(Boolean).join(" · ");
 }
-on("live", liveText);
+on("live", liveText); on("surface", liveText);
 
 // ---------- time ----------
 function drawTime() {
@@ -219,7 +228,7 @@ provide("app", {
 });
 provide("view", { duplicate: duplicateObject, delete: removeObject });
 const LOOKING = new Set(["focus", "all", "front", "side", "top"]);
-const inReach = c => c.area === "graph" ? graphReady() : c.area !== "view" || !onShape() || LOOKING.has(c.id);
+const inReach = c => c.area === "graph" ? graphReady() : c.area !== "view" || !(onShape() || painting()) || LOOKING.has(c.id);
 // Space plays and pauses wherever the pointer clicked last. Only somebody who goes
 // from control to control with Tab uses it to press the one they are on.
 let tabbed = false;
@@ -245,13 +254,13 @@ function onKey(e) {
   const code = S.page === "code" && el?.closest?.("#codebox");
   if (code && (!typing || /Mod\+|^(Shift\+)?F\d+$|^Alt\+(Up|Down)$/.test(combo)) && press("code", combo)) return e.preventDefault();
   if (S.page === "code" && !code && keysOf(command("code", "run")).includes(combo)) { press("code", combo); return e.preventDefault(); }
-  if (!typing && (graphModal(e) || viewModal(e) || timelineModal(e))) return e.preventDefault();
+  if (!typing && (paintModal(e) || graphModal(e) || viewModal(e) || timelineModal(e))) return e.preventDefault();
   if (typing) { if (!(/Mod\+/.test(combo) && !TEXT_KEYS.test(combo)) && !/^F\d+$/.test(combo)) return; }
   // Keys that the focused control needs itself.
   else if ((combo === "Space" || combo === "Enter") && (["BUTTON", "SUMMARY"].includes(el?.tagName) || el?.type === "checkbox" || el?.getAttribute?.("role") === "option")) return;
   else if (/^(Shift\+)?(Left|Right|Up|Down)$/.test(combo) && (el?.type === "range" || el?.getAttribute?.("role") === "separator")) return;
   const shown = { timeline: "tldock", graph: "graphdock", nodes: "nodes", view: "view", code: "codebox" }[over], here = shown && !$(shown).classList.contains("hidden") ? over : "";
-  if ((here && !typing && press(here, combo, inReach)) || press("app", combo)) e.preventDefault();
+  if ((here === "view" && painting() && !typing && press("paint", combo)) || (here && !typing && press(here, combo, inReach)) || press("app", combo)) e.preventDefault();
 }
 
 // Starts the app: asks the program for its settings, then builds the window.
@@ -260,14 +269,14 @@ async function start() {
   S.settings = S.hello.settings; S.saved = S.hello.saved;
   applyPrefs(); preview = pref("startPreview");
   initSpecs(S.hello.params); initCatalog(S.hello.nodes);
-  initFiles(); initSketch(); initGraph(); initViewport(); initNodes(); initTimeline(); initCode();
+  initFiles(); initSketch(); initGraph(); initViewport(); initNodes(); initTimeline(); initCode(); initPaint();
   for (const b of $("tabs").children) b.onclick = () => openTab(b.dataset.page);
   $("tabs").onkeydown = e => { const l = [...$("tabs").children].filter(b => b.offsetParent), i = l.indexOf(document.activeElement), n = /^Arrow(Right|Down)$/.test(e.key) ? l[(i + 1) % l.length] : /^Arrow(Left|Up)$/.test(e.key) ? l[(i + l.length - 1) % l.length] : null; if (n) { n.focus(); n.click(); e.stopPropagation(); e.preventDefault(); } };
   for (const b of $("seg_preview").children) b.onclick = () => { preview = b.dataset.v; refresh(); };
   for (const b of $("seg_tool").children) b.onclick = () => { View.tool = b.dataset.v; refresh(); };
   $("sk_view").onchange = e => lookFrom(e.target.value);
   $("b_camera").onclick = toggleCamera; $("b_frame").onclick = frameSelected;
-  $("b_overlay").onclick = () => { View.overlays = !View.overlays; refresh(); }; $("b_pass").onchange = e => { View.pass = e.target.value; refresh(); };
+  $("b_overlay").onclick = () => { View.overlays = !View.overlays; refresh(); }; $("b_pass").onchange = e => { const v = e.target.value, surface = ["solid", "wire", "weights"].includes(v); View.show = surface ? v : "image"; View.pass = surface ? "beauty" : v; refresh(); };
   $("t_play").onclick = () => play(!playing); $("t_start").onclick = () => setFrame(frameRange()[0]); $("t_end").onclick = () => setFrame(frameRange()[1]);
   $("t_auto").onclick = () => { setPref("autoKey", !pref("autoKey")); refresh(); };
   $("t_prev").onclick = () => jumpKey(-1, keyFrames()); $("t_next").onclick = () => jumpKey(1, keyFrames());

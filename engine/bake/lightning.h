@@ -32,6 +32,7 @@ struct LightningSettings {
   bool part = false;                      // only from frame `from` to `to`
   int from = 0, to = 0;
   int seed = 1, detail = 256;
+  Weights weights;                        // where flashes start on the surface, instead of area and hollow
   bool operator==(const LightningSettings&) const = default;
 };
 
@@ -76,8 +77,8 @@ class SolidMap {
 };
 
 // Draws them into a grid of its own. The box is the fractal's, in the units of the file.
-// markBox keeps the corners of the box, so that all grids of a file cover the same space.
+// surface: needed for painted weights. markBox keeps the corners of the box, so that all grids of a file cover the same space.
 void drawFlashes(const LightningSettings& s, const std::vector<Flash>& flashes, const double lo[3], const double hi[3], bool markBox,
-                 bool half, int zipLevel, GridOutput& out, const SolidMap* solid = nullptr);
+                 bool half, int zipLevel, GridOutput& out, const SolidMap* solid = nullptr, const Surroundings* surface = nullptr);
 
 }  // namespace mb

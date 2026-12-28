@@ -34,6 +34,13 @@ export const CHANNELS = {
   trap_radius: { label: "Pattern sphere size", color: "#9fb35f", min: 0, max: 2, step: 0.01, adv: true, hint: "The size of the sphere that the color pattern is measured from." },
   glow_radius: { label: "Halo size", color: "#f0d264", min: 0.005, max: 0.5, step: 0.005, hint: "How far the halo reaches out from the surface, in fractal units." },
   freedom: { label: "Height", color: "#ff6f91", min: 0, max: 1, step: 0.01, mesh: true, hint: "How far the relief may move the mesh's surface. 0 changes nothing, small values engrave it, 1 reshapes it strongly." },
+  box_scale: { label: "Scale of the Mandelbox", color: "#ff8fc7", min: -3, max: 4, step: 0.01, mesh: true, hint: "2 is the classic Mandelbox, more opens gaps between its parts. -1.5 is the most massive one. Between -1.1 and 1.2 there is none." },
+  box_iterations: { label: "Detail of the boxes", color: "#ecd9dd", min: 0, max: 20, step: 0.1, mesh: true, hint: "How often the formula repeats. 0 is the plain mesh, and every step cuts finer parts out of it." },
+  box_depth: { label: "How deep it goes", unit: "%", color: "#5fd0c5", min: 0, max: 100, step: 1, mesh: true, hint: "100 goes through to the middle. Less leaves a solid core, so the mesh keeps more of itself." },
+  box_fold: { label: "Folding", color: "#7fd6ff", min: 0.5, max: 1.5, step: 0.005, mesh: true, adv: true, hint: "Where the formula folds space. 1 is the usual one; small changes move the walls inside." },
+  box_inner: { label: "Inner sphere", color: "#f2e2a0", min: 0.05, max: 1, step: 0.005, mesh: true, adv: true, hint: "Inside this radius everything is magnified the same. Smaller values make the round parts finer." },
+  box_outer: { label: "Outer sphere", color: "#ffbf80", min: 0.3, max: 2, step: 0.005, mesh: true, adv: true, hint: "Inside this radius space is turned inside out. It makes the round shapes between the straight ones." },
+  box_turn: { label: "Turn in each step", unit: "°", color: "#9db2ff", min: -180, max: 180, step: 0.5, mesh: true, adv: true, hint: "Turns every step around the upright axis. Small angles twist the boxes, 0 is the true Mandelbox." },
   relief_number: { label: "How many", color: "#7fd6ff", min: 1, max: 300, step: 1, mesh: true, hint: "How many fractals lie side by side on the mesh. The more there are, the smaller each is, so that they still fit." },
   relief_size: { label: "Size of each", color: "#a5e07a", min: 0.2, max: 2.5, step: 0.01, mesh: true, hint: "1 lets them touch. Less leaves the mesh bare between them, more lays them over each other." },
   relief_vary: { label: "Different sizes", color: "#8fb8b0", min: 0, max: 0.95, step: 0.01, mesh: true, adv: true, hint: "How much their sizes differ. 0 makes all of them the same size." },
@@ -59,6 +66,7 @@ export const GRIDS = { density: "density", trap: "color pattern (trap)", iterati
 // It is filled in further by the inputs of a formula file.
 const LIMITS = { power: [1, 32], iterations: [1, 500], bailout: [1.05, 1000], edge: [0, 64], density_scale: [0, Infinity], glow_radius: [0.0001, Infinity], freedom: [0, 1], mesh_limit: [0, 50],
   relief_number: [0, 2000], relief_size: [0.05, 10], relief_vary: [0, 0.95], relief_power: [0, 32], relief_julia_x: [-10, 10], relief_julia_y: [-10, 10], relief_width: [0.002, 5], relief_steps: [1, 100], relief_iterations: [1, 5000], relief_zoom: [0.01, 1e9], relief_x: [-100, 100], relief_y: [-100, 100], relief_seam: [0, 50],
+  box_scale: [-5, 5], box_iterations: [0, 60], box_depth: [0, 100], box_fold: [0.2, 3], box_inner: [0.01, 3], box_outer: [0.01, 3],
   hole_levels: [0, 10], hole_size: [0, 1], hole_depth: [0.1, 50] };
 const limitsOf = key => LIMITS[key] || [-Infinity, Infinity];
 export const within = (key, v) => Math.min(limitsOf(key)[1], Math.max(limitsOf(key)[0], v));
@@ -83,7 +91,7 @@ for (const [kind, e] of Object.entries(EFFECTS)) for (let n = 1; n <= MOST; n++)
 // What a value is called where its panel isn't seen.
 export const nameOf = key => CHANNELS[key].full || CHANNELS[key].label;
 // The folder a value lies in, in lists of them.
-const FOLDERS = [[/^(power|iterations|bailout|.*_phase)$/, "Shape"], [/^julia_/, "Julia set"], [/^rotation_/, "Rotation"], [/^(edge|density_scale|trap_radius|glow_radius)$/, "Volume"], [/^(freedom|mesh_limit|relief_)/, "Relief"], [/^hole_/, "Holes"], [/^in_/, "Inputs of the file"]];
+const FOLDERS = [[/^(power|iterations|bailout|.*_phase)$/, "Shape"], [/^julia_/, "Julia set"], [/^rotation_/, "Rotation"], [/^(edge|density_scale|trap_radius|glow_radius)$/, "Volume"], [/^(freedom|mesh_limit|relief_)/, "Relief"], [/^box_/, "Mandelbox"], [/^hole_/, "Holes"], [/^in_/, "Inputs of the file"]];
 export function folderOf(key) { const e = effectOf(key); return e ? effectTitle(e.kind, e.n) : FOLDERS.find(([r]) => r.test(key))?.[1] || "Other"; }
 // [[folder, its values]], in the order of the panels.
 export function inFolders(keys) { const m = new Map(); for (const k of keys) { const f = folderOf(k); m.has(f) ? m.get(f).push(k) : m.set(f, [k]); } return [...m]; }
@@ -285,6 +293,7 @@ export function bakeChannel(key) {
 // diamond is clicked; with automatic keyframes it gets one right away.
 export function setValue(key, v) {
   A.ch = key;
+  if (key in NEUTRAL && !isOff(key)) typed.add(key);
   if (C()[key] && !pref("autoKey")) return setLoose(key, { v });
   edit("ch" + key, () => {
     if (C()[key]) { putKey(key, S.frame, v); commitCurve(key); }
@@ -300,19 +309,22 @@ export const NEUTRAL = { phi_phase: "0", theta_phase: "0", rotation_x: "0", rota
 const FIRST = { mesh_limit: "5" };  // does nothing at first, and starts with this once switched on
 for (const k of Object.keys(CHANNELS)) if (CHANNELS[k].off !== undefined) { NEUTRAL[k] = CHANNELS[k].off; FIRST[k] = CHANNELS[k].first; }
 const keptOf = key => F().kept?.[key];
-export const isOff = key => key in NEUTRAL && chanText(key) === NEUTRAL[key] && (keptOf(key) !== undefined || key in FIRST);
+const typed = new Set();  // those that somebody typed or dragged to that value: only the checkbox switches them off
+on("loaded", () => typed.clear());
+export const isOff = key => key in NEUTRAL && !typed.has(key) && chanText(key) === NEUTRAL[key] && (keptOf(key) !== undefined || key in FIRST);
 export const offValue = key => { const c = compile(keptOf(key)?.t ?? FIRST[key] ?? NEUTRAL[key]); return c.error ? 0 : c.fn(ctxAt(S.frame)); };
 // The checkbox of a moving setting: off keeps its value and curve aside and uses the neutral value.
 export function switchSetting(key, yes) {
   edit(null, () => {
     const all = F().kept ||= {}, was = all[key];
     if (yes) { put(key, was?.t ?? FIRST[key] ?? NEUTRAL[key]); if (was?.c) C()[key] = was.c; delete all[key]; }
-    else { all[key] = { t: chanText(key), ...(C()[key] ? { c: C()[key] } : {}) }; delete C()[key]; put(key, NEUTRAL[key]); }
+    else { typed.delete(key); all[key] = { t: chanText(key), ...(C()[key] ? { c: C()[key] } : {}) }; delete C()[key]; put(key, NEUTRAL[key]); }
     dropLoose(key);
     syncCurves();
   });
 }
 export function setText(key, t) {
+  if (key in NEUTRAL && !isOff(key)) typed.add(key);
   dropLoose(key);
   put(key, t.trim());
   // A formula with t, time or frame is meant to move, like a keyframe.

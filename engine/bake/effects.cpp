@@ -2,6 +2,7 @@
 #include "effects.h"
 
 #include <atomic>
+#include <cstdio>
 #include <thread>
 
 #include "../platform/platform.h"
@@ -85,6 +86,65 @@ void distances(std::vector<float>& f, const int n[3]) {
   for (float& x : f) x = std::sqrt(x);
 }
 
+// ---------- painted weights
+std::shared_ptr<const WeightMap> WeightMap::read(const std::string& text, std::string& err) {
+  auto m = std::make_shared<WeightMap>();
+  const size_t colon = text.find(':');
+  int used = 0;
+  err = "the painted weights can't be read";
+  if (colon == std::string::npos || std::sscanf(text.c_str(), "%lf,%lf,%lf,%lf,%d,%d,%d%n", &m->lo_[0], &m->lo_[1], &m->lo_[2], &m->cell_, &m->n_[0], &m->n_[1], &m->n_[2], &used) != 7 || size_t(used) != colon) return nullptr;
+  for (int a = 0; a < 3; a++)
+    if (m->n_[a] < 2 || m->n_[a] > 512 || !std::isfinite(m->lo_[a])) return nullptr;
+  if (!(m->cell_ > 0) || !std::isfinite(m->cell_)) return nullptr;
+  const size_t layer = size_t(m->n_[1]) * size_t(m->n_[2]);
+  m->v_.assign(size_t(m->n_[0]) * layer, 0);
+  size_t from = colon + 1;
+  for (size_t x = 0; x < size_t(m->n_[0]) && from <= text.size(); x++) {
+    const size_t to = std::min(text.find('.', from), text.size());
+    std::vector<uint8_t> bytes;
+    uint32_t have = 0;
+    int bits = 0;
+    for (size_t i = from; i < to && text[i] != '='; i++) {
+      const char c = text[i];
+      const int v = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1;
+      if (v < 0) return nullptr;
+      have = (have << 6 | uint32_t(v)) & 0xffffff, bits += 6;
+      if (bits >= 8) bits -= 8, bytes.push_back(uint8_t(have >> bits));
+    }
+    size_t at = 0;
+    for (size_t i = 0; i < bytes.size();) {
+      const int c = bytes[i++];
+      size_t n = c >= 128 ? size_t(c - 127) : size_t(c) + 1;
+      if (c >= 64 && c < 128) {
+        if (i >= bytes.size()) return nullptr;
+        n = (size_t(c - 64) << 8 | bytes[i++]) + 1;
+      }
+      if (at + n > layer || (c >= 128 && i + n > bytes.size())) return nullptr;
+      if (c >= 128) std::copy_n(bytes.begin() + std::ptrdiff_t(i), n, m->v_.begin() + std::ptrdiff_t(x * layer + at)), i += n;
+      at += n;
+    }
+    from = to + 1;
+  }
+  err.clear();
+  return m;
+}
+double WeightMap::at(const P3& p) const {
+  int i[3];
+  double f[3];
+  for (int a = 0; a < 3; a++) {
+    const double g = (p[a] - lo_[a]) / cell_;
+    if (!(g >= -1 && g <= n_[a])) return 0;
+    const double c = std::clamp(g, 0.0, n_[a] - 1.0);
+    i[a] = std::min(int(c), n_[a] - 2), f[a] = c - i[a];
+  }
+  double sum = 0;
+  for (int c = 0; c < 8; c++) {
+    const int x = c & 1, y = c >> 1 & 1, z = c >> 2;
+    sum += (x ? f[0] : 1 - f[0]) * (y ? f[1] : 1 - f[1]) * (z ? f[2] : 1 - f[2]) * v_[(size_t(i[0] + x) * size_t(n_[1]) + size_t(i[1] + y)) * size_t(n_[2]) + size_t(i[2] + z)];
+  }
+  return sum / 255;
+}
+
 // ---------- the surface of the fractal
 Surroundings::Surroundings(const double lo[3], const double hi[3], const Filled& filled) {
   const double side = std::max({hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9});
@@ -138,6 +198,36 @@ P3 Surroundings::onSurface(P3 p) const {
     p = p - outward(p, cell_) * (d * 0.9);
   }
   return p;
+}
+void Surroundings::findSkin() const {
+  if (!skin_.empty() || empty_) return;
+  for (size_t i = 0; i < d_.size(); i++)
+    if (d_[i] > 0 && d_[i] < 0.6f) skin_.push_back(uint32_t(i));
+}
+bool Surroundings::pick(Dice d, const Weights& w, P3& p) const {
+  findSkin();
+  if (skin_.empty()) return false;
+  auto place = [&](size_t k) {
+    const size_t i = skin_[k];
+    return P3{lo_[0] + double(i / (size_t(n_[1]) * size_t(n_[2]))) * cell_, lo_[1] + double(i / size_t(n_[2]) % size_t(n_[1])) * cell_, lo_[2] + double(i % size_t(n_[2])) * cell_};
+  };
+  // Tries places until one's weight wins, so that each source only depends on the paint where it looked.
+  for (int tries = 0; tries < 600; tries++) {
+    const double where = d.next(), luck = d.next();
+    const P3 q = place(std::min(size_t(where * double(skin_.size())), skin_.size() - 1));
+    if (const double v = w.at(q); v > 0.004 && luck < v) return p = onSurface(q), true;
+  }
+  // Very little is painted.
+  std::vector<double> sum(skin_.size());
+  double all = 0;
+  for (size_t k = 0; k < skin_.size(); k++) {
+    const double v = w.at(place(k));
+    sum[k] = all += v > 0.004 ? v : 0;
+  }
+  if (all <= 0) return false;
+  const double want = d.next() * all;
+  p = onSurface(place(std::min(size_t(std::upper_bound(sum.begin(), sum.end(), want) - sum.begin()), skin_.size() - 1)));
+  return true;
 }
 void Surroundings::findEnds(int axis, int sign) const {
   const int key = (axis + 1) * sign, b = (axis + 1) % 3, c = (axis + 2) % 3;

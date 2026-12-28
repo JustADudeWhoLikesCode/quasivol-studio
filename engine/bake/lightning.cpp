@@ -264,7 +264,7 @@ std::vector<Flash> flashesAt(const Track<LightningSettings>& track, int frame, i
 }
 
 // Gives each flash its place and form, and draws as much of it as has grown.
-void drawFlashes(const LightningSettings& now, const std::vector<Flash>& flashes, const double lo[3], const double hi[3], bool markBox, bool half, int zipLevel, GridOutput& out, const SolidMap* solid) {
+void drawFlashes(const LightningSettings& now, const std::vector<Flash>& flashes, const double lo[3], const double hi[3], bool markBox, bool half, int zipLevel, GridOutput& out, const SolidMap* solid, const Surroundings* surface) {
   if (solid && solid->empty()) solid = nullptr;
   const double side = std::max({hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9});
   // Large points don't need small voxels.
@@ -283,9 +283,16 @@ void drawFlashes(const LightningSettings& now, const std::vector<Flash>& flashes
     const double thick = std::max(s.width, 1e-5) * side / 2, spot = std::max(s.pointSize, 1e-5) * side / 2;
     // The form depends only on the number of the flash, so it stays the same while it shines.
     Dice d(uint64_t(s.seed), uint64_t(f.index), 1);
-    const P3 out_ = anyDirection(d);
+    P3 out_ = anyDirection(d);
     const double inner = std::clamp(s.hollow, 0.0, 1.0), far = s.area * std::cbrt(d.between(inner * inner * inner, 1));
-    const P3 start = inside(solid, middle + P3{out_.x * half_.x, out_.y * half_.y, out_.z * half_.z} * far);
+    P3 start = middle + P3{out_.x * half_.x, out_.y * half_.y, out_.z * half_.z} * far;
+    if (s.weights && surface) {
+      if (surface->empty() || !surface->pick(Dice(uint64_t(s.seed), uint64_t(f.index), 2), s.weights, start)) continue;
+      // A little above it, or half of the light would be inside.
+      out_ = surface->outward(start, 3 * surface->cell());
+      start = start + out_ * std::max(surface->cell(), f.bolt ? thick : 0);
+    }
+    start = inside(solid, start);
     canvas.startFlash();
     // The light is spread over the way through the flash, so that thick and thin ones look equally bright.
     if (!f.bolt) {

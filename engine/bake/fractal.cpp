@@ -279,6 +279,17 @@ std::shared_ptr<const Fractalizer> fractalizer(const FrameParams& fp, double vox
   }
   const double voxel = voxelSize * m.toMesh;
   m.margin = 3 * voxel;
+  if (fp.mandelbox) {
+    const auto parts = BoxParts::get(m.shape);
+    if (parts->boxes.empty()) throw std::runtime_error(qv::fileName(fp.mesh.path) + ": a Mandelbox needs a closed mesh made of rectangular faces, like a cube or a staircase. Use a relief for this one");
+    m.box = std::make_shared<Mandelbox>(fp.box, parts, voxel);
+    const double deepest = std::max(0.01, -double(m.shape->distance.sample(m.shape->heart)));
+    if (fp.box.depth < 1) m.core = fp.box.depth * deepest;
+    // Inside the mesh only the place in the starting pose is needed, and that changes evenly.
+    const float cell = float(std::clamp(1.3 * voxel, 2.0 / (m.shape->source->frames > 1 ? 160 : 256), 2.0 / 40));
+    m.frame = m.shape->frame(fp.meshAt, cell, float(std::min(m.core, 1.3 * deepest) + m.margin) + 2 * cell);
+    return std::make_shared<Fractalizer>(m);
+  }
   m.layout = fp.reliefLayout, m.seam = fp.reliefSeam / 50, m.side = fp.reliefSide;
   auto pixels = [&](double wide) { return std::clamp(int(std::lround(wide / voxel * 1.3 / 64)) * 64, 192, 3072); };
   if (fp.relief.kind == ReliefKind::None || m.limit <= 0) {
@@ -308,7 +319,7 @@ std::shared_ptr<const Fractalizer> fractalizer(const FrameParams& fp, double vox
 }
 }  // namespace
 
-double meshReach(const FrameParams& fp) { return fp.meshLimit > 0 ? fp.meshLimit / 50 : 0.3 * std::pow(fp.freedom, 1.4); }
+double meshReach(const FrameParams& fp) { return fp.mandelbox ? 0 : fp.meshLimit > 0 ? fp.meshLimit / 50 : 0.3 * std::pow(fp.freedom, 1.4); }
 
 // What the evaluator needs, in fractal units, from the settings of one frame.
 FractalSetup FractalSetup::from(const FrameParams& fp, double voxelSize) {

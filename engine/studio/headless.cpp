@@ -3,7 +3,9 @@
 #include "../platform/platform.h"
 #include "../platform/posix.h"
 
+#include <algorithm>
 #include <chrono>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -58,10 +60,94 @@ Json headlessState() {
   return s;
 }
 void stopHeadless() { writeText(at("-stop"), "stop"); }
+bool showHeadlessProgress(std::string& err) { return openTerminal({lastingPath(), "headless", "--watch", at("")}, err); }
 void clearHeadless() { removeFile(at(".json")); }
 void watchHeadless() { writeText(at("-watch"), std::to_string(getpid())); }
 
+// ---- the progress in a terminal
+namespace {
+volatile std::sig_atomic_t asked = 0;
+std::string timeText(double s) {
+  char b[48];
+  if (s < 60) std::snprintf(b, sizeof b, "%.0f s", s);
+  else if (s < 3600) std::snprintf(b, sizeof b, "%d min %02d s", int(s) / 60, int(s) % 60);
+  else std::snprintf(b, sizeof b, "%d h %02d min", int(s) / 3600, int(s) / 60 % 60);
+  return b;
+}
+// where: the path of the status file without its end. Shows it until the work is over.
+int watchMain(const std::string& where) {
+  std::signal(SIGINT, [](int) { asked = 1; });
+  std::printf("\n  QuasiVol Studio works without its window.\n  Closing this one doesn't stop it. Ctrl+C asks whether to stop.\n\n");
+  auto line = [](const std::string& t) { std::printf("\r  %-76.76s", t.c_str()), std::fflush(stdout); };
+  Json s;
+  std::string err, title;
+  double began = now(), frameBegan = now();
+  int shown = 0;
+  for (bool seen = false;; rest(250)) {
+    if (asked) {
+      std::printf("\n\n  Stop the work? Finished frames are kept. Type y and press Enter to stop: ");
+      std::fflush(stdout);
+      char b[16] = "";
+      std::clearerr(stdin);
+      const bool yes = std::fgets(b, sizeof b, stdin) && (b[0] == 'y' || b[0] == 'Y');
+      if (yes) writeText(where + "-stop", "stop");
+      asked = 0;
+      std::signal(SIGINT, [](int) { asked = 1; });
+      std::printf(yes ? "  Stopping...\n" : "\n");
+    }
+    Json next;
+    if (!exists(where + ".json")) {
+      // The app has it now, or the work never began.
+      if (seen || now() - began > 90) break;
+      line("Waiting for the app to close...");
+      continue;
+    }
+    if (!Json::parse(readText(where + ".json"), next, err) || !next.isObject()) continue;
+    s = next, seen = true;
+    const Json& j = s["job"];
+    if (title.empty() && !(title = j["title"].string("")).empty()) line(""), std::printf("\r  %s\n\n", title.c_str());
+    if (s["state"].string("") != "running") break;
+    if (!processRuns(long(s["pid"].number())) || age(where + ".json") > 60) {
+      s.set("state", "interrupted");
+      break;
+    }
+    const Json& p = j["progress"];
+    if (!p.isObject()) {
+      line("Starting...");
+      continue;
+    }
+    const double part = std::clamp(p["fraction"].number(0), 0.0, 1.0), count = std::max(1.0, p["count"].number(1)), index = std::clamp(p["index"].number(1), 1.0, count), all = (index - 1 + part) / count;
+    if (int(index) != shown) {
+      if (shown > 0 && count > 1) line(""), std::printf("\r  %d of %d done in %s\n", shown, int(count), timeText(now() - frameBegan).c_str());
+      shown = int(index), frameBegan = now();
+    }
+    const int bars = int(all * 24);
+    std::string t = "[" + std::string(size_t(bars), '#') + std::string(size_t(24 - bars), '.') + "] " + std::to_string(int(all * 100)) + "%";
+    if (count > 1) t += "  frame " + std::to_string(int(index)) + " of " + std::to_string(int(count));
+    if (p["samples"].isNumber()) t += "  " + std::to_string(p["samples"].integer()) + " samples";
+    if (const double left = p["totalEta"].number(p["eta"].number(0)); left > 0) t += "  " + timeText(left) + " left";
+    line(t);
+  }
+  const std::string how = s["state"].string("");
+  line("");
+  const Json& result = s["job"]["result"];
+  std::printf("\r  %s\n", how == "done" ? ("[########################] 100%  Done in " + timeText(s["job"]["seconds"].number(now() - began)) + ".").c_str()
+    : how == "stopped" ? "Stopped. Finished frames are kept." : how == "running" ? "The app shows the rest." : how.empty() ? "The work didn't begin. Open QuasiVol Studio to see why."
+    : how == "interrupted" ? "The work was interrupted. Finished frames are kept; start it again to go on." : ("It failed: " + result["error"].string("no reason was given")).c_str());
+  std::printf("\n  You can close this window.\n");
+  std::fflush(stdout);
+#ifdef _WIN32
+  // Its console would vanish at once.
+  std::printf("  Press Enter to close it.");
+  std::fflush(stdout);
+  (void)std::getchar();
+#endif
+  return how == "done" || how == "running" ? 0 : 1;
+}
+}  // namespace
+
 int headlessMain(const std::vector<std::string>& args) {
+  if (args.size() == 2 && args[0] == "--watch") return watchMain(args[1]);
   Json task;
   std::string err;
   if (args.size() != 1 || args[0] == "--help" || !Json::parse(readText(args[0]), task, err) || !task["argv"].isArray()) {

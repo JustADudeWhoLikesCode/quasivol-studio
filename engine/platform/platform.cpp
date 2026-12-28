@@ -37,6 +37,7 @@
 #include <dlfcn.h>
 #include <signal.h>
 #include <spawn.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #ifdef __linux__
 #include <sys/resource.h>
@@ -607,6 +608,24 @@ bool startDetached(const std::vector<std::string>& argv, std::string& err) {
   err = "Can't start " + fileName(argv[0]) + ".";
   return false;
 }
+bool openTerminal(const std::vector<std::string>& argv, std::string& err) {
+  std::wstring cmd;
+  for (const auto& a : argv) cmd += (cmd.empty() ? L"" : L" ") + quoteArg(P(a).wstring());
+  STARTUPINFOW si{};
+  si.cb = sizeof si;
+  std::wstring title = L"QuasiVol Studio";
+  si.lpTitle = title.data();
+  PROCESS_INFORMATION pi{};
+  for (const DWORD more : {DWORD(CREATE_BREAKAWAY_FROM_JOB), DWORD(0)}) {
+    std::wstring c = cmd;
+    if (!CreateProcessW(nullptr, c.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE | more, nullptr, nullptr, &si, &pi)) continue;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+  }
+  err = "Can't open a console window.";
+  return false;
+}
 bool processRuns(long pid) {
   const HANDLE h = pid > 0 ? OpenProcess(SYNCHRONIZE, FALSE, DWORD(pid)) : nullptr;
   if (!h) return false;
@@ -762,6 +781,38 @@ bool startDetached(const std::vector<std::string>& argv, std::string& err) {
   if (pid > 0) waitpid(pid, &status, 0);
   if (bad || status != 0) err = "Can't start " + fileName(argv[0]) + ": " + std::strerror(e ? e : errno);
   return !bad && status == 0;
+}
+bool openTerminal(const std::vector<std::string>& argv, std::string& err) {
+#ifdef __APPLE__
+  // Terminal, or whichever program opens .command files on this Mac.
+  std::string text = "#!/bin/sh\nclear\nexec";
+  for (const std::string& a : argv) {
+    text += " '";
+    for (const char c : a) text += c == '\'' ? std::string("'\\''") : std::string(1, c);
+    text += "'";
+  }
+  const std::string file = joinPath(dataDir(), "work/QuasiVol Studio.command");
+  makeDirs(parentPath(file));
+  if (!writeText(file, text + "\n") || chmod(file.c_str(), 0700) != 0) return err = "Can't write to " + dataDir(), false;
+  std::string said;
+  if (runCommand({"/usr/bin/open", file}, said) != 0) return err = said, false;
+  return true;
+#else
+  if (env("DISPLAY").empty() && env("WAYLAND_DISPLAY").empty()) return err = "there is no desktop", false;
+  // Each has its own way to be told what to run.
+  static const std::vector<std::vector<std::string>> all = {{"x-terminal-emulator", "-e"}, {"gnome-terminal", "--"}, {"mate-terminal", "-x"}, {"xfce4-terminal", "-x"}, {"konsole", "-e"}, {"kgx", "--"}, {"ptyxis", "--"}, {"tilix", "-e"},
+    {"kitty"}, {"alacritty", "-e"}, {"foot"}, {"wezterm", "start", "--"}, {"lxterminal", "-e"}, {"xterm", "-e"}};
+  for (const auto& t : all) {
+    const std::string program = findProgram(t[0]);
+    if (program.empty()) continue;
+    std::vector<std::string> a{program};
+    a.insert(a.end(), t.begin() + 1, t.end());
+    a.insert(a.end(), argv.begin(), argv.end());
+    if (startDetached(a, err)) return true;
+  }
+  if (err.empty()) err = "no terminal program was found";
+  return false;
+#endif
 }
 bool processRuns(long pid) { return pid > 0 && (::kill(pid_t(pid), 0) == 0 || errno == EPERM); }
 static void launch(const std::vector<std::string>& argv) {

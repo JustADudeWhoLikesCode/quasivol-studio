@@ -8,6 +8,7 @@ Nothing outside a temporary folder is written, and nothing is downloaded.
 """
 
 import array
+import base64
 import concurrent.futures
 import copy
 import csv
@@ -38,7 +39,7 @@ for stream in (sys.stdout, sys.stderr):
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.environ.get("QUASIVOL", os.path.join(ROOT, "build", "quasivol" + (".exe" if os.name == "nt" else "")))
 WORK = tempfile.mkdtemp(prefix="quasivol-test-")
-ENV = dict(os.environ, QUASIVOL_DATA=os.path.join(WORK, "data"), QUASIVOL_NO_FILE_WINDOWS="1")
+ENV = dict(os.environ, QUASIVOL_NO_TERMINAL="1", QUASIVOL_DATA=os.path.join(WORK, "data"), QUASIVOL_NO_FILE_WINDOWS="1")
 SCENE = json.load(open(os.path.join(ROOT, "tests", "scene.json"), encoding="utf8"))
 
 
@@ -526,7 +527,7 @@ def check_settings_search():
         need(got["bailout"][0] > 250, f"only {got['bailout'][0]} settings are known")
         first = {"bailout": "Escape distance", "resolution": "Resolution", "frames per second": "Frames per second"}
         need(all(got[k][2] == v for k, v in first.items()), str(got))
-        where = {"bailout": "fractal", "resolution": "bake", "frames per second": "config", "lightning branches": "fractal", "undo cache": "settings", "pack meshes": "config"}
+        where = {"bailout": "fractal", "resolution": "bake", "frames per second": "config", "lightning branches": "bake", "undo cache": "settings", "pack meshes": "config"}
         need(all(got[k][4:] == [v, "found"] for k, v in where.items()), str(got))
         need(got["qqqq"][1] == 0 and got["hdri"][1] and got["depth of field"][1], str(got))
         need(not page.errors, "\n".join(map(str, page.errors))[:800])
@@ -947,9 +948,13 @@ def check_headless():
     with open(os.path.join(first, "task.json"), "w", encoding="utf8") as f:
         json.dump(task, f)
     runner, began = subprocess.Popen([EXE, "headless", os.path.join(first, "task.json")], env=dict(ENV, QUASIVOL_DATA=first)), time.time()
+    # What a terminal shows meanwhile.
+    shows = subprocess.Popen([EXE, "headless", "--watch", os.path.join(first, "work", "headless")], env=dict(ENV, QUASIVOL_DATA=first), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, encoding="utf8")
     waits.wait()
     need(not os.path.exists(os.path.join(first, "a.vdb")), "it didn't wait for the app to close")
     need(runner.wait(60) == 0 and time.time() - began > 1, "the runner failed")
+    said = shows.communicate(timeout=20)[0]
+    need(shows.returncode == 0 and "One" in said and "100%" in said and "Done in" in said, "the progress in the terminal: " + said[-600:])
     wait(lambda: os.path.exists(mark), 10, "the app wasn't opened again")
     need(os.path.exists(os.path.join(first, "a.vdb")) and not os.path.exists(task["remove"]), str(os.listdir(first)))
     if not browser.find():
@@ -1493,6 +1498,95 @@ def check_fractalize():
         s.close()
 
 
+def blocks(path, cells, turn=0.0, lift=0.0):
+    """Writes the outer faces of unit cubes as rectangles."""
+    points, faces = {}, []
+    for c in cells:
+        for a in range(3):
+            for s in (0, 1):
+                beside = tuple(v + (2 * s - 1 if i == a else 0) for i, v in enumerate(c))
+                if beside in cells:
+                    continue
+                f = []
+                for u, w in ((0, 0), (1, 0), (1, 1), (0, 1))[:: 1 if s else -1]:
+                    p = list(c)
+                    p[a] += s
+                    p[(a + 1) % 3] += u
+                    p[(a + 2) % 3] += w
+                    x, y, z = p
+                    f.append(points.setdefault((x * math.cos(turn) - y * math.sin(turn), x * math.sin(turn) + y * math.cos(turn), z + lift), len(points)))
+                faces.append(f)
+    write_obj(path, list(points), faces)
+
+
+def check_mandelbox():
+    """Meshes made of rectangular faces are filled with true Mandelboxes, which end at their faces and move with them."""
+    d = folder("mandelbox")
+    cube, stairs = os.path.join(d, "cube.obj"), os.path.join(d, "stairs.obj")
+    blocks(cube, {(0, 0, 0)})
+    blocks(stairs, {(0, 0, 0), (1, 0, 0), (1, 0, 1)}, turn=0.4)
+    n, common = 24, ["--mesh_fractal=mandelbox", "--mesh_up=z", "--edge=0"]
+    fixed = [*common, "--voxel_size=0.1", "--bounds=-1.25,-1.25,-1.25,1.25,1.25,1.25"]
+
+    def inside(x, y, z, scale, steps):
+        """The formula itself: does the point stay? Also how near it was to the limit."""
+        size = 2 * (scale + 1) / (scale - 1) if scale > 0 else 2
+        c = [v * size for v in (x, y, z)]
+        q, least, grown = c[:], size - max(map(abs, c)), 1
+        for _ in range(steps):
+            q = [2 - v if v > 1 else -2 - v if v < -1 else v for v in q]
+            r = sum(v * v for v in q)
+            m = 4 if r < 0.25 else 1 / r if r < 1 else 1
+            q = [v * m * scale + w for v, w in zip(q, c)]
+            grown = grown * m * abs(scale) + 1
+            least = min(least, size - max(map(abs, q)))
+        return least >= 0, abs(least) > 0.05 and grown < 20  # the bake leaves out what is finer than its voxels
+
+    checked = 0
+    for scale, steps in ((2, 2), (3, 2), (-1.5, 3)):
+        got, dims, about = dump("cube", "--mesh=" + cube, f"--box_scale={scale}", f"--box_iterations={steps}", *fixed)
+        for i, v in enumerate(got):
+            p = [0.1 * (about[a] + k) for a, k in enumerate((i // (dims[1] * dims[2]), i // dims[2] % dims[1], i % dims[2]))]
+            is_in, sure = inside(*p, scale, steps)
+            if sure:
+                checked += 1
+                need((v > 0.5) == is_in, f"scale {scale}: at {p} it is {v}, the formula says {is_in}")
+    need(checked > 10000, f"only {checked} points were compared")
+    # No step at all is the mesh itself; more take away; a core stays; it never leaves the mesh.
+    plain, dims, _ = dump("plain", "--mesh=" + stairs, "--box_iterations=0", *fixed)
+    solid, _, _ = dump("solid", "--mesh=" + stairs, "--freedom=0", *[x for x in fixed if "mandelbox" not in x])
+    need(sum((a > 0.5) != (b > 0.5) for a, b in zip(plain, solid)) < 0.06 * sum(a > 0.5 for a in solid), "without steps it isn't the mesh")
+    left = {}
+    for name, more in {"deep": [], "core": ["--box_depth=30"], "four": ["--box_number=2"], "stretched": ["--box_stretch=on"], "turned": ["--box_turn=20"]}.items():
+        v, _, _ = dump(name, "--mesh=" + stairs, "--box_scale=2.8", *more, *fixed)
+        need(all(a <= 0.5 or b > 0.5 for a, b in zip(v, plain)), name + " leaves the mesh")
+        left[name] = sum(a > 0.5 for a in v)
+    need(0 < left["deep"] < left["core"] < sum(a > 0.5 for a in plain) and all(left.values()), str(left))
+    # It moves with the mesh: two voxels up, the same two voxels up. No voxel lies exactly on a wall of the fractal.
+    for i in range(3):
+        blocks(os.path.join(folder("mandelbox/seq"), f"b_{i + 1:03d}.obj"), {(0, 0, 0), (1, 0, 0)}, turn=0.3, lift=0.0437 * i)
+    seq = ["--mesh=" + os.path.join(d, "seq", "b_001.obj"), "--frames=1-3", "--box_scale=2.5", *common, "--mesh_fit=off", "--voxel_size=0.0437", "--bounds=-0.4,-0.1,-0.2,2.1,1.7,1.3"]
+    first, dims, _ = dump("f1", *seq, "--frame", "1")
+    third, _, _ = dump("f3", *seq, "--frame", "3")
+    nz, off, total = dims[2], 0, 0
+    for i in range(0, len(first), nz):
+        off += sum((x > 0.5) != (y > 0.5) for x, y in zip(first[i:i + nz - 2], third[i + 2:i + nz]))
+        total += sum(x > 0.5 for x in first[i:i + nz])
+    need(total > 200 and off < total * 0.05, f"it doesn't move with the mesh: {off} of {total} voxels differ")
+    # Other meshes are refused in a sentence, and what isn't possible too.
+    star = os.path.join(ROOT, "examples", "starfish.glb")
+    for mesh, option, word in ((star, "--box_scale=2", "rectangular"), (cube, "--box_scale=1", "box_scale"), (cube, "--box_iterations=99", "box_iterations")):
+        r = run(EXE, "bake", "-q", "-r", "24", "--mesh", mesh, "--mesh_fractal=mandelbox", option, "-o", os.path.join(d, "no.vdb"), ok=False)
+        need(r.returncode in (1, 2) and word in r.stdout + r.stderr, f"{option}: exit {r.returncode} {(r.stdout + r.stderr)[-300:]}")
+    s = Server()
+    try:
+        parts = [json.loads(s.ask("/api/mesh", {"path": p})[1]) for p in (cube, stairs, star)]
+        need([p["boxes"] for p in parts] == [1, 1, 0] and parts[2]["others"] > 0, str([(p["boxes"], p["others"]) for p in parts]))
+    finally:
+        s.close()
+    return f"{checked} points like the formula"
+
+
 def check_meshes_from_blender():
     """Meshes come out of Blender with their modifiers, frame by frame."""
     blender = os.environ.get("BLENDER") or shutil.which("blender") or "/Applications/Blender.app/Contents/MacOS/Blender"
@@ -1750,7 +1844,7 @@ print("boxes", (s[2][0] - a[2][0]) / side, (a[2][1] - s[2][1]) / side, max(max(s
     said = run(blender, "--background", "--factory-startup", "--python-exit-code", "1", "--python", script).stdout
     need("Drip" in said and "Smoke" in said and "lightning isn't in the baked files" in said, said[-800:])
     below, above, around = map(float, re.search(r"boxes (\S+) (\S+) (\S+)", said).groups())
-    need(0.1 < below < 0.52 and above < 0.03 and 0.05 < around < 0.27, f"the drops or the smoke leave their box: {below}, {above}, {around}")
+    need(0.1 < below < 0.52 and above < 0.1 and 0.05 < around < 0.27, f"the drops or the smoke leave their box: {below}, {above}, {around}")
     return "also in Blender"
 
 
@@ -1762,6 +1856,149 @@ def project_json(path, volume_path, baked):
     with open(path, "w", encoding="utf8") as f:
         json.dump({"scene": s, "frame": 1}, f)
     return path
+
+
+def weights(f, n=48, lo=-1.35, size=2.7):
+    """Weights as the page writes them (see ui/weights.js): f(x, y, z) gives 0 to 1."""
+    cell, layers = size / (n - 1), []
+    for x in range(n):
+        v = bytes(round(255 * f(lo + x * cell, lo + y * cell, lo + z * cell)) for y in range(n) for z in range(n))
+        out, i = bytearray(), 0
+        while any(v[i:]):
+            j = i
+            while j < len(v) and (not v[j]) == (not v[i]) and j - i < (128 if v[i] else 16384):
+                j += 1
+            k = j - i - 1
+            out += bytes([128 + k]) + v[i:j] if v[i] else bytes([k]) if k < 64 else bytes([64 + (k >> 8), k & 255])
+            i = j
+        layers.append(base64.b64encode(out).decode())
+    return f"{lo},{lo},{lo},{cell},{n},{n},{n}:" + ".".join(layers)
+
+
+def check_painted_weights():
+    """Drips, smoke and lightning come from where weights are painted, and damaged weights are refused."""
+    d = folder("weights")
+    text = " ".join(f"{n}={weights(f)}" for n, f in {"left%20side": lambda x, y, z: x < -0.5, "all": lambda x, y, z: 1, "none": lambda x, y, z: 0}.items())
+    config = os.path.join(d, "weights.config")
+    with open(config, "w", encoding="utf8") as f:
+        f.write("weights = " + text + "\n")
+
+    def picture(name, settings):
+        file, out = os.path.join(d, name + ".quasi"), folder("weights/" + name)
+        project(file, volume(), lambda s: (s["volumes"][0].update(id="fractal", keys=[], transform={"position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1]}), s["timeline"].update(start=1, end=60), s["camera"].update(keys=[], transform={"position": [0, -7, -0.3], "rotation": [90, 0, 0], "scale": [1, 1, 1]})))
+        with zipfile.ZipFile(file) as z:
+            doc = json.loads(z.read("project.json"))
+        doc["fractal"] = {"settings": dict(settings, weights=text)}
+        with zipfile.ZipFile(file, "w") as z:
+            z.writestr("project.json", json.dumps(doc))
+        return read_png(os.path.join(out, render(file, out, "--device", "cpu", "--frames", "40")[0]))
+
+    def size(name, *options):
+        return int(bake(os.path.join(d, name + "_####.vdb"), "-r", "48", "-f", "40-41", "--drip=on", "--config", config, *options)[0]["drip_bytes"])
+
+    drip, smoke = {"drip": True, "drip_size": "0.2", "drip_points": "30", "drip_dissolve": "0"}, {"smoke": True, "smoke_amount": "4", "smoke_rise": "0"}
+    looks = {"plain": {}, "drip": dict(drip, drip_weights="left side"), "right": dict(drip, drip_weights="left side", drip_weights_invert=True), "smoke": dict(smoke, smoke_weights="left side"),
+             "lightning": {"lightning": True, "lightning_shape": "point", "lightning_rate": "4", "lightning_max": "400", "lightning_weights": "left side"}}
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        seen = dict(zip(looks, pool.map(lambda n: picture(n, looks[n]), looks)))
+        sizes = dict(zip(("all", "none", "nothing"), pool.map(lambda n: size("size_" + n, *([] if n == "nothing" else ["--drip_weights=" + n])), ("all", "none", "nothing"))))
+        bad = {"a name": ["--drip_weights=other"], "the text": ["--drip_weights=a", "--weights=a=1,2,3"], "a size": ["--drip_weights=a", "--weights=a=0,0,0,1,9999,9999,9999:"], "the data": ["--drip_weights=a", "--weights=a=0,0,0,1,2,2,2:!!.??"]}
+        for what, p in zip(bad, pool.map(lambda o: run(EXE, "bake", "--no-color", "-q", "-r", "32", "--drip=on", *o, "-o", os.path.join(d, "bad.vdb"), ok=False), bad.values())):
+            need(p.returncode not in (0, None) and p.returncode > 0 and "weights" in p.stdout + p.stderr, f"{what} was accepted: {p.stdout[-300:]}{p.stderr[-300:]}")
+    w, h, _, plain = seen["plain"]
+    ch = len(plain) // (w * h)
+
+    def share(name):
+        """How much of the change is on the left."""
+        sides = [0, 0]
+        for i, (x, y) in enumerate(zip(seen[name][3], plain)):
+            sides[(i // ch) % w >= w // 2] += abs(x - y) if abs(x - y) > 6 else 0
+        need(sum(sides) > 1000, f"{name} isn't seen: {sides}")
+        return sides[0] / sum(sides)
+
+    at = {n: round(share(n), 2) for n in ("drip", "right", "smoke", "lightning")}
+    need(at["drip"] > 0.7 and at["right"] < 0.5 and at["smoke"] > 0.8 and at["lightning"] > 0.65, f"on the left: {at}")
+    need(sizes["all"] > 3 * sizes["none"] and sizes["nothing"] > 3 * sizes["none"], str(sizes))
+
+
+def check_weight_painting():
+    """Painting with the mouse, its tools and undo; the right-click menu; and typing into settings with a checkbox."""
+    if not browser.find():
+        raise Skip("needs Chrome, Chromium or Edge")
+    s, page = Server(), None
+    try:
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}", (1300, 800))
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 30, "the page didn't get ready")
+        page.js("""Object.assign(window, { core: await import('/core.js'), ch: await import('/channels.js'), v: await import('/viewport.js'), p: await import('/paint.js'), w: await import('/weights.js'), so: await import('/solid.js') });
+            window.sum = () => { const g = p.activeGroup(); return g ? w.valuesOf(g).reduce((a, b) => a + b, 0) : 0; };
+            window.press = t => { const b = [...document.querySelectorAll('button')].filter(b => b.offsetParent && b.textContent.trim().startsWith(t)).at(-1); if (!b) throw new Error('no button ' + t); b.click(); };
+            core.emit('page', 'bake'); await rested(100); [...document.querySelectorAll('details.panel')].find(x => x.querySelector('summary span')?.textContent === 'Drip').open = true; await rested(50); return 1""")
+
+        # Typing 0.05 passes 0, which means "off": the setting has to stay on, and only its checkbox switches it off.
+        typed = page.js("""ch.put('drip', true); core.refresh(); await rested(100); const r = [...document.querySelectorAll('.row')].find(r => r.offsetParent && r.querySelector('label')?.textContent === 'Dissolves by'), i = r.querySelector('input[type=number]'), c = r.querySelector('input[type=checkbox]'), out = [];
+            i.focus(); for (const t of ['0', '0.0', '0.05']) { i.value = t; i.dispatchEvent(new Event('input')); await rested(60); out.push(c.checked && !i.disabled && document.activeElement === i); }
+            i.value = '0'; i.dispatchEvent(new Event('input')); i.blur(); await rested(60); out.push(c.checked); i.value = '0.05'; i.dispatchEvent(new Event('input')); await rested(60);
+            c.click(); await rested(60); out.push(ch.get('drip_dissolve'), c.checked); c.click(); await rested(60); out.push(ch.get('drip_dissolve'), c.checked); return out""")
+        need(typed == [True, True, True, True, "0", False, "0.05", True], f"typing switches the setting: {typed}")
+
+        if page.js("return so.solidProblem()"):
+            return "no painting: this browser has no WebGL 2"
+        page.js("[...[...document.querySelectorAll('details.panel')].find(x => x.querySelector('summary span')?.textContent === 'Drip').querySelectorAll('button')].find(b => b.textContent === 'Paint weights…').click(); return 1")
+        page.wait(lambda: page.js("return p.painting() && !!so.surfaceOf(v.fractalVolume()).mesh"), 30, "the surface doesn't come")
+        page.js("v.look(90, 0); p.Brush.mirror = [false, false, false]; await rested(200); return 1")
+        x, y = page.js("const r = document.getElementById('view').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]")
+
+        def mouse(kind, a, b, button="left", mod=0, held=True):
+            page.call("Input.dispatchMouseEvent", type=kind, x=a, y=b, button=button if held else "none", buttons=0 if not held or kind == "mouseReleased" else {"left": 1, "right": 2}[button], clickCount=int(kind != "mouseMoved"), modifiers=mod)
+
+        def drag(a, b, **more):
+            mouse("mouseMoved", *a, held=False)
+            mouse("mousePressed", *a, **more)
+            for i in range(1, 9):
+                mouse("mouseMoved", a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8, **more)
+                page.js("await rested(10)")
+            mouse("mouseReleased", *b, **more)
+            page.js("await rested(80)")
+
+        total = lambda: page.js("return sum()")
+        drag((x - 90, y), (x - 40, y))
+        one = total()
+        need(one > 50 and page.js("return ch.get('drip_weights')") == "Drip", f"nothing was painted, or the drips don't use it: {one}")
+        side = page.js("const g = p.activeGroup(), a = w.valuesOf(g), n = g.n; let l = 0; for (let i = 0; i < a.length; i++) if (g.lo[0] + Math.floor(i / (n[1] * n[2])) * g.cell > 0.1) l += a[i]; return l")
+        need(side == 0, f"it painted on the other side: {side}")
+        drag((x - 90, y), (x - 40, y), mod=2)
+        less = total()
+        need(less < 0.8 * one, f"Ctrl doesn't take weights away: {one}, {less}")
+        page.js("core.undo(); await rested(100); core.undo(); await rested(100)")
+        need(total() == 0, "undo doesn't take the strokes back")
+        page.js("core.redo(); await rested(100); p.Brush.mirror[0] = true; p.Brush.tool = 'blur'; await rested(50)")
+        need(abs(total() - one) < 0.01, "redo doesn't bring the stroke back")
+        before = page.js("return [...v.View.angles]")
+        drag((30, y + 200), (120, y + 200))
+        need(page.js("return v.View.angles[2]") != before[2] and abs(total() - one) < 0.01, "dragging beside the fractal doesn't turn the view")
+        got = page.js("""const out = {}; for (const [b, k] of [['Clear', 'none'], ['Fill', 'all'], ['Invert', 'inverted'], ['Fill by this', 'height']]) { press(b === 'Fill' ? 'Fill' : b); await rested(80); if (b === 'Fill') { [...document.querySelectorAll('button')].find(x => x.offsetParent && x.textContent === 'Fill').click(); await rested(80); } out[k] = sum(); }
+            const names = () => w.weightGroups().map(g => g.name), field = [...document.querySelectorAll('.row')].find(r => r.offsetParent && r.querySelector('label')?.textContent === 'Name').querySelector('input'); field.value = 'Top = 1'; field.dispatchEvent(new Event('change')); await rested(80);
+            out.renamed = [names(), ch.get('drip_weights')]; out.same = (() => { const g = p.activeGroup(), a = w.valuesOf(g); return g.layers.every((l, x) => w.layerText(a, g.n, x) === l); })();
+            press('Done'); await rested(100); out.after = [p.painting(), v.View.show, document.getElementById('side_title').textContent]; return out""")
+        need(got["none"] == 0 and got["all"] > 1000 and got["inverted"] < 0.02 * got["all"] and got["height"] > 100 and got["renamed"] == [["Top = 1"], "Top = 1"] and got["same"] and got["after"] == [False, "image", "Bake"], str(got))
+
+        # The right-click menu: it opens on a click, not after a drag, and shows the fractal in another way.
+        items = "return [...document.querySelectorAll('.menu button')].map(b => b.innerText.trim().split('\\n')[0])"
+        drag((x, y), (x + 60, y + 10), button="right")
+        need(page.js(items) == [], "a drag opens the menu")
+        for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
+            mouse(kind, x, y, button="right", held=kind != "mouseMoved")
+        have = page.js("await rested(100); " + items)
+        need(all(any(h.startswith(n) for h in have) for n in ("Information", "Edit the material", "Paint weights", "Image", "Solid", "Wireframe", "Weights")), str(have))
+        after = page.js("""const go = t => [...document.querySelectorAll('.menu button')].find(b => b.innerText.includes(t)).click(); go('Wireframe'); await rested(200); const out = [v.View.show, document.getElementById('pic').classList.contains('hidden')];
+            core.emit('view-menu', { x: 300, y: 300, id: 'fractal' }); go('Information'); await rested(600); out.push(document.querySelector('dialog[open]')?.innerText.includes('Resolution')); document.querySelector('dialog[open] .primary').click(); await rested(50);
+            core.emit('view-menu', { x: 300, y: 300, id: 'fractal' }); go('Edit the material'); await rested(300); out.push(core.S.page, v.View.show, !document.getElementById('nodes').classList.contains('hidden')); return out""")
+        need(after == ["wire", True, True, "shading", "image", True], str(after))
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
+        s.close()
 
 
 def check_maya_tools():

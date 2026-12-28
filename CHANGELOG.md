@@ -1,5 +1,19 @@
 # Changes
 
+## 0.1.41
+
+* **Drips look like liquid.** They gather on the surface, run along it to the lowest edges and swell there before they fall, instead of hanging like icicles. A drop and its trail
+  are one smooth shape, and streams swell and thin out evenly.
+* **Drips ease in and out** when they run for a part of the animation. *Eases in and out* sets over how many frames.
+* **Weight painting**, as in Blender: paint on the fractal where drips, lightning and smoke come from. Draw, blur, average, smear, gradient and sample; blend modes, falloffs, mirror,
+  pen pressure, several groups, and fills by height, direction or noise.
+* **Right-click the fractal** for its menu: information, its material, weight painting, and how it is shown, now also as a solid surface, a wireframe or its weights.
+* **Fractalize as a Mandelbox**: meshes made of rectangular faces, such as cubes, stairs or letters, are filled with Mandelboxes that end exactly at their faces and move with them.
+* **In-House Effects are on the Bake page** now, except *Fractalize a mesh*, which makes the shape itself.
+* **Headless bakes and renders show their progress** in a terminal window. Closing it doesn't stop the work.
+* Fixed: typing a small number, such as 0.05, into a setting with a checkbox switched it off on the way.
+* Settings files: `//` and `#` only begin a comment after a space, so that they can be part of a value.
+
 ## 0.1.4
 
 * **Drip** and **Smoke**, two new in-house effects. Drops or streams run off the fractal towards any side, from one point or many, and dissolve in the air. Smoke leaves the surface

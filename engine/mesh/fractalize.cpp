@@ -23,6 +23,7 @@ Vec3f outwards(const DenseField& f, const Vec3f& p) {
 
 // Prepares what stays the same in every frame: the pictures of the fractal and where they lie.
 Fractalizer::Fractalizer(const FractalizeSetup& s) : s_(s) {
+  if (s_.box) return;
   if (s_.layout != ReliefLayout::Separate) {
     if (!s_.map || !s_.picture || s_.limit < 1e-4) s_.picture.reset();
     return;
@@ -131,6 +132,20 @@ FractalizeResult Fractalizer::at(double X, double Y, double Z) const {
   float d;
   Vec3f rest;
   const bool fine = s_.frame->sample(p, d, rest);
+  if (s_.box) {
+    if (!fine) return {(d > 0 ? d : -0.01f) * unit, d * unit, 0, 1};
+    if (d >= float(s_.margin)) return {d * unit, d * unit, 0, 1};
+    if (-d > float(s_.core)) return {-0.01f * unit, -0.01f * unit, 0, 1};
+    MandelboxPoint o;
+    if (!s_.box->at(rest, float(s_.margin) + 0.01f, o)) return {d * unit, d * unit, 0, 1};
+    float near = o.distance + (o.distance > 0 ? o.beside : std::max(0.0f, o.beside + o.distance)), look = std::max(o.seen, 0.0f) + o.beside;
+    if (o.beside <= 0) look = o.seen;
+    else near = std::max(near, 0.7f * o.beside);
+    if (s_.box->others() && o.beside > 0 && d < look) return {d * unit, d * unit, 0, 1};
+    // A solid core comes nearer from below.
+    if (s_.core < 1e8) near = std::min(near, std::max(0.0f, float(s_.core) + d) + 0.002f), look = std::min(look, std::max(0.0f, float(s_.core) + d));
+    return {near * unit, look * unit, o.level, o.trap, o.work};
+  }
   if (!s_.picture && !holes) return {d * unit, d * unit, 0, 1};
   const float deep = std::max(most, holes ? D : 0);
   if (!fine) {

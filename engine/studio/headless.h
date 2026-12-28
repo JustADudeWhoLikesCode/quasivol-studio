@@ -17,6 +17,8 @@ void startHeadless(Json task);
 // The last such work: state (running, done, failed, stopped), project, job, pictures. Null if there is none.
 Json headlessState();
 void stopHeadless();
+// A terminal window that shows how far the work is.
+bool showHeadlessProgress(std::string& err);
 void clearHeadless();
 // From now on this program shows the work, so the app isn't opened a second time.
 void watchHeadless();

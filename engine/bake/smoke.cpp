@@ -54,12 +54,14 @@ void drawSmoke(const SmokeSettings& s, const std::vector<Breath>& breaths, const
   const uint32_t noise = uint32_t(s.seed) * 7919u;
   const int sources = surface.empty() ? 0 : int(std::ceil(std::min(s.sources, 5000.0) - 1e-9));
   std::vector<std::vector<Puff>> made(static_cast<size_t>(sources));
+  if (P3 any; s.weights && sources) surface.pick(Dice(1, 1, 1), s.weights, any);  // finds the surface once, before many threads ask for it
   onAllCores(sources, [&](int i) {
     Dice d(uint64_t(s.seed), uint64_t(i), 30);
     P3 p;
     for (int a = 0; a < 3; a++) p[a] = d.between(lo[a], hi[a]);
     const double faster = d.between(0.65, 1.35), larger = d.between(0.7, 1.3), late = d.next(), part = std::min(1.0, s.sources - i);
-    p = surface.onSurface(p);
+    if (!s.weights) p = surface.onSurface(p);
+    else if (!surface.pick(Dice(uint64_t(s.seed), uint64_t(i), 31), s.weights, p)) return;
     // The way out: that of the surface around, so that a rough one doesn't send it back in.
     const P3 out_ = unit(surface.outward(p, 5 * surface.cell()) + surface.outward(p, 2 * surface.cell()) * 0.5);
     for (const Breath& b : breaths) {

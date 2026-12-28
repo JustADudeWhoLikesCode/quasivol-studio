@@ -380,7 +380,7 @@ void FrameSource::openEffect(const std::string& text) {
   set("frames", j["frames"].string("1"));
   if (j["fps"].isNumber()) set("fps", j["fps"].dump());
   for (const auto& [k, v] : j["settings"].members())
-    if (isEffect(k)) set(k, v.isString() ? v.string() : v.dump());
+    if (isEffect(k) || k == "weights") set(k, v.isString() ? v.string() : v.dump());
   if (!drawn_->params.finalize(err)) throw Error("Effect: " + err);
   drawn_->around = std::make_unique<FrameSource>(j["around"].string());
   frames = {drawn_->params.frameStart()};

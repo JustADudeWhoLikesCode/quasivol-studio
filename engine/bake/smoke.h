@@ -20,6 +20,7 @@ struct SmokeSettings {
   bool part = false;        // only from frame `from` to `to`
   int from = 0, to = 0;
   int seed = 1, detail = 144;
+  Weights weights;          // where on the surface it comes from
   bool operator==(const SmokeSettings&) const = default;
 };
 

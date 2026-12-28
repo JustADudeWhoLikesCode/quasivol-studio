@@ -57,7 +57,7 @@ export async function render({ estimate, headless } = {}) {
       }
     }
     if (headless && S.dirty && !(await save())) return;
-    const r = await api("render", { scene: s, estimate, headless, project: S.path, again, title: estimate ? "Measuring the render time" : `Rendering to ${baseName(o.folder)}`, info: { folder: o.folder } });
+    const r = await api("render", { scene: s, estimate, headless, terminal: pref("terminal"), project: S.path, again, title: estimate ? "Measuring the render time" : `Rendering to ${baseName(o.folder)}`, info: { folder: o.folder } });
     if (r.headless) return void await leave(r, "Rendering");
     if (!estimate) toast("Rendering started. The live view pauses until it is done.");
   } catch (e) { complain(e); }

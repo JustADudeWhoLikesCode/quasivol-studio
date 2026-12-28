@@ -1,7 +1,7 @@
 # The guide
 
 [Install](#install) · [First steps](#first-steps) · [The window](#the-window) · [Fractal](#the-fractal-page) ·
-[Your own code](#the-code-page) · [Fractalize a mesh](#fractalize-a-mesh) · [Lightning](#lightning) · [Drip](#drip) · [Smoke](#smoke) · [Animation](#animation) · [Timeline](#the-timeline) · [Rotation and the cube](#rotation-and-the-cube) ·
+[Your own code](#the-code-page) · [Fractalize a mesh](#fractalize-a-mesh) · [Lightning](#lightning) · [Drip](#drip) · [Smoke](#smoke) · [Weight painting](#weight-painting) · [Animation](#animation) · [Timeline](#the-timeline) · [Rotation and the cube](#rotation-and-the-cube) ·
 [Baking](#baking) · [Export as a mesh](#export-as-a-mesh) · [Scene](#the-scene-page) ·
 [Shading](#the-shading-page) · [Rendering](#the-render-page) · [Files](#projects-and-files) ·
 [Blender and Maya](#blender-and-maya) · [Settings and undo](#settings-shortcuts-and-undo) ·
@@ -117,14 +117,16 @@ What a formula gets and answers is in [Your own formulas](KERNELS.md).
 
 ## In-House Effects
 
-Effects that come with the app, on the **Fractal** page. The checkbox in a heading switches one on: *Fractalize a mesh*, *Lightning*, *Drip* and *Smoke*.
+Effects that come with the app. *Lightning*, *Drip* and *Smoke* are on the **Bake** page; the checkbox in a heading switches one on. *Fractalize a mesh* makes the shape itself, so
+it is on the **Fractal** page.
 
-The last three work alike:
+The first three work alike:
 
 * **Several of a kind** can be stacked, as with Blender's modifiers: *+ Add* puts another one below, with its own settings, color and frames. The buttons in a heading
   move it up or down, copy it or remove it.
 * **Only in a part**, **From frame**, **To frame** keep an effect within these frames. Without it, it runs through the whole animation.
 * **Keyframes**: values with a ◇ can be animated, such as the flashes per frame or the amount of smoke. A drop, flash or puff keeps the size and speed it was born with.
+* **Comes from** says where on the fractal: everywhere, or only where you [painted weights](#weight-painting).
 * **Arrangement**: another number gives other places and moments. The same number always gives the same ones.
 * This app draws them at once, without a bake. **Blender and Maya** get them from the baked files, one grid for each (`lightning`, `drip2`, `smoke`, …), so bake again after
   changing them.
@@ -133,7 +135,7 @@ The last three work alike:
 
 ![Above: a waving starfish at two moments, the relief moves with it. Below: a ring with larger flowers, and a ball with the holes of Sierpinski triangles](images/fractalize.jpg)
 
-Lays flat fractals on a mesh as a relief, and cuts the holes of Sierpinski triangles into it. The mesh keeps its form. If it
+Lays flat fractals on a mesh as a relief, and cuts the holes of Sierpinski triangles into it. Meshes made of boxes can become a [Mandelbox](#as-a-mandelbox). The mesh keeps its form. If it
 moves, the fractal moves with it, because it sticks to the surface.
 
 ![The Fractalize panel on the Fractal page](images/fractalize-page.jpg)
@@ -179,6 +181,23 @@ modifiers. In a folder of files whose points change there is no such help: the p
 A project carries a mesh that came out of a Blender file, so it also opens on a computer without Blender. After changing the
 file, press **Read it again**.
 
+### As a Mandelbox
+
+![A cube, a staircase and a letter filled with Mandelboxes](images/mandelbox.jpg)
+
+For closed meshes whose faces are rectangles, or have only right angles, such as a cube, a staircase, a building or a letter: choose **Kind > Mandelbox**. The app cuts the
+mesh into boxes and fills each with a Mandelbox of exactly that size, so the mesh keeps its form. It may lie at any angle, and it may move. Parts with other
+faces stay as they are, and a mesh without any box can't be used.
+
+| Setting | |
+| --- | --- |
+| **Scale of the Mandelbox** | its character. 2 is the classic one and nearly closed, 2.5 to 3 opens gaps, -1.5 is massive and round |
+| **Detail of the boxes** | how often the formula repeats. 0 is the mesh itself |
+| **How deep it goes** | 100 % goes through to the middle, less leaves a solid core |
+| **Boxes side by side** | more and smaller ones along the shortest side of each part |
+| **Stretch to long parts** | one long Mandelbox instead of several in a row |
+| **Advanced** | where the formula folds space, the two spheres it uses, and a turn in each step |
+
 ## Lightning
 
 Random flashes of light in the volume: points, or bolts that branch and grow. Switch on **Lightning** under [In-House Effects](#in-house-effects), give the
@@ -200,7 +219,7 @@ scene some frames, and press the spacebar.
 
 ## Drip
 
-The fractal drips. The drops are made of its own material and leave it on the side they fall to.
+The fractal drips. The liquid is made of its own material. It gathers on the surface, runs along it to the lowest edges, swells there, and falls.
 
 ![Drops run off a Mandelbulb while smoke leaves its surface](images/drip-smoke.jpg)
 
@@ -212,6 +231,8 @@ The fractal drips. The drops are made of its own material and leave it on the si
 | **A drop every** | how many frames pass until a place lets go of the next one |
 | **Drops to stream** | 0 gives single drops, 1 an unbroken stream, and between them the drops draw threads |
 | **Falling speed**, **Gets faster by** | how fast a drop leaves, and how much gravity pulls |
+| **Eases in and out** | with *Only in a part*: over how many frames the dripping swells at the start and dries up at the end. More are smoother |
+| **Runs along the surface** | how far it runs before it falls, in lengths of the volume. Switched off, it falls where it starts |
 | **Dissolves by** | the part of a drop that turns into air in every frame. Switched off, drops never dissolve |
 | **Longer box** | makes room on that side, in lengths of the volume. Drops fade before its end |
 
@@ -227,6 +248,29 @@ Smoke leaves the surface straight outwards, everywhere or from a few places.
 | **Torn wisps** | noise that tears the smoke into threads |
 | **Smoke dissolves by** | the part that is lost in every frame. Low values give long plumes |
 | **Larger box** | makes room on every side, in lengths of the volume |
+
+## Weight painting
+
+Says with a brush where drips, lightning and smoke come from. Weights are numbers from 0 to 1 on the surface: at 1 an effect starts as often as it can, at 0 never.
+
+![Weight painting on a Mandelbulb](images/weight-paint.jpg)
+
+Press **Paint weights…** in an effect on the Bake page, or right-click the fractal and choose **Paint weights…** (`Shift + Alt + W`). Then paint with the left button. The first stroke
+makes a group of weights, and the effect uses it. **Done** or `Esc` leads back.
+
+| | |
+| --- | --- |
+| **Draw**, **Blur**, **Average**, **Smear**, **Gradient**, **Sample** | the tools, on the left of the picture |
+| `Ctrl/⌘`, `Shift` | take away instead of adding, and blur, as long as you hold them |
+| `F`, `Shift + F`, `Ctrl/⌘ + F` | size, strength and weight, with the mouse or a typed number |
+| **Blend**, **Falloff**, **Builds up**, pen pressure | how a stroke works |
+| **Mirror across** X, Y, Z | paints the other side too |
+| **Only what faces you**, **Paint through the fractal** | what the brush reaches |
+| **Whole fractal** | fill, clear, invert, smooth, by height, direction or noise, levels, and copying one half to the other |
+| **Used by** | which effects start where these weights are |
+
+Drag beside the fractal, or with the right button, to move the view. A project can have several groups. Weights belong to a fractal that stands still: they stay in their places in
+space, also if the shape changes later. Bake again after painting to give the effects to Blender and Maya; this app shows them at once.
 
 ## Animation
 
@@ -350,7 +394,7 @@ The **Bake** page calculates the volume and saves it as an OpenVDB file, which o
 While baking, the time left counts with these bars instead of an average.
 
 **Bake headlessly** saves the project, closes the app, and bakes without the window, so that the whole computer works on it. When it is done, the app opens again with the baked
-project. If you open the app earlier, it shows how far the bake is and lets you stop it. *Render headlessly* on the Render page does the same for pictures. In a browser tab,
+project. Meanwhile a terminal window shows the progress; closing it doesn't stop the work, and `Ctrl + C` in it asks whether to stop. **Edit > Settings** can switch it off. If you open the app earlier, it shows how far the bake is and lets you stop it. *Render headlessly* on the Render page does the same for pictures. In a browser tab,
 close the tab yourself.
 
 * **Animations** are saved as one file per frame, `name_0001.vdb` and so on.

@@ -1,4 +1,5 @@
-// Drip, an in-house effect: the fractal melts and runs down along an axis, in drops or in streams.
+// Drip, an in-house effect: the fractal melts. Liquid runs down its surface, gathers where that hangs over,
+// and falls along an axis, in drops or in streams.
 #pragma once
 
 #include "effects.h"
@@ -12,6 +13,7 @@ struct DripSettings {
   bool up = false;          // towards the upper end of the axis
   double points = 12;       // places it drips from; with a fraction the last one is growing
   double spread = 1;        // 0: all from the farthest point, 1: from the whole side
+  double run = 0.2;         // how far it runs along the surface before it falls
   double size = 0.11, vary = 0.5;
   double every = 16;        // frames from one drop to the next
   double stream = 0.3;     // how much of the gap between two drops is filled. 1: an unbroken stream
@@ -22,11 +24,13 @@ struct DripSettings {
   double density = 1;
   bool part = false;        // only from frame `from` to `to`
   int from = 0, to = 0;
+  double ease = 12;         // with a part: frames in which it swells at the beginning, and dries up before the end
   int seed = 1, detail = 256;
+  Weights weights;          // where it comes from, instead of `spread`
   bool operator==(const DripSettings&) const = default;
 };
 
-// A drop as it is at one frame.
+// A drop as it is at one frame. Number -1 is the wet trail of a source, down to `fallen`.
 struct Drop {
   int source = 0;
   int64_t index = 0;            // which one of its source

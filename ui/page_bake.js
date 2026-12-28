@@ -7,7 +7,7 @@ import { F, T, GRIDS, get, put, isAnim, isMoving, CHANS, anyMoves, meshMoves, se
 import { fractalSettings, contentKey, isBaked, retryDraft } from "./viewport.js";
 import { P, channelRow } from "./page_fractal.js";
 import { askKernel } from "./formula.js";
-import { effectsKey, effectsChanged } from "./effects.js";
+import { effectsKey, effectsChanged, effectPanels, effectAdd } from "./effects.js";
 import { projectPlace, projectToBake } from "./files.js";
 import { jobBoxes } from "./jobs.js";
 import { costBar } from "./costs.js";
@@ -17,7 +17,7 @@ import { meshExportPanel, exportMesh } from "./mesh_export.js";
 
 const running = () => Object.values(S.jobs).some(j => ["bake", "bake-estimate"].includes(j.kind) && j.state === "running");
 // Everything that changes the size or the time.
-const settingsKey = () => { const s = fractalSettings(); delete s.output; return JSON.stringify(s); };
+const settingsKey = () => { const s = fractalSettings(); delete s.output; if (s.weights) s.weights = fingerprint(s.weights); return JSON.stringify(s); };
 
 const named = p => (p.includes("#") ? `${baseName(p).replace(/_?#+/, "")}, one file per frame` : baseName(p));
 function outputPath() {
@@ -55,7 +55,7 @@ export async function bake({ estimate, then, headless } = {}) {
     if (estimate) { delete settings.output; settings.preflight = true; settings.output = (packs() ? S.path && S.path + "_####.vdb" : outputPath()) || S.hello.data + "/work/estimate" + (isAnim() ? "_####" : "") + ".vdb"; }
     const [a, b] = [T().start, Math.max(T().start, T().end)], body = { settings, estimate, title: estimate ? "Estimating the bake" : `Baking ${baseName(settings.output)}`, info: { key: contentKey(), path: settings.output, animated: isAnim(), first: a, last: b, project: S.project, then, of: settingsKey(), lightning: effectsKey() } };
     if (into) Object.assign(body, { title: `Baking into ${baseName(into)}`, pack: await projectToBake(into) });
-    if (headless) Object.assign(body, { headless: true, project: S.path });
+    if (headless) Object.assign(body, { headless: true, terminal: pref("terminal"), project: S.path });
     const at = into && { project: S.project, doc: snapshot() };
     let r = await api("bake", body);
     if (r.ask) { if (!(await askKernel(r))) return null; r = await api("bake", body); }
@@ -136,6 +136,7 @@ export function bakePanels(defaults) {
       !defaults && select({ label: "Draft resolution", options: [[96, "96 (fastest)"], [160, "160"], [256, "256"], [384, "384 (sharpest)"]], adv: true, get: () => pref("draft"), set: v => { setPref("draft", +v); refresh(); } }),
       !defaults && buttons([{ label: "Copy as a command", do: async () => { const q = s => /^[\w./:=#,+-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'", s = fractalSettings(); if (outputPath()) s.output = outputPath(); await navigator.clipboard.writeText("quasivol bake " + Object.entries(s).map(([k, v]) => q(`--${k}=${v === true ? "on" : v === false ? "off" : v}`)).join(" ")); toast("Copied."); } }], { adv: true }),
     ]),
+    new Panel("In-House Effects", [], { inside: effectPanels(defaults), after: defaults ? null : effectAdd() }),
     new Panel("Volume", [
       number(size), channel("edge"), grids,
       channel("density_scale"), channel("glow_radius", { off: () => !/glow|all/.test(get("grids")) }),

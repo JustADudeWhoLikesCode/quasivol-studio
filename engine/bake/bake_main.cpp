@@ -481,7 +481,9 @@ RunEstimate estimateRun(ThreadPool& pool, const ParamSet& params, const std::vec
     r.sampleFrames.push_back(frame);
     tried.push_back({pick[i], e.iterations, e.effectSeconds});
     // Almost no solid 8³ blocks, and an edge too narrow to see: the render would look empty.
-    if (e.tiles * 512 < 0.001 * geo.denseVoxels() && fp.edge * geo.h < 0.02) r.thinFrames.push_back(frame);
+    // A Mandelbox has holes everywhere, but walls that are thick enough to be seen.
+    const bool walls = fp.mandelbox && !fp.mesh.path.empty() && e.activeVoxels > 0.04 * geo.denseVoxels();
+    if (!walls && e.tiles * 512 < 0.001 * geo.denseVoxels() && fp.edge * geo.h < 0.02) r.thinFrames.push_back(frame);
     r.fileMin = std::min(r.fileMin, e.fileBytes);
     r.fileMax = std::max(r.fileMax, e.fileBytes);
     r.secMin = std::min(r.secMin, e.seconds);
@@ -592,8 +594,8 @@ void printEstimate(const RunEstimate& r, const FrameParams& fp, const std::vecto
       for (size_t i = 0; i < r.thinFrames.size(); ++i) which += (i ? ", " : "") + std::to_string(r.thinFrames[i]);
       which += r.thinFrames.size() > 1 ? " have" : " has";
     }
-    con.warn(which + " almost nothing solid, only a thin film, and would look nearly empty in a render. "
-                     "Fewer iterations or Julia values closer to 0 make the shape solid.");
+    con.warn(which + std::string(" almost nothing solid, only a thin film, and would look nearly empty in a render. ") +
+                     (fp.mandelbox && !fp.mesh.path.empty() ? "A lower box_iterations, a box_scale near 2 or -1.5, or a box_depth below 100 make it more solid." : "Fewer iterations or Julia values closer to 0 make the shape solid."));
   }
   // Disk space: the frames, plus the zips, which hold one full copy of each different frame they contain.
   double frameBytes = r.fileMean * double(rendered), zipBytes = 0;
