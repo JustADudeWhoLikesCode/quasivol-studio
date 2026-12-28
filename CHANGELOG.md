@@ -12,6 +12,7 @@
 * **In-House Effects are on the Bake page** now, except *Fractalize a mesh*, which makes the shape itself.
 * **Headless bakes and renders show their progress** in a terminal window. Closing it doesn't stop the work.
 * Fixed: typing a small number, such as 0.05, into a setting with a checkbox switched it off on the way.
+* Fixed: a bake with a formula in C++, Python or Lean could, very rarely, hang at its start on Mac and Linux.
 * Settings files: `//` and `#` only begin a comment after a space, so that they can be part of a value.
 
 ## 0.1.4

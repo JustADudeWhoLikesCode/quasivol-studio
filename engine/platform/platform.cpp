@@ -640,6 +640,14 @@ void showInFileManager(const std::string& path) {
   else ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"/select,\"" + P(path).make_preferred().wstring() + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
 }
 #else
+// Between a pipe's making and its mark "not for other programs", another thread could start a program. That one would keep the pipe
+// open for as long as it runs, and whoever waits for its end would wait forever. So only one thread at a time makes pipes and starts.
+static std::mutex gStarting;
+static bool ownPipe(int (&fd)[2]) {
+  if (pipe(fd) != 0) return false;
+  for (const int f : fd) fcntl(f, F_SETFD, FD_CLOEXEC);
+  return true;
+}
 struct Process::Impl {
   pid_t pid = -1;
   int in = -1, out = -1;
@@ -649,19 +657,19 @@ struct Process::Impl {
 std::unique_ptr<Process> Process::start(const std::vector<std::string>& argv, const Options& o, std::string& err) {
   static std::once_flag once;
   std::call_once(once, [] { signal(SIGPIPE, SIG_IGN); });
-  int in[2] = {-1, -1}, out[2] = {-1, -1};
-  if ((o.pipeIn && pipe(in) != 0) || (o.pipeOut && pipe(out) != 0)) {
-    err = "Can't create a pipe.";
-    return nullptr;
-  }
+  int in[2] = {-1, -1}, out[2] = {-1, -1}, fail[2] = {-1, -1};
   std::vector<char*> args;
   for (const auto& a : argv) args.push_back(const_cast<char*>(a.c_str()));
   args.push_back(nullptr);
-  int fail[2];
-  if (pipe(fail) != 0) return nullptr;
-  for (int fd : {fail[0], fail[1], in[1], out[0]})
-    if (fd >= 0) fcntl(fd, F_SETFD, FD_CLOEXEC);
+  std::unique_lock<std::mutex> alone(gStarting);
+  if ((o.pipeIn && !ownPipe(in)) || (o.pipeOut && !ownPipe(out)) || !ownPipe(fail)) {
+    for (const int fd : {in[0], in[1], out[0], out[1]})
+      if (fd >= 0) close(fd);
+    err = "Can't create a pipe.";
+    return nullptr;
+  }
   const pid_t pid = fork();
+  if (pid != 0) alone.unlock();
   if (pid == 0) {
     if (o.pipeIn) dup2(in[0], 0), close(in[0]);
     if (o.pipeOut) dup2(out[1], 1);
@@ -756,8 +764,8 @@ bool startDetached(const std::vector<std::string>& argv, std::string& err) {
   for (const auto& a : argv) args.push_back(const_cast<char*>(a.c_str()));
   args.push_back(nullptr);
   int fail[2];
-  if (pipe(fail) != 0) return err = std::strerror(errno), false;
-  fcntl(fail[0], F_SETFD, FD_CLOEXEC), fcntl(fail[1], F_SETFD, FD_CLOEXEC);
+  std::unique_lock<std::mutex> alone(gStarting);
+  if (!ownPipe(fail)) return err = std::strerror(errno), false;
   const int most = int(std::min<long>(sysconf(_SC_OPEN_MAX), 4096));
   const pid_t pid = fork();
   if (pid == 0) {
