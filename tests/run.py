@@ -1367,7 +1367,8 @@ BOX_FACES = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4
 
 def dump(name, *options):
     """Bakes, and returns the density as rows along X, with their number and length."""
-    raw = os.path.join(folder("mesh"), name + ".f32")
+    # In a folder of its own: several tests do this at the same time, with the same names.
+    raw = os.path.join(tempfile.mkdtemp(dir=folder("dumps")), name + ".f32")
     run(EXE, "bake", "-q", "--preflight=off", "--report=off", "-o", raw[:-4] + ".vdb", "--reference-dump", raw, *options)
     d = array.array("f")
     with open(raw, "rb") as f:
