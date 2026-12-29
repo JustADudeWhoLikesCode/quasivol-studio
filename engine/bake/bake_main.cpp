@@ -774,7 +774,7 @@ FrameOutcome renderFrame(ThreadPool& pool, ShapesOfBake& shapes, const ParamSet&
     return out;
   }
   con.endLive();
-  addEffects(fp, geo, fp.half, fp.zip ? fp.zipLevel : 0, grids, params.isAnimation() ? &shapes : nullptr);
+  if (!addEffects(fp, geo, grids, err, {opt.memoryLimit, opt.spillDir, opt.spillPrefix}, params.isAnimation() ? &shapes : nullptr)) return out;
 
   uint64_t active = 0, leaves = 0, tiles = 0;
   if (!grids.empty()) {

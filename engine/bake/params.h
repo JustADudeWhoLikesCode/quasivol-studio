@@ -70,6 +70,8 @@ struct FrameParams {
   std::vector<LightningEffect> lightning;
   std::vector<DripEffect> drip;
   std::vector<SmokeEffect> smoke;
+  bool mergeEffects = true;  // drips and smoke become part of the density
+  bool merges() const { return mergeEffects && hasGrid(GRID_DENSITY); }
 
   // Density / extra grids
   double edge = 1.0;  // voxels

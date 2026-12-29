@@ -12,7 +12,7 @@ std::vector<Drop> dropsAt(const Track<DripSettings>& track, int frame, int first
   if (!now.on || now.points <= 0) return out;
   // Without a part it has been dripping forever, so that the first frame already shows it.
   const double begin = now.part ? now.from : -1e300, finish = now.part ? now.to : 1e300;
-  if (now.part && frame < now.from) return out;
+  if (now.part && (frame < now.from || frame > now.to)) return out;
   auto rate = [](const DripSettings& s) { return 1 / std::max(s.every, 0.25); };
   // With a part: how strong the flow is, from 0 to 1 and back.
   auto flow = [&](double f) {
@@ -21,6 +21,9 @@ std::vector<Drop> dropsAt(const Track<DripSettings>& track, int frame, int first
     if (ease <= 0) return f >= begin && f <= finish ? 1.0 : 0.0;
     return smoothStep((f - begin + 1) / (ease + 1)) * smoothStep((finish - f + 1) / (ease + 1));
   };
+  // In the last frames of a part all of it runs dry, also what is falling, so that nothing is left after it.
+  double drying = 1;
+  if (const double ease = std::min(now.ease, (finish - begin) / 2); now.part && ease > 0) drying = std::sqrt(smoothStep((finish - frame + 1) / (ease + 1)));
   // How many drops a source has let go by a frame.
   auto gone = [&](double f) {
     if (!track.moves()) return (f - first) * rate(now);
@@ -73,7 +76,7 @@ std::vector<Drop> dropsAt(const Track<DripSettings>& track, int frame, int first
         const double fallen = s.speed * age + s.gravity * age * age / 2, left = 1 - s.dissolve * age;
         if (left > 0 && after <= 3.5 + now.extend) {
           Drop o = drop(s);
-          o.size = float(std::cbrt(flow(born))), o.fallen = float(fallen), o.above = float(std::min(after, fallen)), o.left = float(left);
+          o.size = float(std::cbrt(flow(born)) * drying), o.fallen = float(fallen), o.above = float(std::min(after, fallen)), o.left = float(left);
           o.narrow = float(std::clamp(std::sqrt((s.speed + 0.002) / (s.speed + 0.002 + s.gravity * age)), 0.35, 1.0));
           if (o.size > 0.05f) out.push_back(o);
           missed = 0;
@@ -207,16 +210,15 @@ void layOnto(Way& w, const Ground& ground, const DripSettings& s, double leaves,
 }
 }  // namespace
 
-void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const double lo[3], const double hi[3], bool markBox, bool half, int zipLevel, GridOutput& out, const Ground& ground) {
+void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const double lo[3], const double hi[3], Canvas3& out, const Ground& ground) {
   const Surroundings &surface = ground.now, &shape = ground.shape();  // the ways are found on the lasting shape
-  const double side = std::max({hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9}), voxel = side / std::clamp(s.detail, 32, 2048);
+  const double side = std::max({hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9}), voxel = out.voxel > 0 ? out.voxel : side / std::clamp(s.detail, 32, 2048);
   const int a = std::clamp(s.axis, 0, 2), b = (a + 1) % 3, c = (a + 2) % 3, sign = s.up ? 1 : -1;
   const double extra = std::max(0.0, s.extend) * side, end = sign > 0 ? hi[a] + extra : extra - lo[a];  // along the way down
   P3 g;
   g[a] = sign;
-  out.kind = GRID_DRIP;
   out.voxel = voxel;
-  SparseBlocks grid;
+  SparseBlocks& grid = out.blocks;
 
   struct Source {
     int number = 0;
@@ -345,7 +347,7 @@ void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const doub
       while (to < count - 1 && to - k < far && layers[size_t(to)].r > 0) to++;
       const P3 A = way.at[size_t(k)] * (1 / voxel), B = way.at[size_t(to)] * (1 / voxel), ab = B - A;
       const double l2 = std::max(dot(ab, ab), 1e-12), ra = thick(k) / voxel, rb = (layers[size_t(to)].r > 0 ? thick(to) : thick(k)) / voxel;
-      const double reach = std::max(ra, rb) * (1 + 1.1 * std::max(way.near[size_t(k)], way.near[size_t(to)])) + 2;
+      const double reach = std::max(ra, rb) * (1 + std::clamp(s.rough, 0.0, 1.0) + 1.1 * std::max(way.near[size_t(k)], way.near[size_t(to)])) + 2;
       int v0[3], v1[3];
       for (int i = 0; i < 3; i++) v0[i] = int(std::floor(std::min(A[i], B[i]) - reach)), v1[i] = int(std::ceil(std::max(A[i], B[i]) + reach));
       for (int x = v0[0]; x <= v1[0]; x++)
@@ -371,6 +373,28 @@ void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const doub
       k = to;
     }
 
+    // Bumps like those of the fractal. Each drop has its own, which fall along with it; between two drops theirs are mixed.
+    std::vector<std::pair<double, int64_t>> middles;
+    for (const Drop* o : q.drops)
+      if (o->index >= 0) middles.push_back({o->fallen * side, o->index});
+    std::sort(middles.begin(), middles.end());
+    std::vector<P3> along(static_cast<size_t>(count));
+    for (int64_t k = 0; k < count; k++) along[size_t(k)] = unit(way.at[size_t(std::min(k + 3, count - 1))] - way.at[size_t(std::max<int64_t>(k - 3, 0))]);
+    const double bump = std::max(s.grain, 0.05) * widest * 2, rough = std::clamp(s.rough, 0.0, 1.0);
+    // Several sizes of bumps, round outside and with creases between them, about from -1 to 1.
+    auto bumps = [&](const P3& p, int64_t drop) {
+      const double own = double(((drop % 512) + 512) % 512);
+      double sum = 0, all = 0, part = 1, size = bump;
+      P3 at = p;
+      for (int i = 0; i < 5 && size > 2.2 * voxel; i++, size *= 0.5, part *= 0.66) {
+        // Each size is turned another way, so that none of them line up.
+        at = {0.36 * at.x + 0.48 * at.y - 0.8 * at.z, -0.8 * at.x + 0.6 * at.y, 0.48 * at.x + 0.64 * at.y + 0.6 * at.z};
+        const double n = std::fabs(slopeNoise(at * (1 / size) + P3{own * 5.3, own * 3.1, own * 7.7}, noise + 40u + uint32_t(i)));
+        sum += part * (4.4 * n - 1), all += part * part;  // the noise is mostly near 0
+      }
+      return all > 0 ? std::clamp(sum / std::sqrt(all), -1.3, 1.3) : 0.0;
+    };
+
     // Filled where that is below 0. On the fractal the liquid runs out into its surface, without an edge.
     SparseBlocks::Blocks& mine = parts[size_t(n)];
     const double grain = 1 / std::max(widest * 0.55, 2.5 * voxel);
@@ -385,6 +409,23 @@ void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const doub
         if (const double soft = 1.1 * r * way.near[k]; soft > 0 && f > -voxel) {
           const double ground = std::max(surface.distance(w), 0.0) + 0.8 * voxel, h = std::max(soft - std::fabs(f - ground), 0.0) / soft;
           f = std::min(f, ground) - h * h * soft / 4;
+        }
+        if (const double high = rough * 0.6 * l.r; high > 0.2 * voxel && std::fabs(f) < 1.4 * high + voxel) {
+          const double u = double(k) * step;
+          const P3 place = w - way.at[k];
+          auto of = [&](size_t i) { return bumps(place + along[k] * (u - middles[i].first), middles[i].second); };
+          double b = 0;
+          if (middles.empty()) b = bumps(place + along[k] * u, 0);
+          else {
+            const size_t next = size_t(std::lower_bound(middles.begin(), middles.end(), std::pair<double, int64_t>{u, INT64_MIN}) - middles.begin());
+            if (next == 0) b = of(0);
+            else if (next == middles.size()) b = of(next - 1);
+            else {
+              const double t = smoothStep((u - middles[next - 1].first) / std::max(middles[next].first - middles[next - 1].first, 1e-12));
+              b = t <= 0.001 ? of(next - 1) : t >= 0.999 ? of(next) : of(next - 1) * (1 - t) + of(next) * t;
+            }
+          }
+          f -= high * b;
         }
         // Thinner than a voxel: the same width with less in it.
         const double fade = extra > 0 ? smoothStep((end - dot(w, g)) / (0.12 * extra + voxel)) : 1;
@@ -407,15 +448,10 @@ void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const doub
       else
         for (size_t i = 0; i < 512; i++) (*have)[i] = std::max((*have)[i], (*block)[i]);
     }
-  if (markBox) {
-    // What runs over the surface stands out of the fractal's box a little.
-    const double more = 0.6 * s.size * side;
-    double l[3], h[3];
-    for (int i = 0; i < 3; i++) l[i] = lo[i] - more, h[i] = hi[i] + more;
-    (sign > 0 ? h[a] : l[a]) = sign > 0 ? hi[a] + extra : lo[a] - extra;
-    grid.markBox(l, h, voxel);
-  }
-  grid.write(half, zipLevel, out);
+  // What runs over the surface stands out of the fractal's box a little.
+  const double more = 0.6 * s.size * side;
+  for (int i = 0; i < 3; i++) out.lo[i] = lo[i] - more, out.hi[i] = hi[i] + more;
+  (sign > 0 ? out.hi[a] : out.lo[a]) = sign > 0 ? hi[a] + extra : lo[a] - extra;
 }
 
 }  // namespace mb

@@ -53,6 +53,7 @@ const TABLE = [
   ["app", "run.estimateBake", "Estimate the bake", "Alt+E"],
   ["app", "run.mesh", "Export as a mesh…", "Shift+Alt+M"],
   ["app", "run.render", "Render", "Mod+Enter"],
+  ["app", "run.bakeRender", "Bake, then render", "Shift+Mod+Enter"],
   ["app", "run.renderHeadless", "Render headlessly"],
   ["app", "run.estimateRender", "Estimate the render", "Alt+R"],
   ["app", "run.stop", "Stop the running job", "Shift+Esc"],

@@ -91,7 +91,9 @@ class FrameSource {
   struct Drawn {
     mb::ParamSet params;
     std::unique_ptr<FrameSource> around, whole;  // whole: some frames of the animation, if `around` is only one of them
-    std::string grid;  // its name
+    std::string grid;    // its name
+    bool there = false;  // the volume has it already
+    bool together = false;  // smoke as thick as it is when it is part of the fractal
   };
   void openEffect(const std::string& json);
   std::shared_ptr<mb::FractalShape> shapeAt(int frame, const CancelFlag* c);  // of the volume around it

@@ -287,6 +287,7 @@ FrameSource::Place FrameSource::resolve(Place p, const CancelFlag* c, int depth)
 
 bool FrameSource::stored(int frame, SequenceEnd end, int& out) const {
   if (drawn_) {
+    if (drawn_->there) return out = frame, false;
     const mb::FrameParams p = drawn_->params.evaluate(frame);
     return out = frame, (!p.lightning.empty() && !p.lightning[0].flashes.empty()) || (!p.drip.empty() && !p.drip[0].drops.empty()) || (!p.smoke.empty() && !p.smoke[0].breaths.empty());
   }
@@ -333,7 +334,11 @@ BlobRef FrameSource::open(int f, const CancelFlag* c) {
     // One at a time works on the shape of a fractal; the others find it finished.
     static std::mutex drawing;
     const std::lock_guard<std::mutex> one(drawing);
-    return Blob::own(mb::effectsFile(drawn_->params.evaluate(f), *shapeAt(f, c)));
+    mb::FrameParams p = drawn_->params.evaluate(f);
+    if (drawn_->together)
+      for (mb::SmokeEffect& s : p.smoke)
+        for (mb::Breath& b : s.breaths) b.amount *= mb::kMergedSmoke;
+    return Blob::own(mb::effectsFile(p, *shapeAt(f, c)));
   }
   std::shared_ptr<ZipArchive> a;
   Place p;
@@ -381,12 +386,20 @@ void FrameSource::openEffect(const std::string& text) {
   if (j["fps"].isNumber()) set("fps", j["fps"].dump());
   for (const auto& [k, v] : j["settings"].members())
     if (isEffect(k) || k == "weights") set(k, v.isString() ? v.string() : v.dump());
+  set("merge_effects", "off");
   if (!drawn_->params.finalize(err)) throw Error("Effect: " + err);
   drawn_->around = std::make_unique<FrameSource>(j["around"].string());
   if (const std::string whole = j["whole"].string(""); !whole.empty()) try {
       drawn_->whole = std::make_unique<FrameSource>(whole);
     } catch (Error&) {}  // drafts come and go; without them each frame stands for itself
   frames = {drawn_->params.frameStart()};
+  drawn_->together = j["together"].boolean(false);
+  // Whether the volume has it already, as part of the fractal. Then there is nothing to draw.
+  if (const std::string name = j["name"].string(""); !name.empty()) {
+    FrameSource& around = *drawn_->around;
+    const VdbFile file(around.open(around.frames.front(), nullptr));
+    for (const VTGridInfo& g : file.grids) drawn_->there |= (" " + std::string(g.merged) + " ").find(" " + name + " ") != std::string::npos;
+  }
   const std::vector<std::string> names = mb::effectNames(drawn_->params.evaluate(frames[0]));
   drawn_->grid = names.empty() ? "effect" : names[0];
   summary = drawn_->grid, summary[0] = char(std::toupper(summary[0]));
@@ -403,7 +416,7 @@ static void boxOf(const VdbFile& file, double lo[3], double hi[3]) {
   if (i < 0) throw Error("The size of the volume with the effect is unknown.");
   const VTGridInfo& g = file.grids[size_t(i)];
   const Affine m = Affine::from(g.indexToWorld);
-  const double3 a = m.point(d3(g.bboxMin[0], g.bboxMin[1], g.bboxMin[2])), b = m.point(d3(g.bboxMax[0], g.bboxMax[1], g.bboxMax[2]));
+  const double3 a = m.point(d3(g.ownMin[0], g.ownMin[1], g.ownMin[2])), b = m.point(d3(g.ownMax[0], g.ownMax[1], g.ownMax[2]));
   for (int k = 0; k < 3; k++) lo[k] = std::min(a[k], b[k]), hi[k] = std::max(a[k], b[k]);
 }
 // Whether there is something at a point.
@@ -500,6 +513,7 @@ Json gridInfoJson(const std::vector<VTGridInfo>& grids) {
     j.set("name", g.name).set("type", g.type).set("class", g.gridClass).set("channels", g.channels).set("supported", g.supported != 0);
     if (!g.supported) j.set("message", g.message);
     j.set("voxels", g.activeVoxels);
+    if (g.merged[0]) j.set("merged", std::string(g.merged));
     if (g.hasBBox) {
       Json size = Json::array(), lo = Json::array();
       for (int i = 0; i < 3; i++) size.push(g.bboxMax[i] - g.bboxMin[i] + 1), lo.push(g.bboxMin[i]);

@@ -1,5 +1,5 @@
 // The path-traced live picture, its camera, and the handles drawn over it.
-import { effectsFor, hasFlow } from "./effects.js";
+import { effectsFor, hasFlow, mergedKey, mergedInBake, merges } from "./effects.js";
 import { isEffect } from "./effect_values.js";
 import { pref } from "./prefs.js";
 import { provide } from "./shortcuts.js";
@@ -70,7 +70,7 @@ export function toggleObjectKey(s) {
 }
 
 // ================================================================ the fractal's volume: baked, or a quick draft
-const NOT_CONTENT = new Set(["output", "threads", "memory_limit", "preflight", "report", "resume", "zip_every", "zip_every_gb", "zip_delete", "zip_repeats", "zip_level", "compression", "step", "weights"]);
+const NOT_CONTENT = new Set(["output", "threads", "memory_limit", "preflight", "report", "resume", "zip_every", "zip_every_gb", "zip_delete", "zip_repeats", "zip_level", "compression", "step", "weights", "merge_effects"]);
 export function fractalSettings() {
   const s = {};
   for (const [k, v] of Object.entries(F().settings)) if (v !== "" && v !== null) s[k] = v;
@@ -113,6 +113,7 @@ export function isBaked() {
   const b = F().baked;
   if (usesOwn()) return true;
   if (!b || !b.path || !b.key) return false;
+  if (b.merged && b.merged !== mergedKey()) return false;  // drips or smoke that are part of the files have changed
   let was = "";
   try { was = hidePaths(JSON.parse(b.key)); } catch { return false; }
   const now = contentKey();
@@ -343,7 +344,8 @@ export function liveScene(final) {
   for (const v of s.volumes) if (v.id === "fractal") v.path = (final ? isBaked() : showsBaked()) ? F().baked.path : S.draft.path;
   s.volumes = s.volumes.filter(v => v.path);
   s.lightning = effectsFor(final);
-  if (s.lightning && !(final ? isBaked() : showsBaked())) s.lightning.whole = wholePath();
+  if (s.lightning && !(final ? isBaked() : showsBaked())) s.lightning.whole = wholePath(), s.lightning.together = merges();
+  else if (s.lightning) s.lightning.merged = mergedInBake();
   if (final) return s;
   // The program finds a moved object by a keyframe at this frame.
   for (const o of [...s.volumes, ...s.lights, s.camera]) {

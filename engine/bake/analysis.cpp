@@ -201,6 +201,7 @@ struct TrialResult {
   bool ok = false;
   double seconds = 0, iterations = 0;
   double effectSeconds = 0, effectBytes = 0;  // these have voxels of their own, so they don't grow with the volume
+  double mergedBytes = 0, mergedLeaves = 0;   // but drips and smoke that become part of the fractal do
   std::vector<double> leaves, tiles, active, bufBytes, nodes4;
 };
 
@@ -236,9 +237,15 @@ TrialResult runTrial(ThreadPool& pool, const FrameParams& fp, const VolumeGeomet
   if (effects) {
     const size_t own = grids.size();
     const double t1 = nowSeconds();
-    addEffects(fp, g, fp.half, fp.zip ? fp.zipLevel : 0, grids);
+    MergeRoom room;
+    room.apart = true;
+    if (!addEffects(fp, g, grids, err, room)) return tr;
     tr.effectSeconds = grids.size() > own ? nowSeconds() - t1 : 0;
-    for (size_t i = own; i < grids.size(); ++i) tr.effectBytes += double(grids[i].buffers.size()) + double(grids[i].stats.leaves) * 64;
+    for (size_t i = own; i < grids.size(); ++i) {
+      const double bytes = double(grids[i].buffers.size()) + double(grids[i].stats.leaves) * 64;
+      if (grids[i].kind == GRID_DENSITY) tr.mergedBytes += bytes, tr.mergedLeaves += double(grids[i].stats.leaves);
+      else tr.effectBytes += bytes;
+    }
   }
   tr.ok = true;
   return tr;
@@ -340,7 +347,16 @@ Estimate estimateFrame(ThreadPool& pool, const FrameParams& fp, const VolumeGeom
   // Plus writing the file and the fixed per-frame setup.
   est.fileBytes += c.effectBytes;
   est.effectSeconds = c.effectSeconds;
-  est.seconds = est.iterations / std::max(1.0, rate) + est.fileBytes / 2e9 + 0.01 + c.effectSeconds;
+  if (c.mergedLeaves > 0) {
+    // Smoke fills the space it is in, drops have more of a surface.
+    const double grows = std::pow(s, fp.smoke.empty() ? 2.5 : 2.9);
+    est.fileBytes += c.mergedBytes * grows;
+    if (!est.gridBytes.empty()) est.gridBytes[0] += c.mergedBytes * grows;
+    est.effectSeconds *= std::pow(s, 2.3);
+    blender += double(openvdbMemoryBytes(uint64_t(c.mergedLeaves * grows), 1, 1));
+    est.leaves += c.mergedLeaves * grows, est.activeVoxels += c.mergedLeaves * grows * 400;
+  }
+  est.seconds = est.iterations / std::max(1.0, rate) + est.fileBytes / 2e9 + 0.01 + est.effectSeconds;
   // Leaf data stays in RAM (4 MB chunks) until it is copied into the file,
   // up to memory_limit; beyond that it goes to a temporary file.
   const double inFlight = std::min(est.fileBytes, fp.memoryLimitGB * 1e9) + double(G) * 4e6;

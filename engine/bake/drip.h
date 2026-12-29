@@ -22,9 +22,10 @@ struct DripSettings {
   double extend = 0.8;      // how much longer the box gets
   double wobble = 0.3;
   double density = 1;
+  double rough = 0.45, grain = 0.45;  // bumps on the liquid, and how large they are in widths of a drop
   bool part = false;        // only from frame `from` to `to`
   int from = 0, to = 0;
-  double ease = 12;         // with a part: frames in which it swells at the beginning, and dries up before the end
+  double ease = 12;         // with a part: its first frames, in which it swells, and its last, in which it dries up
   int seed = 1, detail = 256;
   Weights weights;          // where it comes from, instead of `spread`
   bool operator==(const DripSettings&) const = default;
@@ -50,8 +51,7 @@ struct DripEffect {
 
 std::vector<Drop> dropsAt(const Track<DripSettings>& s, int frame, int first, int last);
 
-// Draws them into a grid of its own, below the fractal's box (in the units of the file) and in it.
-void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const double lo[3], const double hi[3], bool markBox,
-               bool half, int zipLevel, GridOutput& out, const Ground& ground);
+// Draws them below the fractal's box (in the units of the file) and in it.
+void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const double lo[3], const double hi[3], Canvas3& out, const Ground& ground);
 
 }  // namespace mb

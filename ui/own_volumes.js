@@ -32,11 +32,11 @@ export async function useVolumes(at) {
     const info = await api("volume", { path: at });
     if (!(await mayReplace())) return false;
     if (!fractalVolume()) await addFractal();
-    const grids = info.grids.map(g => g.name), effects = grids.filter(g => effectOf(g) && !effectOf(g).key), f = info.frames;
+    const grids = info.grids.map(g => g.name), effects = grids.filter(g => effectOf(g) && !effectOf(g).key), merged = info.grids.flatMap(g => (g.merged || "").split(" ").filter(Boolean)), named = l => JSON.stringify([l.map(g => [g, "on"]), 0]), f = info.frames;
     frameSoon();
     if (isBaked() && !usesOwn()) earlier = { project: S.project, baked: F().baked };
     edit(null, () => {
-      F().baked = { path: at, own: true, animated: info.sequence, first: f.first, last: f.last, count: f.count, grids, standard: !!info.own, ...(effects.length ? { lightning: JSON.stringify([effects.map(g => [g, "on"]), 0]) } : {}) };
+      F().baked = { path: at, own: true, animated: info.sequence, first: f.first, last: f.last, count: f.count, grids, standard: !!info.own, ...(effects.length ? { lightning: named(effects) } : {}), ...(merged.length ? { merged: named(merged) } : {}) };
       if (info.sequence && T().end <= T().start) { T().start = f.first; T().end = f.last; if (info.fps) T().fps = cleanRate(info.fps); }
     }, true);
     if (offRange()) toast(`The volumes are frames ${f.first} to ${f.last}. The timeline is ${T().start} to ${T().end}.`, "", ["Fit the timeline", fitTimeline]);

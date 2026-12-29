@@ -12,7 +12,7 @@ import { addFractal, addVolume } from "./page_scene.js";
 import { useVolumes } from "./own_volumes.js";
 import { importCube, applyCube, importMesh, renewMesh } from "./page_fractal.js";
 import { SPEC, A, T } from "./channels.js";
-import { hasEffects, effectsKey } from "./effects.js";
+import { hasEffects, effectsKey, mergedKey } from "./effects.js";
 import { cleanRate } from "./time.js";
 import { codeShown } from "./code.js";
 import { openFind } from "./find.js";
@@ -145,6 +145,7 @@ export async function projectToBake(path) {
   const [a, b] = [T().start, Math.max(T().start, T().end)];
   doc.fractal.baked = { path: "", key: contentKey(), animated: true, first: a, last: b };
   if (hasEffects()) doc.fractal.baked.lightning = effectsKey();
+  if (mergedKey()) doc.fractal.baked.merged = mergedKey();
   return { path, doc: withView(doc), what: packing(), thumbnail: thumbnail() };
 }
 on("save-quietly", () => { if (S.path && S.dirty) save(); });

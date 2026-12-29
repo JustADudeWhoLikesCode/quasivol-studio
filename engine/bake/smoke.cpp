@@ -39,14 +39,13 @@ std::vector<Breath> breathsAt(const Track<SmokeSettings>& track, int frame, int 
   return out;
 }
 
-void drawSmoke(const SmokeSettings& s, const std::vector<Breath>& breaths, const double lo[3], const double hi[3], bool markBox, bool half, int zipLevel, GridOutput& out, const Ground& ground) {
+void drawSmoke(const SmokeSettings& s, const std::vector<Breath>& breaths, const double lo[3], const double hi[3], Canvas3& out, const Ground& ground) {
   const Surroundings &surface = ground.now, &shape = ground.shape();  // the places are found on the lasting shape
-  const double side = std::max({hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9}), voxel = side / std::clamp(s.detail, 32, 1024), extra = std::max(0.0, s.extend) * side;
-  out.kind = GRID_SMOKE;
+  const double side = std::max({hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9}), voxel = out.voxel > 0 ? out.voxel : side / std::clamp(s.detail, 32, 1024), extra = std::max(0.0, s.extend) * side;
   out.voxel = voxel;
-  double l[3], h[3];
+  double *l = out.lo, *h = out.hi;
   for (int a = 0; a < 3; a++) l[a] = lo[a] - extra, h[a] = hi[a] + extra;
-  SparseBlocks grid;
+  SparseBlocks& grid = out.blocks;
 
   struct Puff {
     P3 at;        // in voxels
@@ -144,8 +143,6 @@ void drawSmoke(const SmokeSettings& s, const std::vector<Breath>& breaths, const
   });
   // Bricks don't share blocks.
   for (auto& part : parts) grid.blocks.merge(part);
-  if (markBox) grid.markBox(l, h, voxel);
-  grid.write(half, zipLevel, out);
 }
 
 }  // namespace mb

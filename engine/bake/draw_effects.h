@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "builder.h"
+#include "merge.h"
 #include "params.h"
 #include "threadpool.h"
 
@@ -39,7 +40,8 @@ class FractalShape {
 };
 
 // Adds a grid for every effect. markBox keeps the corners of its box, so that all frames of a file cover the same space.
-void drawEffects(const FrameParams& p, FractalShape& shape, bool markBox, bool half, int zipLevel, std::vector<GridOutput>& grids);
+// merge: drips and smoke go there instead.
+void drawEffects(const FrameParams& p, FractalShape& shape, bool markBox, bool half, int zipLevel, std::vector<GridOutput>& grids, MergeInput* merge = nullptr);
 // The same for a volume that was just built, whose first grid is the fractal.
 // `shapes` keeps what it has found out about the animation from one frame to the next.
 class ShapesOfBake {
@@ -55,8 +57,16 @@ class ShapesOfBake {
   const VolumeGeometry geo_;
   std::map<std::pair<int, int>, std::shared_ptr<const LastingShape>> found_;
 };
-void addEffects(const FrameParams& p, const VolumeGeometry& geo, bool half, int zipLevel, std::vector<GridOutput>& grids, ShapesOfBake* shapes = nullptr);
-std::vector<std::string> effectNames(const FrameParams& p);  // of the grids, in their order
+// Drips and smoke become part of the density, or grids of their own (see merge_effects). For the first, the density is written
+// again, for which this says how much memory it may use and where a temporary file can go.
+struct MergeRoom {
+  uint64_t memoryLimit = 2000000000ull;
+  std::string dir, prefix;
+  bool apart = false;  // for an estimate: a grid with only the effects, whose sizes count
+};
+bool addEffects(const FrameParams& p, const VolumeGeometry& geo, std::vector<GridOutput>& grids, std::string& err, const MergeRoom& room, ShapesOfBake* shapes = nullptr);
+std::vector<std::string> effectNames(const FrameParams& p);  // of their own grids, in their order
+std::string mergedNames(const FrameParams& p);               // of those that are part of the density, with spaces between them
 
 // The same as a small VDB file in memory.
 std::vector<uint8_t> effectsFile(const FrameParams& p, FractalShape& shape);

@@ -32,6 +32,8 @@ export const EFFECTS = {
     gravity: { label: "Gets faster by", unit: "per frame", min: 0, max: 0.005, step: 0.0001, limits: [0, 0.1], hint: "How much speed a drop gains in every frame, as if by gravity. 0 lets it sink evenly." },
     dissolve: { label: "Dissolves by", unit: "per frame", min: 0, max: 0.1, step: 0.001, limits: [0, 1], off: "0", first: "0.012", hint: "The part of a drop that turns into air in every frame: 0.02 means gone after 50 frames. Off never dissolves them." },
     extend: { label: "Longer box", min: 0, max: 3, step: 0.05, limits: [0, 10], hint: "Makes room for the drops on the side they fall to. 1 adds the volume's longest side once more. Drops fade before its end." },
+    rough: { label: "Rough surface", min: 0, max: 1, step: 0.01, limits: [0, 1], off: "0", first: "0.45", hint: "Bumps on the drops, so that they look like the fractal they come from. Off makes them smooth." },
+    grain: { label: "Size of the bumps", min: 0.1, max: 2, step: 0.05, limits: [0.05, 4], adv: true, hint: "How large the largest bumps are, in widths of a drop. There are finer ones on them." },
     wobble: { label: "Winding way", min: 0, max: 1, step: 0.01, limits: [0, 3], adv: true, off: "0", first: "0.3", hint: "How much the way down bends from side to side. Off lets the drops fall straight." },
     density: { label: "Thickness of the drops", min: 0, max: 3, step: 0.05, limits: [0, 100], adv: true, hint: "How dense the drops are. 1 is as dense as the fractal itself." },
   } },

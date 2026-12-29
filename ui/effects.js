@@ -24,12 +24,23 @@ const settings = now => {
 };
 // What the effects in a baked file look like, to see later whether they still do. Colors aren't in the file.
 export const effectsKey = () => hasEffects() ? JSON.stringify([Object.entries(settings()).filter(([k]) => !k.endsWith("_color")).map(([k, v]) => [k, k === "weights" ? fingerprint(v) : v]).sort(), isAnim() ? [T().start, T().end] : 0]) : "";
-// The grids of the effects that are in the baked files.
-const inBake = () => { try { return JSON.parse(F().baked.lightning)[0].filter(([k, v]) => v === "on" && !effectOf(k)?.key).map(([k]) => k); } catch { return []; } };
+// Drips and smoke become part of the fractal's density in a bake, unless that is switched off.
+export const merges = () => /^(true|on|1)$/.test(String(get("merge_effects"))) && /density|all/.test(get("grids"));
+// What decides how they look there, to know when they have to be baked again. "": none are.
+export function mergedKey() {
+  if (!merges() || !hasFlow()) return "";
+  const own = Object.entries(settings()).filter(([k]) => ["drip", "smoke"].includes(effectOf(k)?.kind) && !k.endsWith("_color")), painted = own.some(([k]) => k.endsWith("_weights"));
+  return JSON.stringify([[...own, ...(painted ? [["weights", fingerprint(weightText())]] : [])].sort(), isAnim() ? [T().start, T().end] : 0]);
+}
+// The effects that a note about a bake names.
+const namesIn = key => { try { return JSON.parse(key)[0].filter(([k, v]) => v === "on" && effectOf(k) && !effectOf(k).key).map(([k]) => k); } catch { return []; } };
+export const mergedInBake = () => namesIn(F().baked?.merged);
+// Those with a grid of their own in the baked files.
+const inBake = () => namesIn(F().baked?.lightning).filter(k => !mergedInBake().includes(k));
 // For the engine and for Blender and Maya. The first draws the effects, the others need them baked.
 export const effectsFor = final => hasEffects() ? { settings: settings(!final), frames: `${T().start}-${Math.max(T().start, T().end)}`, fps: T().fps, baked: inBake() } : undefined;
 // Of volumes that the person chose, only the names of the grids are known.
-export const effectsChanged = () => hasEffects() && !!F().baked?.path && (F().baked.own ? KINDS.some(k => used(k).some(n => !F().baked.grids?.includes(prefix(k, n)))) : (F().baked.lightning || "") !== effectsKey());
+export const effectsChanged = () => hasEffects() && !!F().baked?.path && (F().baked.own ? KINDS.some(k => used(k).some(n => !F().baked.grids?.includes(prefix(k, n)) && !mergedInBake().includes(prefix(k, n)))) : (F().baked.lightning || "") !== effectsKey());
 
 // ---------- the stack ----------
 const take = (kind, n) => own(kind, n).map(k => [k.slice(prefix(kind, n).length), F().settings[k], structuredClone(C()[k])]);
@@ -60,7 +71,7 @@ function panel(kind, n, defaults) {
   const row = channelRow(defaults), value = (key, more) => row(name(key), more), on = () => !!get(prefix(kind, n));
   const scene = () => [T().start, Math.max(T().start, T().end)], range = () => part(kind, n) || scene(), still = () => T().end <= T().start;
   const end = i => ({ names: "settings." + name("frames"), get: () => range()[i], set: v => edit("p" + name("frames"), () => { const r = [...range()]; r[i] = v; if (r[1] < r[0]) r[1 - i] = v; put(name("frames"), r.join("-")); }) });
-  const tint = label => color({ label, ...P("color"), get: () => String(get(name("color"))).trim().split(/[\s,]+/).map(Number), set: v => edit("p" + name("color"), () => put(name("color"), v.map(x => +x.toFixed(4)).join(" "))) });
+  const tint = (label, more) => color({ label, ...more, ...P("color"), get: () => String(get(name("color"))).trim().split(/[\s,]+/).map(Number), set: v => edit("p" + name("color"), () => put(name("color"), v.map(x => +x.toFixed(4)).join(" "))) });
   const when = [
     !defaults && buttons([{ label: "Use 120 frames", do: () => edit(null, () => { T().end = T().start + 119; }) }], { when: still }),
     !defaults && check({ label: "Only in a part", when: () => !still() || !!part(kind, n), names: "settings." + name("frames"), get: () => !!part(kind, n), set: v => edit(null, () => put(name("frames"), v ? scene().join("-") : "")) }),
@@ -98,14 +109,14 @@ function panel(kind, n, defaults) {
       !defaults && note("Give the scene more frames to see it drip.", { when: still }), !defaults && note("Press Space to see it drip.", { when: () => !still() && on() }),
       ...when, ...source,
       select({ label: "Drips towards", options: [["-z", "Down"], ["+z", "Up"], ["-x", "Left (−X)"], ["+x", "Right (+X)"], ["-y", "Front (−Y)"], ["+y", "Back (+Y)"]], ...P("axis") }),
-      value("points"), value("spread", { off: painted }), ...["run", "size", "vary", "every", "stream", "speed", "gravity", "dissolve", "extend", "wobble", "density"].map(k => value(k)),
+      value("points"), value("spread", { off: painted }), ...["run", "size", "vary", "every", "stream", "speed", "gravity", "dissolve", "rough", "grain", "extend", "wobble", "density"].map(k => value(k)),
       number({ label: "Arrangement of drops", min: 1, slider: false, step: 1, whole: true, hardMax: 1e6, ...P("seed") }),
       number({ label: "Detail of the drops", min: 32, max: 1024, step: 16, whole: true, hardMax: 1024, unit: "voxels", adv: true, ...P("detail") }),
     ],
     smoke: () => [
       !defaults && note("Give the scene more frames to see it move.", { when: still }), !defaults && note("Press Space to see it move.", { when: () => !still() && on() }),
       ...when, ...source,
-      ...["sources", "size", "amount"].map(k => value(k)), tint("Smoke color"),
+      ...["sources", "size", "amount"].map(k => value(k)), tint("Smoke color", { when: () => !merges() }), note("It takes the colors of the fractal, because it is merged into it.", { when: merges }),
       ...["speed", "rise", "growth", "dissolve", "extend", "noise", "grain"].map(k => value(k)),
       number({ label: "Arrangement of smoke", min: 1, slider: false, step: 1, whole: true, hardMax: 1e6, ...P("seed") }),
       number({ label: "Detail of the smoke", min: 32, max: 384, step: 16, whole: true, hardMax: 512, unit: "voxels", adv: true, ...P("detail") }),

@@ -15,6 +15,13 @@
 namespace mb {
 
 struct GridOutput;
+class SparseBlocks;
+// Where an effect is drawn.
+struct Canvas3 {
+  SparseBlocks& blocks;
+  double voxel = 0;               // the size of the voxels. 0: that of its own setting, which is put here
+  double lo[3] = {}, hi[3] = {};  // the box it stays in, filled in by the effect
+};
 
 constexpr int kMostEffects = 12;  // of each kind
 
@@ -60,6 +67,7 @@ inline P3 cross(const P3& a, const P3& b) { return {a.y * b.z - a.z * b.y, a.z *
 
 double smoothNoise(const P3& p, uint32_t seed);  // 0 to 1, one bump per unit
 double cloudNoise(const P3& p, uint32_t seed);   // the same with finer bumps on it
+double slopeNoise(const P3& p, uint32_t seed);   // about -1 to 1 around 0, without the boxes that show in the first
 inline double smoothStep(double x) { return x = std::clamp(x, 0.0, 1.0), x * x * (3 - 2 * x); }
 
 // Calls f(0) ... f(n - 1) on all cores.
@@ -183,6 +191,7 @@ class SparseBlocks {
   // Keeps the voxels at the corners of a box, so that every frame of a file covers the same space.
   void markBox(const double lo[3], const double hi[3], double voxel);
   void write(bool half, int zipLevel, GridOutput& out) const;
+  const std::vector<std::array<int, 3>>& marks() const { return marks_; }
 
  private:
   std::vector<std::array<int, 3>> marks_;

@@ -147,6 +147,34 @@ bool SpillStream::copyTo(const std::function<bool(const void*, size_t)>& out, st
   return true;
 }
 
+bool SpillStream::Reader::read(uint8_t* to, size_t n, std::string& err) {
+  while (n > 0) {
+    if (at_ < s_.onDisk_) {
+      if (used_ == part_.size()) {
+        if (at_ == 0 && px::seek(s_.fd_, 0) < 0) return err = std::string("seek in temp file failed: ") + std::strerror(errno), false;
+        part_.resize(size_t(std::min<uint64_t>(4u << 20, s_.onDisk_ - at_)));
+        used_ = 0;
+        for (size_t have = 0; have < part_.size();) {
+          const ssize_t r = px::read(s_.fd_, part_.data() + have, part_.size() - have);
+          if (r < 0 && errno == EINTR) continue;
+          if (r <= 0) return err = r < 0 ? std::string("reading temp file failed: ") + std::strerror(errno) : "temp file ended early", false;
+          have += size_t(r);
+        }
+      }
+      const size_t take = std::min(n, part_.size() - used_);
+      std::memcpy(to, part_.data() + used_, take);
+      used_ += take, at_ += take, to += take, n -= take;
+      continue;
+    }
+    const uint64_t i = at_ - s_.onDisk_;
+    if (i >= s_.memBytes_) return err = "the blocks of the volume end early", false;
+    const size_t in = size_t(i % kChunk), take = size_t(std::min<uint64_t>({uint64_t(n), uint64_t(kChunk - in), s_.memBytes_ - i}));
+    std::memcpy(to, s_.chunks_[size_t(i / kChunk)].get() + in, take);
+    at_ += take, to += take, n -= take;
+  }
+  return true;
+}
+
 void SpillStream::release() {
   if (fd_ >= 0) {
     px::close(fd_);

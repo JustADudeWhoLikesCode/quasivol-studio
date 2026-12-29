@@ -7,7 +7,7 @@ import { F, T, GRIDS, get, put, isAnim, isMoving, CHANS, anyMoves, meshMoves, se
 import { fractalSettings, contentKey, isBaked, usesOwn, retryDraft } from "./viewport.js";
 import { P, channelRow } from "./page_fractal.js";
 import { askKernel } from "./formula.js";
-import { effectsKey, effectsChanged, effectPanels, effectAdd } from "./effects.js";
+import { effectsKey, effectsChanged, effectPanels, effectAdd, mergedKey, mergedInBake, hasFlow } from "./effects.js";
 import { projectPlace, projectToBake } from "./files.js";
 import { jobBoxes } from "./jobs.js";
 import { costBar } from "./costs.js";
@@ -55,7 +55,7 @@ export async function bake({ estimate, then, headless } = {}) {
     const settings = fractalSettings();
     settings.output = estimate ? "" : outputPath();
     if (estimate) { delete settings.output; settings.preflight = true; settings.output = (packs() ? S.path && S.path + "_####.vdb" : outputPath()) || S.hello.data + "/work/estimate" + (isAnim() ? "_####" : "") + ".vdb"; }
-    const [a, b] = [T().start, Math.max(T().start, T().end)], body = { settings, estimate, title: estimate ? "Estimating the bake" : `Baking ${baseName(settings.output)}`, info: { key: contentKey(), path: settings.output, animated: isAnim(), first: a, last: b, project: S.project, then, of: settingsKey(), lightning: effectsKey() } };
+    const [a, b] = [T().start, Math.max(T().start, T().end)], body = { settings, estimate, title: estimate ? "Estimating the bake" : `Baking ${baseName(settings.output)}`, info: { key: contentKey(), path: settings.output, animated: isAnim(), first: a, last: b, project: S.project, then, of: settingsKey(), lightning: effectsKey(), merged: mergedKey() } };
     if (into) Object.assign(body, { title: `Baking into ${baseName(into)}`, pack: await projectToBake(into) });
     if (headless) Object.assign(body, { headless: true, terminal: pref("terminal"), project: S.path });
     const at = into && { project: S.project, doc: snapshot() };
@@ -73,6 +73,7 @@ on("job-end", j => {
   if (j.kind === "bake" && j.state === "done" && j.info.project === S.project) {
     const done = j.result.done || {}, baked = { path: into ? "" : done.path || j.info.path, key: j.info.key, animated: j.info.animated, first: j.info.first, last: j.info.last, of: fingerprint(j.info.of) };
     if (j.info.lightning) baked.lightning = j.info.lightning;
+    if (j.info.merged) baked.merged = j.info.merged;
     quietly(() => { F().baked = baked; });
     // The bake has saved the project too, as it was when it began.
     const at = begun.get(j.id) || (j.info.headless && into && { project: S.project, doc: snapshot() });
@@ -140,7 +141,10 @@ export function bakePanels(defaults) {
       !defaults && buttons([{ label: "Copy as a command", do: async () => { const q = s => /^[\w./:=#,+-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'", s = fractalSettings(); if (outputPath()) s.output = outputPath(); await navigator.clipboard.writeText("quasivol bake " + Object.entries(s).map(([k, v]) => q(`--${k}=${v === true ? "on" : v === false ? "off" : v}`)).join(" ")); toast("Copied."); } }], { adv: true }),
     ]),
     !defaults && ownPanel(),
-    new Panel("In-House Effects", [], { inside: effectPanels(defaults), after: defaults ? null : effectAdd() }),
+    new Panel("In-House Effects", [
+      check({ label: "Merge drips and smoke into the fractal", ...P("merge_effects") }),
+      !defaults && note("Drips or smoke are part of these volumes. Bake again to change them.", { when: () => usesOwn() && hasFlow() && mergedInBake().length > 0 }),
+    ], { inside: effectPanels(defaults), after: defaults ? null : effectAdd() }),
     new Panel("Volume", [
       number(size), channel("edge"), grids,
       channel("density_scale"), channel("glow_radius", { off: () => !/glow|all/.test(get("grids")) }),

@@ -315,6 +315,11 @@ bool writeGrids(Target& out, std::vector<GridOutput>& grids, const VolumeGeometr
     meta["mandelbulb_rotation_x"] = metaPod<double>("double", fp.rotX);
     meta["mandelbulb_rotation_y"] = metaPod<double>("double", fp.rotY);
     meta["mandelbulb_rotation_z"] = metaPod<double>("double", fp.rotZ);
+    if (!g.merged.empty()) {
+      meta["quasivol_merged"] = metaString(g.merged);
+      meta["quasivol_own_min"] = metaVec3i(g.ownMin);
+      meta["quasivol_own_max"] = metaVec3i(g.ownMax);
+    }
     writeMeta(w, meta);
 
     // math::Transform with a UniformScaleTranslateMap (ScaleTranslateMap layout).

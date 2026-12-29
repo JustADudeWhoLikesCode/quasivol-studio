@@ -316,6 +316,8 @@ struct Grid {
   double m[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
   double baked[3] = {0, 0, 0};
   bool ownFile = false;
+  std::string merged;
+  int32_t ownMin[3] = {0, 0, 0}, ownMax[3] = {0, 0, 0};
 };
 
 // One compressed block of values (node table or leaf).
@@ -527,12 +529,15 @@ void readMeta(Cursor& c, Grid& g) {
       if (k == "class") g.gridClass = s;
       if (k == "creator") g.ownFile = s.rfind("QuasiVol Studio", 0) == 0 || s.rfind("BulbC++", 0) == 0;
       if (k == "name" && g.name.empty()) g.name = s;
+      if (k == "quasivol_merged") g.merged = s;
     } else if (t == "int64" && len == 8) {
       if (k == "file_voxel_count") memcpy(&g.activeVoxels, v, 8);
       if (k == "file_mem_bytes") memcpy(&g.memBytes, v, 8);
     } else if (t == "vec3i" && len == 12) {
       if (k == "file_bbox_min") memcpy(g.bmin, v, 12), g.hasBBox = true;
       if (k == "file_bbox_max") memcpy(g.bmax, v, 12);
+      if (k == "quasivol_own_min") memcpy(g.ownMin, v, 12);
+      if (k == "quasivol_own_max") memcpy(g.ownMax, v, 12);
     } else if (t == "double" && len == 8 && k.rfind("mandelbulb_rotation_", 0) == 0 && k.size() == 21) {
       int axis = k[20] - 'x';
       double a;
@@ -700,6 +705,10 @@ void vt_vdb_grid_info(const VTFile* f, int32_t i, VTGridInfo* o) {
   memcpy(o->indexToWorld, g.m, sizeof g.m);
   memcpy(o->bakedRotation, g.baked, sizeof g.baked);
   o->ownFile = g.ownFile;
+  snprintf(o->merged, sizeof o->merged, "%s", g.merged.c_str());
+  const bool apart = !g.merged.empty() && g.ownMin[0] <= g.ownMax[0] && g.ownMin[1] <= g.ownMax[1] && g.ownMin[2] <= g.ownMax[2];
+  memcpy(o->ownMin, apart ? g.ownMin : g.bmin, 12);
+  memcpy(o->ownMax, apart ? g.ownMax : g.bmax, 12);
 }
 
 int32_t vt_grid_load(const VTFile* f, int32_t gi, int32_t channel, int32_t precision, size_t budget,

@@ -174,9 +174,10 @@ const std::vector<ParamSpec> kSpecs = {
     {"lightning_detail", "", PType::Integer, false, "256", "", "Lightning", "Voxels of the lightning grid along the longest side. It has its own voxels, so it stays small in large bakes."},
 
     {"weights", "", PType::Text, false, "", "", "Effects", "Weights painted on the fractal in the app, for the effects. Each has a name; NAME_weights chooses one."},
+    {"merge_effects", "", PType::Bool, false, "on", "", "Effects", "Drips and smoke become part of the fractal's density, so that every program shows them. Smoke makes the file larger. Off: grids of their own, named drip and smoke."},
 
     // ---------------------------------------------------------------- Drip
-    {"drip", "", PType::Bool, false, "off", "", "Drip", "The fractal melts and drips along an axis. Stored as a grid named drip."},
+    {"drip", "", PType::Bool, false, "off", "", "Drip", "The fractal melts and drips along an axis. Part of the density, or a grid named drip (see merge_effects)."},
     {"drip_axis", "", PType::Choice, false, "-z", "-z|+z|-x|+x|-y|+y", "Drip", "Where to. -z is down."},
     {"drip_points", "", PType::Number, true, "12", "", "Drip", "How many places it drips from. With a fraction the last one is growing."},
     {"drip_spread", "", PType::Number, true, "1", "", "Drip", "0: all from the lowest point. 1: from everywhere on that side."},
@@ -189,9 +190,11 @@ const std::vector<ParamSpec> kSpecs = {
     {"drip_dissolve", "", PType::Number, true, "0.012", "", "Drip", "The part of a drop that dissolves in every frame. 0.02: gone after 50 frames. 0: never."},
     {"drip_extend", "", PType::Number, true, "0.8", "", "Drip", "How much longer the box gets on that side, for the drops to fall into. 1: once more the volume's longest side."},
     {"drip_wobble", "", PType::Number, true, "0.3", "", "Drip", "How much the way down bends. 0: straight."},
+    {"drip_rough", "", PType::Number, true, "0.45", "", "Drip", "Bumps on the liquid, so that it looks like the fractal it comes from. 0: smooth, 1: very rough."},
+    {"drip_grain", "", PType::Number, true, "0.45", "", "Drip", "Size of the largest bumps, in widths of a drop. There are finer ones on them."},
     {"drip_density", "", PType::Number, true, "1", "", "Drip", "How thick the drops are. The inside of the fractal has 1."},
-    {"drip_frames", "", PType::Text, false, "", "", "Drip", "The part of the animation in which drops leave, such as 20-60. Empty: always."},
-    {"drip_ease", "", PType::Number, false, "12", "", "Drip", "With drip_frames: over how many frames the dripping swells at its beginning and dries up before its end. 0: at once."},
+    {"drip_frames", "", PType::Text, false, "", "", "Drip", "The part of the animation in which it drips, such as 20-60. Nothing is left of it after that. Empty: always."},
+    {"drip_ease", "", PType::Number, false, "12", "", "Drip", "With drip_frames: over how many of its first frames the dripping swells, and over how many of its last ones it dries up. 0: at once."},
     {"drip_run", "", PType::Number, true, "0.2", "", "Drip", "How far the liquid runs down along the surface before it falls, as a part of the volume's longest side. With painted weights it runs from there until it hangs over."},
     {"drip_weights", "", PType::Text, false, "", "", "Drip", "Name of painted weights (see weights). It then drips from where the fractal is painted."},
     {"drip_weights_invert", "", PType::Bool, false, "off", "", "Drip", "Drips from where nothing is painted instead."},
@@ -199,7 +202,7 @@ const std::vector<ParamSpec> kSpecs = {
     {"drip_detail", "", PType::Integer, false, "256", "", "Drip", "Voxels of the drip grid along the volume's longest side. It has its own voxels."},
 
     // ---------------------------------------------------------------- Smoke
-    {"smoke", "", PType::Bool, false, "off", "", "Smoke", "Smoke leaves the surface of the fractal, straight outwards. Stored as a grid named smoke."},
+    {"smoke", "", PType::Bool, false, "off", "", "Smoke", "Smoke leaves the surface of the fractal, straight outwards. Part of the density, or a grid named smoke (see merge_effects)."},
     {"smoke_sources", "", PType::Number, true, "60", "", "Smoke", "How many places on the surface it comes from. With a fraction the last one is growing."},
     {"smoke_size", "", PType::Number, true, "0.07", "", "Smoke", "Width of the smoke where it leaves, as a part of the volume's longest side."},
     {"smoke_amount", "", PType::Number, true, "1", "", "Smoke", "How thick the smoke is."},
@@ -795,7 +798,7 @@ struct Range { const char* name; double lo, hi; };
 const std::vector<Range> kRanges[] = {
     {{"min", 0, 1e4}, {"max", 0, 1e4}, {"rate", 0, 100}, {"linger", 0, 1e4}, {"point_size", 0.001, 1}, {"breaks", 1, 200}, {"branches", 0, 60}, {"straightness", 0, 1}, {"length", 0.01, 5},
      {"growth", 0.001, 100}, {"width", 0.0005, 0.2}, {"taper", 0, 1}, {"inset", 0, 0.5}, {"flicker", 0, 1}, {"area", 0, 3}, {"hollow", 0, 1}, {"detail", 32, 1024}},
-    {{"points", 0, 500}, {"ease", 0, 1e4}, {"run", 0, 3}, {"spread", 0, 1}, {"size", 0.002, 1}, {"vary", 0, 0.95}, {"every", 0.5, 1e4}, {"stream", 0, 1}, {"speed", 0, 1}, {"gravity", 0, 0.1}, {"dissolve", 0, 1}, {"extend", 0, 10}, {"wobble", 0, 3}, {"density", 0, 100}, {"detail", 32, 1024}},
+    {{"points", 0, 500}, {"rough", 0, 1}, {"grain", 0.05, 4}, {"ease", 0, 1e4}, {"run", 0, 3}, {"spread", 0, 1}, {"size", 0.002, 1}, {"vary", 0, 0.95}, {"every", 0.5, 1e4}, {"stream", 0, 1}, {"speed", 0, 1}, {"gravity", 0, 0.1}, {"dissolve", 0, 1}, {"extend", 0, 10}, {"wobble", 0, 3}, {"density", 0, 100}, {"detail", 32, 1024}},
     {{"sources", 0, 2000}, {"size", 0.005, 1}, {"amount", 0, 100}, {"speed", 0, 1}, {"rise", 0, 10}, {"growth", 0, 20}, {"dissolve", 0.002, 1}, {"extend", 0, 5}, {"noise", 0, 1}, {"grain", 0.01, 2}, {"detail", 32, 512}},
 };
 }  // namespace
@@ -880,7 +883,7 @@ bool ParamSet::prepareEffects(std::string& err) {
           const std::string axis = word("axis");
           d.axis = axis[1] - 'x', d.up = axis[0] == '+';
           d.points = value("points"), d.spread = value("spread"), d.size = value("size"), d.vary = value("vary"), d.every = value("every"), d.stream = value("stream");
-          d.speed = value("speed"), d.gravity = value("gravity"), d.dissolve = value("dissolve"), d.extend = value("extend"), d.wobble = value("wobble"), d.density = value("density");
+          d.speed = value("speed"), d.gravity = value("gravity"), d.dissolve = value("dissolve"), d.extend = value("extend"), d.wobble = value("wobble"), d.density = value("density"), d.rough = value("rough"), d.grain = value("grain");
           d.ease = value("ease"), d.run = value("run"), d.weights = painted;
           d.seed = whole("seed"), d.detail = whole("detail");
         }, [](const DripSettings& d) { return 1 / d.every; });
@@ -973,6 +976,8 @@ FrameParams ParamSet::evaluate(int frame) const {
   for (const auto& [n, track] : lightning_) p.lightning.push_back({n, track.at(frame), flashesAt(track, frame, start_, end_)});
   for (const auto& [n, track] : drip_) p.drip.push_back({n, track.at(frame), dropsAt(track, frame, start_, end_)});
   for (const auto& [n, track] : smoke_) p.smoke.push_back({n, track.at(frame), breathsAt(track, frame, start_, end_)});
+
+  p.mergeEffects = boolean("merge_effects");
 
   p.resolution = int(std::lround(number("resolution", ctx)));
   p.voxelSize = number("voxel_size", ctx);

@@ -41,8 +41,7 @@ struct SmokeEffect {
 
 std::vector<Breath> breathsAt(const Track<SmokeSettings>& s, int frame, int first, int last);
 
-// Draws them into a grid of its own, in the fractal's box (in the units of the file) and around it.
-void drawSmoke(const SmokeSettings& s, const std::vector<Breath>& breaths, const double lo[3], const double hi[3], bool markBox,
-               bool half, int zipLevel, GridOutput& out, const Ground& ground);
+// Draws them in the fractal's box (in the units of the file) and around it.
+void drawSmoke(const SmokeSettings& s, const std::vector<Breath>& breaths, const double lo[3], const double hi[3], Canvas3& out, const Ground& ground);
 
 }  // namespace mb

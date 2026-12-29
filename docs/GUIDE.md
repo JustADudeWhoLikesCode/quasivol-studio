@@ -124,12 +124,15 @@ The first three work alike:
 
 * **Several of a kind** can be stacked, as with Blender's modifiers: *+ Add* puts another one below, with its own settings, color and frames. The buttons in a heading
   move it up or down, copy it or remove it.
-* **Only in a part**, **From frame**, **To frame** keep an effect within these frames. Without it, it runs through the whole animation.
+* **Only in a part**, **From frame**, **To frame** keep an effect within these frames. Without it, it runs through the whole animation. Smoke that left before the last frame still dissolves after it.
 * **Keyframes**: values with a ◇ can be animated, such as the flashes per frame or the amount of smoke. A drop, flash or puff keeps the size and speed it was born with.
 * **Comes from** says where on the fractal: everywhere, or only where you [painted weights](#weight-painting).
 * **Arrangement**: another number gives other places and moments. The same number always gives the same ones.
-* This app draws them at once, without a bake. **Blender and Maya** get them from the baked files, one grid for each (`lightning`, `drip2`, `smoke`, …), so bake again after
-  changing them.
+* This app draws them at once, without a bake.
+* **Merge drips and smoke into the fractal** (on): a bake puts them into the fractal's own `density`, so that Blender, Maya and every other program show them without any setup. They take the
+  fractal's material. Drips add little to a file; smoke fills a lot of space and can make it several times larger. Off, each gets a grid of its own (`drip`, `drip2`, `smoke`, …) with its
+  own, coarser voxels, and smoke keeps its color. Lightning always has its own grid, `lightning`.
+* After changing an effect, bake again to have it in the files.
 
 ## Fractalize a mesh
 
@@ -231,7 +234,8 @@ The fractal drips. The liquid is made of its own material. It gathers on the sur
 | **A drop every** | how many frames pass until a place lets go of the next one |
 | **Drops to stream** | 0 gives single drops, 1 an unbroken stream, and between them the drops draw threads |
 | **Falling speed**, **Gets faster by** | how fast a drop leaves, and how much gravity pulls |
-| **Eases in and out** | with *Only in a part*: over how many frames the dripping swells at the start and dries up at the end. More are smoother |
+| **Eases in and out** | with *Only in a part*: over how many frames the dripping swells at the start and dries up at the end. They are part of its frames: with 20 to 60 and 10, it swells until 30, runs dry from 50, and nothing is left after 60 |
+| **Rough surface**, **Size of the bumps** | bumps on the liquid like those of the fractal. Switched off, the drops are smooth |
 | **Runs along the surface** | how far it runs before it falls, in lengths of the volume. Switched off, it falls where it starts |
 | **Dissolves by** | the part of a drop that turns into air in every frame. Switched off, drops never dissolve |
 | **Longer box** | makes room on that side, in lengths of the volume. Drops fade before its end |
@@ -497,6 +501,9 @@ picture. Choose a size and a format, and press **Render**. **Estimate the time**
 | **Color look** | *AgX* looks like Blender's. It and *Filmic* treat bright light like a camera does, *Standard* doesn't. OpenEXR always stores plain light |
 | **Transparent background** | PNG, TIFF and OpenEXR. For other programs *Straight* alpha is usual for PNG, *Premultiplied* for OpenEXR |
 
+**Bake, then render** does both, one after the other, so that you can leave the computer alone. Everything there is to ask, such as where to save or whether to replace old pictures, comes
+before the bake. If the fractal is baked already, it only renders.
+
 **Stopping and going on.** *Stop* saves where the render is. Press **Render** again with the same settings and folder, and it
 goes on from there; also after a crash, from the last saved progress. The picture is the same as without the stop.
 
@@ -644,7 +651,7 @@ Settings, rescue copies, undo steps and meshes that came out of Blender files ar
 | Bright dots in the image | Lower *Limit bright spots* (Quality, Advanced), or use more samples |
 | Python, Lean, a compiler or Blender isn't found | Set its path under *Edit > Settings > Programs* |
 | A setting jumps back | It has a smallest and a largest value, which the message names. Or it moves, and its ◇ wasn't clicked: see [Animation](#animation) |
-| Lightning, drops or smoke are missing in Blender or Maya | Bake again. They read the effects from the baked files |
+| Lightning, drops or smoke are missing in Blender or Maya | Bake again. They read the effects from the baked files. Drips and smoke are part of the fractal there, see *Merge drips and smoke into the fractal* |
 | Drops or smoke end in the air | They fade before the end of the box. Raise *Longer box* or *Larger box* |
 | The app didn't open again after a headless bake | Start it. The result, or what went wrong, is shown then |
 | Nothing answers any more | The program has ended. Start it again; your work is offered back |

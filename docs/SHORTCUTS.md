@@ -53,6 +53,7 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `Alt/⌥ + E` | Estimate the bake |
 | `Shift + Alt/⌥ + M` | Export as a mesh |
 | `Ctrl/⌘ + Enter` | Render |
+| `Shift + Ctrl/⌘ + Enter` | Bake, then render |
 |  | Render headlessly |
 | `Alt/⌥ + R` | Estimate the render |
 | `Shift + Esc` | Stop the running job |

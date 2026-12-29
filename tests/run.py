@@ -1782,12 +1782,14 @@ def check_effects():
     on = ["-r", "64", "--drip=on", "--smoke=on"]
 
     def sizes(name, *options, frames="1-12", key="drip_bytes"):
-        return [int(r[key]) for r in bake(os.path.join(d, name + "_####.vdb"), "-r", "64", "-f", frames, *options)]
+        return [int(r[key]) for r in bake(os.path.join(d, name + "_####.vdb"), "-r", "64", "-f", frames, "--merge_effects=off", *options)]
 
     jobs = {
         "same": lambda: need(sizes("a", *on) == sizes("b", *on), "the same settings give other drops"),
         "seed": lambda: need(sizes("c", *on) != sizes("e", *on, "--drip_seed=5"), "another arrangement changes nothing"),
         "part": lambda: (lambda x: need(x[0] == x[3] == x[-1] and max(x[5:14]) > 2 * x[0], f"drops outside their frames: {x}"))(sizes("f", "--drip=on", "--drip_frames=6-10", "--drip_dissolve=0.2", "--drip_every=3", frames="1-24")),
+        "range": lambda: (lambda x: need(len(set(x[:3] + x[16:])) == 1 and x[3] < x[9] > x[15] and min(x[6:13]) > 2 * x[0], f"the drips and their easing don't fit into frames 4 to 16: {x}"))(sizes("r", "--drip=on", "--drip_frames=4-16", "--drip_ease=5", "--drip_dissolve=0", "--drip_every=2", frames="1-24")),
+        "rough": lambda: need(sizes("s", "--drip=on", "--drip_rough=0", frames="8-9") != sizes("t", "--drip=on", "--drip_rough=1", frames="8-9"), "rough drops look like smooth ones"),
         "keys": lambda: (lambda x: need(x[-1] > 3 * x[0], f"the smoke doesn't follow its keyframes: {x}"))(sizes("g", "--smoke=on", "--smoke_amount=keys(1 0, 12 3)", key="smoke_bytes")),
         "rate": lambda: (lambda x: need(sum(x[10:]) > 2 * sum(x[:10]), f"the lightning doesn't follow its keyframes: {x}"))(sizes("h", "--lightning=on", "--lightning_rate=keys(1 0, 20 6)", frames="1-20", key="lightning_bytes")),
         "several": lambda: need(all(x > 1000 for x in sizes("i", "--drip=on", "--drip3=on", "--drip3_axis=+x", frames="4", key="drip3_bytes")), "the third drip effect is empty"),
@@ -1826,7 +1828,10 @@ def check_effects():
     if not os.path.exists(blender):
         return "Blender isn't here to look at them"
     baked = os.path.join(d, "still.vdb")
-    bake(baked, *on, "--report=off", "--drip_extend=0.5", "--smoke_extend=0.25")
+    bake(baked, *on, "--report=off", "--drip_extend=0.5", "--smoke_extend=0.25", "--merge_effects=off")
+    merged, plain = os.path.join(d, "merged.vdb"), os.path.join(d, "plain.vdb")
+    bake(merged, *on, "--report=off", "--drip_extend=0.5", "--smoke_extend=0.25")
+    bake(plain, "-r", "64", "--report=off")
     script = os.path.join(d, "look.py")
     with open(script, "w", encoding="utf8") as f:
         f.write(f"""import bpy, sys, json, openvdb
@@ -1840,10 +1845,25 @@ solid, drip, smoke = (openvdb.read({baked!r}, n) for n in ("density", "drip", "s
 box = lambda g: [[g.transform.indexToWorld(p)[i] for p in g.evalActiveVoxelBoundingBox()] for i in range(3)]
 s, a, b = box(solid), box(drip), box(smoke)
 side = max(h - l for l, h in s)
+# Merged: the fractal is all there, with more around it, and the add-on adds nothing a second time.
+m, p = openvdb.read({merged!r}, "density"), openvdb.read({plain!r}, "density")
+lo, hi = m.evalActiveVoxelBoundingBox()
+import numpy as np
+def values(g):
+    a = np.zeros([h - l + 1 for l, h in zip(lo, hi)], np.float32)
+    g.copyToArray(a, ijk=lo)
+    return a
+M, P, n = values(m), values(p), m.metadata
+data["scene"]["volumes"][0]["path"] = {merged!r}
+data["scene"]["lightning"].update(baked=["lightning"], merged=["drip", "smoke"], settings={{"drip": True, "smoke": "on"}})
+before = len(bpy.data.volumes)
+print("merged", len(openvdb.readAllGridMetadata({merged!r})), float((M - P).min()) > -1e-3, int((M - P > 0.002).sum()), n["file_voxel_count"] == m.activeVoxelCount(), tuple(n["file_bbox_min"]) == tuple(lo) and tuple(n["file_bbox_max"]) == tuple(hi), [x for x in build.build(bpy.context.scene, data["scene"], frame=1) if "baked files" in x], len(bpy.data.volumes) - before)
 print("boxes", (s[2][0] - a[2][0]) / side, (a[2][1] - s[2][1]) / side, max(max(s[i][0] - b[i][0], b[i][1] - s[i][1]) for i in range(3)) / side)
 """)
     said = run(blender, "--background", "--factory-startup", "--python-exit-code", "1", "--python", script).stdout
     need("Drip" in said and "Smoke" in said and "lightning isn't in the baked files" in said, said[-800:])
+    got = re.search(r"merged 1 True (\d+) True True \[\] (\d+)", said)
+    need(got and int(got[1]) > 20000 and int(got[2]) == len(SCENE["volumes"]), "the merged volume is wrong: " + (re.search("merged .*", said) or [said[-600:]])[0])
     below, above, around = map(float, re.search(r"boxes (\S+) (\S+) (\S+)", said).groups())
     need(0.1 < below < 0.52 and above < 0.1 and 0.05 < around < 0.27, f"the drops or the smoke leave their box: {below}, {above}, {around}")
     return "also in Blender"
@@ -1895,7 +1915,7 @@ def check_painted_weights():
         return read_png(os.path.join(out, render(file, out, "--device", "cpu", "--frames", "40")[0]))
 
     def size(name, *options):
-        return int(bake(os.path.join(d, name + "_####.vdb"), "-r", "48", "-f", "40-41", "--drip=on", "--config", config, *options)[0]["drip_bytes"])
+        return int(bake(os.path.join(d, name + "_####.vdb"), "-r", "48", "-f", "40-41", "--drip=on", "--merge_effects=off", "--config", config, *options)[0]["drip_bytes"])
 
     drip, smoke = {"drip": True, "drip_size": "0.2", "drip_points": "30", "drip_dissolve": "0"}, {"smoke": True, "smoke_amount": "4", "smoke_rise": "0"}
     looks = {"plain": {}, "drip": dict(drip, drip_weights="left side"), "right": dict(drip, drip_weights="left side", drip_weights_invert=True), "smoke": dict(smoke, smoke_weights="left side"),
@@ -1922,6 +1942,75 @@ def check_painted_weights():
     need(sizes["all"] > 3 * sizes["none"] and sizes["nothing"] > 3 * sizes["none"], str(sizes))
 
 
+def check_merged_effects():
+    """Drips and smoke are baked into the fractal's density, are drawn only once, and count as changed when they change."""
+    d = folder("merged")
+    on = ["-r", "72", "--drip=on", "--smoke=on", "--report=off"]
+    files = {n: os.path.join(d, n + ".vdb") for n in ("merged", "spilled", "raw", "plain")}
+    bake(files["merged"], *on)
+    bake(files["spilled"], *on, "--memory_limit=0.0002")
+    bake(files["raw"], *on, "--compression=none")
+    bake(files["plain"], "-r", "72", "--report=off")
+    a, b = (open(files[n], "rb").read() for n in ("merged", "spilled"))
+    need(len(a) == len(b) and sum(x != y for x, y in zip(a, b)) <= 60, "a temporary file changes the volume")  # their ids differ
+    need(not [n for n in os.listdir(d) if "spill" in n and not n.endswith(".vdb")], f"temporary files are left: {os.listdir(d)}")
+
+    def usual(s):
+        """A material as new projects have it, in the color of smoke."""
+        s["volumes"][0].update(id="fractal")
+        s["render"].update(animateSeed=False, samples=64)
+        for n in s["volumes"][0]["graph"]["nodes"]:
+            n["values"].update({"b": [40]} if n["type"] == "math" else {"color": [0.8, 0.8, 0.82], "anisotropy": [0]} if n["type"] == "principled" else {})
+
+    def picture(name, path, settings):
+        file, out = os.path.join(d, name + ".quasi"), folder("merged/" + name)
+        project(file, path, usual)
+        with zipfile.ZipFile(file) as z:
+            doc = json.loads(z.read("project.json"))
+        doc["fractal"] = {"settings": settings}
+        with zipfile.ZipFile(file, "w") as z:
+            z.writestr("project.json", json.dumps(doc))
+        return read_png(os.path.join(out, render(file, out, "--device", "cpu", "--frames", "1")[0]))[3]
+
+    both = {"drip": True, "smoke": "on"}
+    looks = {"once": ("merged", both), "file": ("merged", {}), "raw": ("raw", both), "plain": ("plain", {}), "live": ("plain", both), "more": ("merged", dict(both, drip2=True, drip2_axis="+x", drip2_size="0.4", drip2_stream="1"))}
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        seen = dict(zip(looks, pool.map(lambda n: picture(n, files[looks[n][0]], looks[n][1]), looks)))
+    far = lambda x, y: sum(abs(p - q) for p, q in zip(seen[x], seen[y])) / len(seen[x])
+    need(far("once", "file") == 0, "effects that are in the volume are drawn a second time")
+    need(far("raw", "file") == 0, "without compression it looks different")
+    need(far("file", "plain") > 1.5 and far("file", "live") < 0.5 * far("file", "plain"), f"merged effects look wrong: {far('file', 'plain')}, {far('file', 'live')}")
+    need(far("more", "file") > 0.5, "an effect that isn't in the volume isn't drawn")
+    if not browser.find():
+        return "without the page: no browser here"
+    s, page = Server(), None
+    out, pics = os.path.join(d, "page", "v.vdb").replace("\\", "/"), os.path.join(d, "pics").replace("\\", "/")
+    try:
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 60, "the page didn't get ready")
+        got = page.js(f"""Object.assign(window, {{ core: await import('/core.js'), ch: await import('/channels.js'), v: await import('/viewport.js'), f: await import('/files.js'), r: await import('/page_render.js') }});
+            window.until = async (t, ms = 20000) => {{ const e = Date.now() + ms; while (Date.now() < e) {{ if (await t()) return; await new Promise(k => setTimeout(k, 40)); }} throw new Error('waited in vain for ' + t + JSON.stringify(Object.values(core.S.jobs).map(j => [j.kind, j.state, j.result.error])) + (document.querySelector('dialog[open]')?.innerText || '')); }};
+            const {{ S }} = core; S.settings.quiet = ['still', 'large', 'time', 'memory', 'open', 'shape', 'offscreen', 'dark', 'long', 'replace'];
+            core.edit(null, () => {{ ch.setAnimated(true); ch.T().start = 1; ch.T().end = 3; for (const [k, x] of Object.entries({{ resolution: '64', iterations: '4', preflight: false, power: '6+2*t', drip: true, drip_size: '0.2' }})) ch.put(k, x);
+              ch.F().output = {json.dumps(out)}; Object.assign(S.doc.scene.output, {{ width: 48, height: 48, percent: 100, folder: {json.dumps(pics)} }}); S.doc.scene.render.samples = 2; }}, true);
+            await r.bakeThenRender(); if (document.querySelector('dialog[open]')) throw new Error(document.querySelector('dialog[open]').innerText);
+            const done = k => Object.values(S.jobs).filter(j => j.kind === k && j.state === 'done').length; await until(() => done('render') === 1);
+            const out = [done('bake'), v.isBaked(), v.liveScene(true).lightning.merged]; const change = async g => {{ core.edit(null, g, true); out.push(v.isBaked()); core.undo(); await rested(60); }};
+            await change(() => ch.put('drip_size', '0.3')); await change(() => ch.put('merge_effects', false)); await change(() => ch.put('smoke', true)); await change(() => ch.put('lightning', true)); out.push(v.isBaked());
+            S.path = {json.dumps(d.replace(chr(92), '/') + '/p.quasi')}; await f.save(); await f.open(S.path, true); out.push(v.isBaked(), v.liveScene(true).lightning.merged); return out""")
+        need(got == [1, True, ["drip"], False, False, False, True, True, True, ["drip"]], str(got))
+        need(len([n for n in os.listdir(pics) if n.endswith(".png")]) == 3, str(os.listdir(pics)))
+        # With another shape there is a question about the old pictures, and it comes before the bake.
+        got = page.js("""ch.put('power', '4+2*t'); core.refresh(true); const old = Object.keys(core.S.jobs), w = r.bakeThenRender(); await until(() => document.querySelector('dialog[open]')); const t = document.querySelector('dialog[open]').innerText, busy = Object.values(core.S.jobs).some(j => j.state === 'running');
+            [...document.querySelectorAll('dialog[open] button')].find(b => b.textContent === 'Replace').click(); await w; await until(() => Object.values(core.S.jobs).some(j => j.kind === 'render' && j.state === 'done' && !old.includes(String(j.id)))); return [/already has pictures/.test(t), busy, !!document.querySelector('dialog[open]')]""")
+        need(got == [True, False, False], str(got))
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
+        s.close()
+
+
 def check_flow_stays_in_place():
     """On a fractal that changes, drips and smoke keep their places from frame to frame, in bakes, drafts and renders."""
     d = folder("flow")
@@ -1935,7 +2024,7 @@ def check_flow_stays_in_place():
     numbers, layers = weights(lambda x, y, z: 1 if x > -0.3 else 0).split(":")
     lo, cell, n = numbers.split(",")[:3], float(numbers.split(",")[3]), numbers.split(",")[4:]
     painted = [{"name": "Right & up", "lo": [float(v) for v in lo], "cell": cell, "n": [int(v) for v in n], "layers": layers.split(".")}]
-    drip = {"drip": True, "drip_stream": "1", "drip_run": "1", "drip_size": "0.12", "drip_speed": "0.02", "drip_dissolve": "0", "drip_wobble": "0", "drip_detail": "128"}
+    drip = {"drip": True, "drip_stream": "1", "drip_run": "1", "drip_size": "0.12", "drip_speed": "0.02", "drip_dissolve": "0", "drip_wobble": "0", "drip_detail": "128", "drip_rough": "0"}
 
     def pictures(name, settings, path):
         file, out = os.path.join(d, name + ".quasi"), folder("flow/" + name)
@@ -1948,18 +2037,19 @@ def check_flow_stays_in_place():
         return [read_png(os.path.join(out, f))[3] for f in render(file, out, "--device", "cpu", "--frames", "30-32")]
 
     files = os.path.join(d, "v", "twist_####.vdb")
-    looks = {"plain": {}, "drip": drip, "painted": dict(drip, drip_weights="Right & up"), "smoke": {"smoke": True, "smoke_amount": "4", "smoke_sources": "30"}}
+    looks = {"plain": {}, "drip": drip, "painted": dict(drip, drip_weights="Right & up"), "rough": dict(drip, drip_rough="0.45"), "smoke": {"smoke": True, "smoke_amount": "4", "smoke_sources": "30"}}
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         seen = dict(zip(looks, pool.map(lambda k: pictures(k, looks[k], files), looks)))
     # Beside the fractal, where only the effect changes anything: how much of it is somewhere else a frame later.
     plain = seen["plain"]
     beside = [i for i in range(len(plain[0])) if max(p[i] for p in plain) - min(p[i] for p in plain) <= 3]
     moved = {}
-    for k in ("drip", "painted", "smoke"):
+    for k in ("drip", "painted", "rough", "smoke"):
         there = [[abs(p[i] - plain[0][i]) for i in beside] for p in seen[k]]
         need(sum(there[0]) > 2000, f"{k} isn't seen: {sum(there[0])}")
         moved[k] = round(max(sum(abs(x - y) for x, y in zip(a, b)) / (sum(a) + sum(b)) for a, b in zip(there, there[1:])), 2)
-    need(all(v < 0.2 for v in moved.values()), f"the effects jump: {moved}")
+    # Bumps move along with the liquid, which counts as a little more.
+    need(all(v < (0.25 if k == "rough" else 0.2) for k, v in moved.items()), f"the effects jump: {moved}")
     if not browser.find():
         return f"moved in a frame: {moved}"
     # A draft is a single frame. The page has some tiny ones made, and again when the fractal changes.

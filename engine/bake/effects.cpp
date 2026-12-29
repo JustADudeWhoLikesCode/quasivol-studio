@@ -31,6 +31,21 @@ double cloudNoise(const P3& p, uint32_t seed) {
   return (a * 4 + b * 2 + c) / 7;
 }
 
+// Every corner of the grid has a direction in which it rises (Perlin).
+double slopeNoise(const P3& p, uint32_t seed) {
+  static const double d[12][3] = {{1, 1, 0}, {-1, 1, 0}, {1, -1, 0}, {-1, -1, 0}, {1, 0, 1}, {-1, 0, 1}, {1, 0, -1}, {-1, 0, -1}, {0, 1, 1}, {0, -1, 1}, {0, 1, -1}, {0, -1, -1}};
+  const double fx = std::floor(p.x), fy = std::floor(p.y), fz = std::floor(p.z), a = p.x - fx, b = p.y - fy, c = p.z - fz;
+  const int x = int(fx), y = int(fy), z = int(fz);
+  auto ease = [](double t) { return t * t * t * (t * (t * 6 - 15) + 10); };
+  auto at = [&](int i, int j, int k) {
+    const double* g = d[mixed(x + i, y + j, z + k, seed) % 12];
+    return g[0] * (a - i) + g[1] * (b - j) + g[2] * (c - k);
+  };
+  auto mix = [](double m, double n, double t) { return m + (n - m) * t; };
+  const double u = ease(a), v = ease(b), w = ease(c);
+  return mix(mix(mix(at(0, 0, 0), at(1, 0, 0), u), mix(at(0, 1, 0), at(1, 1, 0), u), v), mix(mix(at(0, 0, 1), at(1, 0, 1), u), mix(at(0, 1, 1), at(1, 1, 1), u), v), w);
+}
+
 void onAllCores(int n, const std::function<void(int)>& f) {
   const int threads = std::min(n, qv::cpuCount());
   if (threads <= 1) {

@@ -129,7 +129,8 @@ def load_project(path, folder):
         v["path"] = real(v.get("path", ""))
     scene["environment"]["hdriPath"] = real(scene["environment"].get("hdriPath", ""))
     f = doc.get("fractal") or {}
-    scene["lightning"] = {"settings": f.get("settings") or {}, "baked": baked_effects((f.get("baked") or {}).get("lightning"))}
+    scene["lightning"] = {"settings": f.get("settings") or {}, "baked": baked_effects((f.get("baked") or {}).get("lightning")),
+                          "merged": baked_effects((f.get("baked") or {}).get("merged"))}
     return scene
 
 
@@ -281,6 +282,8 @@ def effects(scene, notes):
         return []
     found, missing, there = [], [], l.get("baked")
     for kind, grid, color in switched_on(l.get("settings") or {}):
+        if grid in (l.get("merged") or []):  # part of the fractal already
+            continue
         if there and (not isinstance(there, list) or grid in there):
             found.append(dict(fractal, id=grid, name=(kind.capitalize() + " " + grid[len(kind):]).strip(), effect=(kind, grid, color)))
         else:

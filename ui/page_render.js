@@ -17,54 +17,67 @@ import { checkRender, keyLoose } from "./checks.js";
 const scene = () => S.doc.scene;
 const running = (...kinds) => Object.values(S.jobs).find(j => j.state === "running" && kinds.includes(j.kind));
 
-// Starts the final render or an estimate, after the checks. Offers to bake first if that is missing.
-// headless: without the window, which closes for it and opens again afterwards.
-export async function render({ estimate, headless } = {}) {
+async function chooseFolder() {
+  if (scene().output.folder) return true;
+  const p = await pick({ mode: "folder", title: "Choose a folder for the images", start: S.path ? dirName(S.path) : home() });
+  if (p) edit(null, () => { scene().output.folder = p; });
+  return !!p;
+}
+// Everything there is to ask before a render. Null: not now. again: pictures that are there are replaced.
+async function prepared() {
+  if (!(await chooseFolder())) return null;
+  await ensureDraft();
+  const go = await checkRender(Math.floor((T().end - T().start) / Math.max(1, T().step)) + 1);
+  if (go === "fit") fitCamera();
+  else if (go === "key") keyLoose();
+  else if (go !== true) return null;
+  const s = liveScene(true), o = s.output;
+  // A stopped render goes on; pictures of something else are not taken for this one.
+  const e = await api("render", { scene: s, look: true });
+  if (!e.there || !(e.same < e.there || e.same === e.frames) || (o.overwrite && e.same < e.there)) return { again: false };
+  const many = e.there > 1, same = e.same === e.frames;
+  const answer = await dialog(same ? "Already rendered" : "This folder already has pictures", h("p", {}, same
+    ? `${many ? `All ${e.there} pictures` : "This picture"} in “${baseName(o.folder)}” ${many ? "were" : "was"} made with exactly these settings.`
+    : `“${baseName(o.folder)}” has ${many ? `${e.there} pictures` : "a picture"} from an earlier render, with other settings. Replace ${many ? "them" : "it"}, or keep ${many ? "them" : "it"} and use a new folder?`),
+    [["Cancel", undefined], [same ? "Render again" : "Replace", "again"], ["New folder", "new", "primary"]]);
+  if (!answer) return null;
+  if (answer === "new") { const folder = await api("free-name", { path: o.folder }); edit(null, () => { scene().output.folder = folder.path; }); }
+  return { again: answer === "again" };
+}
+// Bakes and renders right after, without a question in between: they all come before the bake.
+export async function bakeThenRender() {
   try {
-    const f = fractalVolume(), folder = async () => {
-      if (estimate || scene().output.folder) return true;
-      const p = await pick({ mode: "folder", title: "Choose a folder for the images", start: S.path ? dirName(S.path) : home() });
-      if (p) edit(null, () => { scene().output.folder = p; });
-      return !!p;
-    };
+    const f = fractalVolume();
+    if (!f || !f.visible) { toast("No fractal is visible in the scene, so there is nothing to bake."); return void await render(); }
+    if (isBaked()) { toast("The fractal is baked already, so only the pictures are made."); return void await render(); }
+    const ready = await prepared();
+    if (ready) await bake({ then: ready.again ? "render, all asked, again" : "render, all asked" });
+  } catch (e) { complain(e); }
+}
+// Starts the final render or an estimate, after the checks. Offers to bake first if that is missing.
+// headless: without the window, which closes for it and opens again afterwards. ready: what was asked before.
+export async function render({ estimate, headless, ready } = {}) {
+  try {
+    const f = fractalVolume();
     if (f && f.visible && !isBaked() && !estimate) {
       const go = pref("unbaked") !== "ask" ? pref("unbaked") : await dialog("The fractal isn't baked yet", h("p", {}, "The scene shows a quick draft. Bake it first at full resolution, then render?"), [["Cancel", undefined], ["Render the draft", "draft"], ["Use volumes I have…", "own"], ["Bake, then render", "bake", "primary"]]);
       if (go === "own") return void (await useVolumes() && await render({ headless }));
-      if (!go || !(await folder())) return;
-      if (go === "bake") return void (await bake({ then: headless ? "render headlessly" : "render", headless }));
+      if (!go) return;
+      if (go === "bake" && !headless) return void await bakeThenRender();
+      if (!(await chooseFolder())) return;
+      if (go === "bake") return void (await bake({ then: "render headlessly", headless }));
     }
-    if (!(await folder())) return;
-    await ensureDraft();
-    if (!estimate) {
-      const go = await checkRender(Math.floor((T().end - T().start) / Math.max(1, T().step)) + 1);
-      if (go === "fit") fitCamera();
-      else if (go === "key") keyLoose();
-      else if (go !== true) return;
-    }
+    if (estimate) await ensureDraft();
+    else if (!(ready ||= await prepared())) return;
     if (headless && !(await readyToLeave())) return;
-    const s = liveScene(true), o = s.output;
-    let again = false;
-    if (!estimate) {
-      // A stopped render goes on; pictures of something else are not taken for this one.
-      const e = await api("render", { scene: s, look: true });
-      if (e.there && (e.same < e.there || e.same === e.frames) && !(o.overwrite && e.same < e.there)) {
-        const many = e.there > 1, same = e.same === e.frames;
-        const go = await dialog(same ? "Already rendered" : "This folder already has pictures", h("p", {}, same
-          ? `${many ? `All ${e.there} pictures` : "This picture"} in “${baseName(o.folder)}” ${many ? "were" : "was"} made with exactly these settings.`
-          : `“${baseName(o.folder)}” has ${many ? `${e.there} pictures` : "a picture"} from an earlier render, with other settings. Replace ${many ? "them" : "it"}, or keep ${many ? "them" : "it"} and use a new folder?`),
-          [["Cancel", undefined], [same ? "Render again" : "Replace", "again"], ["New folder", "new", "primary"]]);
-        if (!go) return;
-        if (go === "again") again = true;
-        else { const folder = await api("free-name", { path: o.folder }); edit(null, () => { scene().output.folder = folder.path; }); o.folder = folder.path; }
-      }
-    }
+    const s = liveScene(true), o = s.output, again = !!ready?.again;
     if (headless && S.dirty && !(await save())) return;
     const r = await api("render", { scene: s, estimate, headless, terminal: pref("terminal"), project: S.path, again, title: estimate ? "Measuring the render time" : `Rendering to ${baseName(o.folder)}`, info: { folder: o.folder } });
     if (r.headless) return void await leave(r, "Rendering");
     if (!estimate) toast("Rendering started. The live view pauses until it is done.");
   } catch (e) { complain(e); }
 }
-on("baked", what => { if (what === "render" || what === "render headlessly") render({ headless: what !== "render" }); });
+on("baked", what => { if (/^render/.test(what || "")) render({ headless: what === "render headlessly", ready: /all asked/.test(what) ? { again: /again/.test(what) } : undefined }); });
 on("job-end", j => {
   if (j.kind === "estimate" && j.state === "done") {
     const e = j.result.estimate || {};
@@ -93,7 +106,7 @@ export function renderPanels(defaults) {
   const R = () => scene().render, O = () => scene().output, B = () => scene().bloom, r = (k, m, o) => field(R, k, m, { names: "render." + k, ...o }), o = (k, m, x) => field(O, k, m, { names: "output." + k, ...x }), b = (k, m, x) => field(B, k, m, { names: "bloom." + k, ...x }), dark = () => !B().enabled;
   return [
     new Panel("Render", [
-      !defaults && buttons([{ label: "Render", how: "primary", text: () => T().end > T().start ? `Render ${Math.floor((T().end - T().start) / Math.max(1, T().step)) + 1} frames` : "Render the image", off: () => !!running("render", "estimate"), do: () => render() }, { label: "Render headlessly", off: () => !!running("render", "estimate"), do: () => render({ headless: true }) }, { label: "Estimate the time", off: () => !!running("render", "estimate"), do: () => render({ estimate: true }) }]),
+      !defaults && buttons([{ label: "Render", how: "primary", text: () => T().end > T().start ? `Render ${Math.floor((T().end - T().start) / Math.max(1, T().step)) + 1} frames` : "Render the image", off: () => !!running("render", "estimate"), do: () => render() }, { label: "Bake, then render", off: () => !!running("render", "estimate", "bake"), do: () => bakeThenRender() }, { label: "Render headlessly", off: () => !!running("render", "estimate"), do: () => render({ headless: true }) }, { label: "Estimate the time", off: () => !!running("render", "estimate"), do: () => render({ estimate: true }) }]),
       !defaults && note("You're looking from your own view. The picture is taken from the camera.", { when: () => !View.camera }),
       !defaults && buttons([{ label: "Take it from here", when: () => !View.camera, do: cameraToView }, { label: "Show the camera's view", when: () => !View.camera, do: toggleCamera }, { label: "Fit the shape in", when: () => View.camera, do: fitCamera }]),
       !defaults && o("folder", path, { label: "Save images in", mode: "folder", placeholder: "Chosen when you render", start: () => S.path ? dirName(S.path) : home() }),

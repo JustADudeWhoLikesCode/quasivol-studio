@@ -490,6 +490,8 @@ def effects(data, notes):
     link = lambda a, output, b, key: {"from": a, "output": output, "to": b, "input": key}
     found, missing, there = [], [], l.get("baked")
     for kind, grid, color in switched_on(l.get("settings") or {}):
+        if grid in (l.get("merged") or []):  # part of the fractal already
+            continue
         if not there or (isinstance(there, list) and grid not in there):
             missing.append(grid)
             continue

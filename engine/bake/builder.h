@@ -87,6 +87,8 @@ struct GridOutput {
   std::vector<Node4Topo> nodes;  // in OpenVDB file order
   SpillStream buffers;           // the grid's leaf-buffer section, already encoded
   GridStats stats;
+  std::string merged;            // names of the effects that are part of it, with spaces between them
+  int32_t ownMin[3] = {}, ownMax[3] = {};  // then: the box without them
   std::string name() const { return kind >= GRID_COUNT ? gridName(kind) + (number > 1 ? std::to_string(number) : std::string()) : gridName(kind); }
 };
 

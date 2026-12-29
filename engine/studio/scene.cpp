@@ -412,11 +412,12 @@ static void addEffects(Scene& s, const Json& l) {
       VolumeObject v = fractal;
       v.id = name, v.name = first + " " + std::to_string(n), v.interpolation = {};
       v.name[0] = char(std::toupper(v.name[0]));
-      v.path = "effect:" + Json::object().set("around", fractal.path).set("whole", l["whole"].string("")).set("settings", own).set("frames", l["frames"].string("1")).set("fps", l["fps"].isNumber() ? l["fps"] : Json(24)).dump();
-      if (kind == mb::EffectKind::Drip) {
+      v.path = "effect:" + Json::object().set("around", fractal.path).set("name", name).set("whole", l["whole"].string("")).set("settings", own).set("frames", l["frames"].string("1")).set("fps", l["fps"].isNumber() ? l["fps"] : Json(24)).set("together", l["together"].boolean(false)).dump();
+      // In a draft, smoke that a bake will merge into the fractal looks like it does then.
+      if (kind == mb::EffectKind::Drip || (kind == mb::EffectKind::Smoke && l["together"].boolean(false))) {
         // It is the same stuff as the fractal.
         for (Node& node : v.graph.nodes)
-          if (const auto o = node.options.find("grid"); node.type == "grid" && o != node.options.end() && o->second == "density") o->second = "drip";
+          if (const auto o = node.options.find("grid"); node.type == "grid" && o != node.options.end() && o->second == "density") o->second = first;
       } else {
         // The grid holds how bright or thick it is, the material adds the color.
         const Json tint = Json::array().push(color[0]).push(color[1]).push(color[2]);

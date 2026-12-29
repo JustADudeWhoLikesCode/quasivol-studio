@@ -33,6 +33,19 @@ class SpillStream {
   bool copyTo(const std::function<bool(const void*, size_t)>& out, std::string& err);
   void release();  // frees memory and deletes the temp file
 
+  // Hands out the bytes again from the beginning, as many as are asked for.
+  class Reader {
+   public:
+    explicit Reader(const SpillStream& s) : s_(s) {}
+    bool read(uint8_t* to, size_t n, std::string& err);
+
+   private:
+    const SpillStream& s_;
+    uint64_t at_ = 0;
+    std::vector<uint8_t> part_;  // of the file
+    size_t used_ = 0;
+  };
+
  private:
   bool flushToDisk();
   bool countOnly_ = false;

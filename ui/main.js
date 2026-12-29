@@ -15,7 +15,7 @@ import { configPanels, forget } from "./page_config.js";
 import { initTimeline, drawTimeline, timelineModal } from "./timeline.js";
 import { setRange, setRate, rate, timecode, seconds } from "./time.js";
 import { scenePanels, removeObject, duplicateObject } from "./page_scene.js";
-import { renderPanels, shadingPanels, render } from "./page_render.js";
+import { renderPanels, shadingPanels, render, bakeThenRender } from "./page_render.js";
 import { codePanels } from "./page_code.js";
 import { initCode, enterCode, editUsed, codeShown } from "./code.js";
 import { drawJobs } from "./jobs.js";
@@ -224,7 +224,7 @@ provide("app", {
   "view.side": () => toggle("hideSide"), "view.dock": toggleEditor, "view.config": () => showConfig(!S.config || hidden("hideSide")), "view.timeline": () => switchEditor("timeline"), "view.graph": () => switchEditor("graph"), "view.nodes": () => switchEditor("nodes"), "view.full": fullScreen, "view.reset": resetLayout, "view.advanced": () => setPref("allAdvanced", !pref("allAdvanced")), "view.edits": () => setPref("editOverlay", !pref("editOverlay")),
   "time.play": playKey, "time.previous": () => setFrame(S.frame - 1), "time.next": () => setFrame(S.frame + 1), "time.first": () => setFrame(frameRange()[0]), "time.last": () => setFrame(frameRange()[1]),
   "time.keyNext": () => jumpKey(1, keyFrames()), "time.keyPrevious": () => jumpKey(-1, keyFrames()),
-  "run.bake": () => { setPage("bake"); return bake(); }, "run.mesh": () => { setPage("bake"); return exportMesh(bake); }, "run.estimateBake": () => { setPage("bake"); return bake({ estimate: true }); }, "run.bakeHeadless": () => { setPage("bake"); return bake({ headless: true }); }, "run.renderHeadless": () => { setPage("render"); return render({ headless: true }); }, "run.render": () => render(), "run.estimateRender": () => render({ estimate: true }),
+  "run.bake": () => { setPage("bake"); return bake(); }, "run.mesh": () => { setPage("bake"); return exportMesh(bake); }, "run.estimateBake": () => { setPage("bake"); return bake({ estimate: true }); }, "run.bakeHeadless": () => { setPage("bake"); return bake({ headless: true }); }, "run.renderHeadless": () => { setPage("render"); return render({ headless: true }); }, "run.render": () => render(), "run.bakeRender": () => { setPage("render"); return bakeThenRender(); }, "run.estimateRender": () => render({ estimate: true }),
   "run.stop": () => { const on = Object.values(S.jobs).filter(j => j.state === "running"); if (!on.length) return toast("Nothing is running."); return Promise.all(on.map(j => api("stop", { id: j.id }))); },
 });
 provide("view", { duplicate: duplicateObject, delete: removeObject });

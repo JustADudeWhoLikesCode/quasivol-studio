@@ -1,5 +1,17 @@
 # Changes
 
+## 0.1.42
+
+* **Drips and smoke are baked into the fractal itself**, into its `density`, so that every program that opens the volume shows them. Drips add little to a file, smoke can make it several
+  times larger; *Estimate size and time* counts that in. Smoke then takes the fractal's colors. *Merge drips and smoke into the fractal* on the Bake page switches it off, and they get grids of
+  their own as before. Lightning keeps its own grid, because it is light.
+* **Bake, then render** on the Render page does both in one go. Everything there is to ask comes before the bake.
+* **Drips have a rough surface**, with bumps like those of the fractal they come from, which move along with the liquid. *Rough surface* sets how strong, and *Size of the bumps* how large
+  they are.
+* **The frames of a drip include its easing**: it begins with the first one and has run dry by the last. Drops that were still falling used to go on after that.
+* When merged drips or smoke are changed, the bake counts as out of date, like with every other setting.
+* The number 0.1.42 comes after 0.1.413. The Linux package is marked so that it installs as an update.
+
 ## 0.1.413
 
 * Fixed: the bar above the picture jumped to a second line and back while the samples were counted. The text now has a fixed place; where the window is narrow, its end is cut off, and
