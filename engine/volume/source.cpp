@@ -383,10 +383,47 @@ void FrameSource::openEffect(const std::string& text) {
     if (isEffect(k) || k == "weights") set(k, v.isString() ? v.string() : v.dump());
   if (!drawn_->params.finalize(err)) throw Error("Effect: " + err);
   drawn_->around = std::make_unique<FrameSource>(j["around"].string());
+  if (const std::string whole = j["whole"].string(""); !whole.empty()) try {
+      drawn_->whole = std::make_unique<FrameSource>(whole);
+    } catch (Error&) {}  // drafts come and go; without them each frame stands for itself
   frames = {drawn_->params.frameStart()};
   const std::vector<std::string> names = mb::effectNames(drawn_->params.evaluate(frames[0]));
   drawn_->grid = names.empty() ? "effect" : names[0];
   summary = drawn_->grid, summary[0] = char(std::toupper(summary[0]));
+}
+
+// The grid of the fractal in a file with effects: the first that has a box. -1: none.
+static int mainGrid(const VdbFile& file) {
+  for (size_t i = 0; i < file.grids.size(); i++)
+    if (file.grids[i].hasBBox && !isEffect(file.grids[i].name)) return int(i);
+  return -1;
+}
+static void boxOf(const VdbFile& file, double lo[3], double hi[3]) {
+  const int i = mainGrid(file);
+  if (i < 0) throw Error("The size of the volume with the effect is unknown.");
+  const VTGridInfo& g = file.grids[size_t(i)];
+  const Affine m = Affine::from(g.indexToWorld);
+  const double3 a = m.point(d3(g.bboxMin[0], g.bboxMin[1], g.bboxMin[2])), b = m.point(d3(g.bboxMax[0], g.bboxMax[1], g.bboxMax[2]));
+  for (int k = 0; k < 3; k++) lo[k] = std::min(a[k], b[k]), hi[k] = std::max(a[k], b[k]);
+}
+// Whether there is something at a point.
+static mb::Filled filledIn(const VdbFile& file, const CancelFlag* c) {
+  const int index = mainGrid(file);
+  if (index < 0 || file.grids[size_t(index)].channels != 1) return [](const double[3]) { return false; };
+  struct Loaded : VTGridData {
+    Loaded() : VTGridData{} {}
+    ~Loaded() { vt_grid_free(this); }
+  };
+  auto data = std::make_shared<Loaded>();
+  char err[VT_ERR_LEN] = "";
+  if (!vt_grid_load(file.handle(), index, 0, VT_PRECISION_AUTO, size_t(512) << 20, cpuCount(), c ? &c->value : nullptr, [](void*, double) {}, nullptr, data.get(), err)) {
+    checkCancel(c);
+    throw Error(err);
+  }
+  return [data, in = Affine::from(file.grids[size_t(index)].indexToWorld).inverse()](const double p[3]) {
+    const double3 v = in.point(d3(p[0], p[1], p[2]));
+    return std::fabs(vt_grid_value(data.get(), int(std::lround(v.x)), int(std::lround(v.y)), int(std::lround(v.z))) - data->background) > 1e-6f;
+  };
 }
 
 // The fractal at a frame: its box, and where it is filled. The last few are kept for all effects, so that
@@ -404,37 +441,37 @@ std::shared_ptr<mb::FractalShape> FrameSource::shapeAt(int frame, const CancelFl
     kept.erase(it);
   } else {
     shape = std::make_shared<mb::FractalShape>();
-    const VdbFile file(around.open(stored, c));
-    const auto g = std::find_if(file.grids.begin(), file.grids.end(), [](const VTGridInfo& x) { return x.hasBBox && !isEffect(x.name); });
-    if (g == file.grids.end()) throw Error("The size of the volume with the effect is unknown.");
-    const Affine m = Affine::from(g->indexToWorld);
-    const double3 a = m.point(d3(g->bboxMin[0], g->bboxMin[1], g->bboxMin[2])), b = m.point(d3(g->bboxMax[0], g->bboxMax[1], g->bboxMax[2]));
-    for (int i = 0; i < 3; i++) shape->lo[i] = std::min(a[i], b[i]), shape->hi[i] = std::max(a[i], b[i]);
+    boxOf(VdbFile(around.open(stored, c)), shape->lo, shape->hi);
   }
-  shape->look = [&around, stored, c]() -> mb::Filled {
-    const VdbFile file(around.open(stored, c));
-    // The same grid that gave the box.
-    int index = 0;
-    while (index < int(file.grids.size()) && (!file.grids[size_t(index)].hasBBox || isEffect(file.grids[size_t(index)].name))) index++;
-    if (index == int(file.grids.size()) || file.grids[size_t(index)].channels != 1) return [](const double[3]) { return false; };
-    struct Loaded : VTGridData {
-      Loaded() : VTGridData{} {}
-      ~Loaded() { vt_grid_free(this); }
-    };
-    auto data = std::make_shared<Loaded>();
-    char err[VT_ERR_LEN] = "";
-    if (!vt_grid_load(file.handle(), index, 0, VT_PRECISION_AUTO, size_t(512) << 20, cpuCount(), c ? &c->value : nullptr, [](void*, double) {}, nullptr, data.get(), err)) {
-      checkCancel(c);
-      throw Error(err);
-    }
-    return [data, in = Affine::from(file.grids[size_t(index)].indexToWorld).inverse()](const double p[3]) {
-      const double3 v = in.point(d3(p[0], p[1], p[2]));
-      return std::fabs(vt_grid_value(data.get(), int(std::lround(v.x)), int(std::lround(v.y)), int(std::lround(v.z))) - data->background) > 1e-6f;
-    };
-  };
+  shape->look = [&around, stored, c] { return filledIn(VdbFile(around.open(stored, c)), c); };
+  shape->first = drawn_->params.frameStart(), shape->last = drawn_->params.frameEnd();
+  shape->lasting = [this, c](int from, int to) { return lastingShape(from, to, c); };
   kept.push_back({key, shape});
   if (kept.size() > 12) kept.erase(kept.begin());
   return shape;
+}
+// Its shape on the whole, from some of the frames. Drafts bring these as files of their own.
+std::shared_ptr<const mb::LastingShape> FrameSource::lastingShape(int from, int to, const CancelFlag* c) {
+  FrameSource& all = drawn_->whole ? *drawn_->whole : *drawn_->around;
+  if (all.frames.size() < 2) return nullptr;
+  std::string key;
+  auto stored = [&](int f) {
+    int s = 0;
+    return all.stored(f, SequenceEnd::hold, s), s;
+  };
+  for (const int f : mb::LastingShape::framesOf(from, to)) key += std::to_string(f) + "|" + all.contentKey(stored(f)) + "|";
+  static std::vector<std::pair<std::string, std::shared_ptr<const mb::LastingShape>>> kept;
+  for (const auto& k : kept)
+    if (k.first == key) return k.second;
+  const auto made = mb::LastingShape::of(from, to, [&](int f) {
+    const VdbFile file(all.open(stored(f), c));
+    double lo[3], hi[3];
+    boxOf(file, lo, hi);
+    return mb::Cells(lo, hi, filledIn(file, c));
+  });
+  kept.push_back({key, made});
+  if (kept.size() > 6) kept.erase(kept.begin());
+  return made;
 }
 
 // ------------------------------------------------------------------ VDB

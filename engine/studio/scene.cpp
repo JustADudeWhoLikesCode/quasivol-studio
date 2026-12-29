@@ -412,7 +412,7 @@ static void addEffects(Scene& s, const Json& l) {
       VolumeObject v = fractal;
       v.id = name, v.name = first + " " + std::to_string(n), v.interpolation = {};
       v.name[0] = char(std::toupper(v.name[0]));
-      v.path = "effect:" + Json::object().set("around", fractal.path).set("settings", own).set("frames", l["frames"].string("1")).set("fps", l["fps"].isNumber() ? l["fps"] : Json(24)).dump();
+      v.path = "effect:" + Json::object().set("around", fractal.path).set("whole", l["whole"].string("")).set("settings", own).set("frames", l["frames"].string("1")).set("fps", l["fps"].isNumber() ? l["fps"] : Json(24)).dump();
       if (kind == mb::EffectKind::Drip) {
         // It is the same stuff as the fractal.
         for (Node& node : v.graph.nodes)

@@ -14,6 +14,7 @@ export const effectCount = () => KINDS.map(k => effects(k).length).join();
 const used = kind => effects(kind).filter(n => get(prefix(kind, n)));
 export const hasEffects = () => KINDS.some(k => used(k).length);
 export const hasLightning = () => used("lightning").length > 0;
+export const hasFlow = () => used("drip").length + used("smoke").length > 0;
 const settings = now => {
   const s = Object.fromEntries(Object.entries(F().settings).filter(([k, v]) => isEffect(k) && v !== "" && v !== null).map(([k, v]) => [k, v === true ? "on" : v === false ? "off" : String(v)]));
   if (KINDS.some(k => used(k).some(n => get(of(k, n, "weights"))))) s.weights = weightText();

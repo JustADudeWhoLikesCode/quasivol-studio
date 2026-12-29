@@ -1922,6 +1922,65 @@ def check_painted_weights():
     need(sizes["all"] > 3 * sizes["none"] and sizes["nothing"] > 3 * sizes["none"], str(sizes))
 
 
+def check_flow_stays_in_place():
+    """On a fractal that changes, drips and smoke keep their places from frame to frame, in bakes, drafts and renders."""
+    d = folder("flow")
+    twist = {"phi_phase": "1440*t", "julia_mix": "0.6", "julia_x": "0.5", "iterations": "8"}
+    common = ["-r", "80", *(f"--{k}={v}" for k, v in twist.items()), "--frames=1-60", "--step=1"]
+    for f in range(1, 61, 4):
+        bake(os.path.join(d, "v", "twist_####.vdb"), *common, "--frame", str(f), "--report=off")
+    for f in (30, 31, 32):
+        bake(os.path.join(d, "v", "twist_####.vdb"), *common, "--frame", str(f), "--report=off")
+    # Painted weights as the page saves them.
+    numbers, layers = weights(lambda x, y, z: 1 if x > -0.3 else 0).split(":")
+    lo, cell, n = numbers.split(",")[:3], float(numbers.split(",")[3]), numbers.split(",")[4:]
+    painted = [{"name": "Right & up", "lo": [float(v) for v in lo], "cell": cell, "n": [int(v) for v in n], "layers": layers.split(".")}]
+    drip = {"drip": True, "drip_stream": "1", "drip_run": "1", "drip_size": "0.12", "drip_speed": "0.02", "drip_dissolve": "0", "drip_wobble": "0", "drip_detail": "128"}
+
+    def pictures(name, settings, path):
+        file, out = os.path.join(d, name + ".quasi"), folder("flow/" + name)
+        project(file, path, lambda s: (s["volumes"][0].update(id="fractal", keys=[], transform={"position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1]}), s["timeline"].update(start=1, end=60), s["camera"].update(keys=[], transform={"position": [0, -8, -0.5], "rotation": [90, 0, 0], "scale": [1, 1, 1]}), s["render"].update(samples=48, animateSeed=False)), width=96, height=96)
+        with zipfile.ZipFile(file) as z:
+            doc = json.loads(z.read("project.json"))
+        doc["fractal"] = {"settings": settings, "weights": painted}
+        with zipfile.ZipFile(file, "w") as z:
+            z.writestr("project.json", json.dumps(doc))
+        return [read_png(os.path.join(out, f))[3] for f in render(file, out, "--device", "cpu", "--frames", "30-32")]
+
+    files = os.path.join(d, "v", "twist_####.vdb")
+    looks = {"plain": {}, "drip": drip, "painted": dict(drip, drip_weights="Right & up"), "smoke": {"smoke": True, "smoke_amount": "4", "smoke_sources": "30"}}
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        seen = dict(zip(looks, pool.map(lambda k: pictures(k, looks[k], files), looks)))
+    # Beside the fractal, where only the effect changes anything: how much of it is somewhere else a frame later.
+    plain = seen["plain"]
+    beside = [i for i in range(len(plain[0])) if max(p[i] for p in plain) - min(p[i] for p in plain) <= 3]
+    moved = {}
+    for k in ("drip", "painted", "smoke"):
+        there = [[abs(p[i] - plain[0][i]) for i in beside] for p in seen[k]]
+        need(sum(there[0]) > 2000, f"{k} isn't seen: {sum(there[0])}")
+        moved[k] = round(max(sum(abs(x - y) for x, y in zip(a, b)) / (sum(a) + sum(b)) for a, b in zip(there, there[1:])), 2)
+    need(all(v < 0.2 for v in moved.values()), f"the effects jump: {moved}")
+    if not browser.find():
+        return f"moved in a frame: {moved}"
+    # A draft is a single frame. The page has some tiny ones made, and again when the fractal changes.
+    s, page = Server(), None
+    try:
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 60, "the page didn't get ready")
+        got = page.js(f"""const core = await import('/core.js'), ch = await import('/channels.js'), v = await import('/viewport.js'), out = [];
+            const until = async t => {{ const e = Date.now() + 30000; while (Date.now() < e) {{ if (t()) return; await new Promise(k => setTimeout(k, 40)); }} throw new Error('waited in vain for ' + t); }}, whole = () => v.liveScene().lightning?.whole;
+            core.edit(null, () => {{ ch.setAnimated(true); ch.T().start = 1; ch.T().end = 40; for (const [k, x] of Object.entries({json.dumps(twist)})) ch.put(k, x); }}, true); core.emit('page', 'bake'); core.refresh(true); await until(() => core.S.draft.path); await rested(300); out.push(!!core.S.draft.whole);
+            core.edit(null, () => ch.put('drip', true), true); await until(() => whole()); const one = whole(); out.push(/whole-/.test(one)); core.edit(null, () => ch.put('drip_size', '0.2'), true); await rested(300); out.push(whole() === one);
+            core.edit(null, () => ch.put('iterations', '5'), true); out.push(whole()); await until(() => whole() && whole() !== one); core.edit(null, () => {{ ch.put('phi_phase', ''); ch.put('julia_mix', ''); }}, true); await rested(300); out.push(whole()); return out""")
+        need(got == [False, True, True, "", ""], str(got))
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
+        s.close()
+    return f"moved in a frame: {moved}"
+
+
 def check_volumes_from_a_folder():
     """Volumes that are there already in the place of a bake: chosen, saved, opened again, rendered, and given up."""
     if not browser.find():

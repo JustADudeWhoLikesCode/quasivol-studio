@@ -93,7 +93,8 @@ namespace {
 // The way of the liquid from one source, as points a step apart.
 struct Way {
   std::vector<P3> at;
-  std::vector<float> near;  // how close to the surface each one is: 1 on it, 0 where it falls
+  std::vector<float> near;   // how close to the surface each one is: 1 on it, 0 where it falls
+  std::vector<float> there;  // less than 1: the fractal isn't there now, so nothing can flow. Empty: 1 everywhere
   double step = 1;
 };
 
@@ -151,9 +152,63 @@ void smoothWay(Way& w, int rounds) {
     }
   }
 }
+// Along a line of values, each the mean of its neighbours: `wide` points to both sides, three times, as smooth as a bell.
+template <class T>
+void soften(std::vector<T>& v, int wide) {
+  const int n = int(v.size());
+  wide = std::min(wide, n - 1);
+  if (wide < 1) return;
+  for (int round = 0; round < 3; round++) {
+    std::vector<T> sum(size_t(n) + 1);
+    for (int i = 0; i < n; i++) sum[size_t(i) + 1] = sum[size_t(i)] + v[size_t(i)];
+    for (int i = 0; i < n; i++) {
+      // The ends go on as they are.
+      const int a = i - wide, b = i + wide;
+      T all = sum[size_t(std::min(b, n - 1)) + 1] - sum[size_t(std::max(a, 0))];
+      if (a < 0) all = all + v.front() * double(-a);
+      if (b >= n) all = all + v.back() * double(b - n + 1);
+      v[size_t(i)] = all * (1.0 / (2 * wide + 1));
+    }
+  }
+}
+// Moves a way that was found on the lasting shape to where the surface is in this frame. The way itself stays the same,
+// so between two frames it only moves as much as the surface does.
+void layOnto(Way& w, const Ground& ground, const DripSettings& s, double leaves, double side) {
+  const Surroundings &now = ground.now, &shape = ground.shape();
+  const double cell = now.cell(), most = 20 * cell;
+  const size_t n = w.at.size();
+  const P3 moved = now.centre() - ground.all->centre;
+  std::vector<P3> by(n);
+  std::vector<double> there(n, 1);
+  // What fell off some frames ago isn't carried along with the fractal any more.
+  auto age = [&](double far) { return s.gravity > 1e-9 ? (std::sqrt(s.speed * s.speed + 2 * s.gravity * far) - s.speed) / s.gravity : far / std::max(s.speed, 1e-6); };
+  const P3 centre = ground.all->centreAt(ground.frame);
+  P3 last;
+  double had = 1;
+  for (size_t k = 0; k < n; k++) {
+    P3 carried = moved;
+    if (const double at = double(k) * w.step; at > leaves) carried = carried + ground.all->centreAt(ground.frame - std::min(age(at / side) - age(leaves / side), 4000.0)) - centre;
+    if (w.near[k] >= 1) {
+      const P3 out = unit(shape.outward(w.at[k], 5 * cell) + shape.outward(w.at[k], 2 * cell));
+      const double off = LastingShape::toSurface(now, w.at[k] + carried, out, most, had);
+      last = out * off;
+      had *= 1 - smoothStep((off / cell - 5) / 5);  // a fractal that grows this far over the liquid swallows it
+    } else {
+      last = last * std::exp(-w.step / (10 * cell));  // straight down again after a while
+    }
+    by[k] = carried + last, there[k] = had;
+  }
+  soften(by, int(3 * cell / w.step)), soften(there, int(4 * cell / w.step));
+  w.there.resize(n);
+  for (size_t k = 0; k < n; k++) {
+    w.at[k] = w.at[k] + by[k], w.there[k] = float(there[k]);
+    w.near[k] = float(1 - smoothStep(now.distance(w.at[k]) / (4 * cell)));
+  }
+}
 }  // namespace
 
-void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const double lo[3], const double hi[3], bool markBox, bool half, int zipLevel, GridOutput& out, const Surroundings& surface) {
+void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const double lo[3], const double hi[3], bool markBox, bool half, int zipLevel, GridOutput& out, const Ground& ground) {
+  const Surroundings &surface = ground.now, &shape = ground.shape();  // the ways are found on the lasting shape
   const double side = std::max({hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9}), voxel = side / std::clamp(s.detail, 32, 2048);
   const int a = std::clamp(s.axis, 0, 2), b = (a + 1) % 3, c = (a + 2) % 3, sign = s.up ? 1 : -1;
   const double extra = std::max(0.0, s.extend) * side, end = sign > 0 ? hi[a] + extra : extra - lo[a];  // along the way down
@@ -174,8 +229,8 @@ void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const doub
     for (auto& [i, q] : all) list.push_back(std::move(q));
     // What the threads ask for is worked out before they start.
     P3 any{lo[0], lo[1], lo[2]};
-    if (s.weights) surface.pick(Dice(1, 1, 1), s.weights, any);
-    else surface.farthest(a, sign, any, 2);
+    if (s.weights) shape.pick(Dice(1, 1, 1), s.weights, any);
+    else shape.farthest(a, sign, any, 2);
   }
 
   struct Layer {
@@ -196,31 +251,34 @@ void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const doub
     const double step = std::max(voxel, 0.25 * surface.cell()), bend = std::max(0.0, s.wobble) * side * 0.12;
     P3 p;
     if (s.weights) {
-      if (!surface.pick(Dice(uint64_t(s.seed), uint64_t(q.number), 22), s.weights, p)) return;
+      if (!shape.pick(Dice(uint64_t(s.seed), uint64_t(q.number), 22), s.weights, p)) return;
     } else {
       p[b] = (lo[b] + hi[b]) / 2 + across * std::cos(turn) * (hi[b] - lo[b]);
       p[c] = (lo[c] + hi[c]) / 2 + across * std::sin(turn) * (hi[c] - lo[c]);
       // All from one point: from the farthest of the whole fractal. Many: each from the farthest near it.
       const double wide = 1 - std::clamp(s.spread, 0.0, 1.0);
-      surface.farthest(a, sign, p, 128 * (0.05 + 0.65 * wide * wide));
-      p = surface.onSurface(p);
+      shape.farthest(a, sign, p, 128 * (0.05 + 0.65 * wide * wide));
+      p = shape.onSurface(p);
       // Up along the surface, to where the liquid comes from.
       P3 before = g * -1.0;
-      for (double gone = 0, h = 0.75 * surface.cell(); gone < s.run * side; gone += h) {
-        const P3 m = surface.outward(p, 3 * surface.cell());
+      for (double gone = 0, h = 0.75 * shape.cell(); gone < s.run * side; gone += h) {
+        const P3 m = shape.outward(p, 3 * shape.cell());
         const double over = dot(m, g);
         if (over < -0.8) break;
         P3 t = m * over - g;
         if (length(t) < 0.35) t = t + before * 0.6 + P3{p.x - (lo[0] + hi[0]) / 2, p.y - (lo[1] + hi[1]) / 2, p.z - (lo[2] + hi[2]) / 2} * (0.6 / side);
         P3 to = p + unit(unit(t) + before * 0.5) * h;
-        for (int i = 0; i < 2; i++) to = to - surface.outward(to, surface.cell()) * std::clamp(surface.distance(to), -h, h);
+        for (int i = 0; i < 2; i++) to = to - shape.outward(to, shape.cell()) * std::clamp(shape.distance(to), -h, h);
         before = unit(to - p), p = to;
       }
     }
-    Way way = flowFrom(p, g, surface, end, step, bend, noise, hangs);
+    Way way = flowFrom(p, g, shape, end, step, bend, noise, hangs);
     smoothWay(way, 6);
     const int64_t count = int64_t(way.at.size());
     if (count < 4) return;
+    double leaves = 0;  // where it begins to fall
+    while (leaves + step < double(count) * step && way.near[size_t(leaves / step) + 1] >= 1) leaves += step;
+    if (ground.all) layOnto(way, ground, s, leaves, side);
     double widest = 0;
     for (const Drop* o : q.drops) widest = std::max(widest, double(o->width) * side / 2);
 
@@ -228,15 +286,15 @@ void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const doub
     // each other: the volumes add up, so the outline stays smooth instead of showing where one ends.
     std::vector<Layer> layers{size_t(count)};
     auto put = [&](int64_t k, double r, const Drop& o, double centre) {
-      if (k < 0 || k >= count || r <= 0) return;
+      if (k < 0 || k >= count) return;
+      if (!way.there.empty()) r *= way.there[size_t(k)];
+      if (r <= 0) return;
       Layer& l = layers[size_t(k)];
       const double w = r * r * r, all = l.volume + w;
       l.left = (l.left * l.volume + o.left * w) / all, l.density = (l.density * l.volume + o.density * w) / all;
       if (r > l.most) l.most = r, l.from = centre, l.drop = o.index;
       l.volume = all, l.r = std::cbrt(all);
     };
-    double leaves = 0;  // where it begins to fall
-    while (leaves + step < count * step && way.near[size_t(leaves / step) + 1] >= 1) leaves += step;
     // From the round of a drop into its trail: as curved as a ball at first, then ever thinner. x: in radii.
     auto shoulder = [](double x) { return 1 / ((1 + x * x / 4) * (1 + x * x / 4)); };
     for (const Drop* one : q.drops) {

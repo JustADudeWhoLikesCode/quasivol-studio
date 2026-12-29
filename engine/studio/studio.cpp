@@ -158,6 +158,7 @@ class Studio {
   std::atomic<bool> leave{false}, keepDrafts{false};
   void shutDown() {
     if (const auto p = previewProcess_.lock()) p->kill();
+    if (const auto p = wholeProcess_.lock()) p->kill();
     jobs_.stopAll();
   }
 
@@ -176,6 +177,10 @@ class Studio {
   std::weak_ptr<Process> previewProcess_;
   std::atomic<uint64_t> previewWanted_{0};
   int previewNumber_ = 0;
+  std::mutex wholeLock_;  // the same for the tiny frames of the animation
+  std::weak_ptr<Process> wholeProcess_;
+  std::atomic<uint64_t> wholeWanted_{0};
+  int wholeNumber_ = 0;
   std::atomic<bool> adopted_{false};
   std::atomic<int> views_{0};
 
@@ -441,6 +446,7 @@ class Studio {
     }
     if (what == "bake") return bake(in);
     if (what == "draft") return draft(in);
+    if (what == "draft-whole") return draftWhole(in);
     if (what == "render") return render(in);
     if (what == "video") return video(in);
     if (what == "export-mesh") return exportMesh(in);
@@ -758,6 +764,44 @@ class Studio {
     return begin(in, "bake", in["title"].string("Baking"), a, info, "The bake could not be started: ");
   }
   // A quick low-resolution volume of one frame. A newer request replaces an older one.
+  // Tiny versions of some frames of the animation. A draft is only one frame, but what drips from the
+  // fractal has to know its shape on the whole, or it would jump from frame to frame.
+  Json draftWhole(const Json& in) {
+    Json s = in["settings"];
+    if (!permission(s).isNull()) throw Error("The formula isn't allowed to run.");
+    const int first = in["first"].integer(), last = in["last"].integer();
+    if (last <= first) return Json::object().set("path", "");
+    const uint64_t mine = ++wholeWanted_;
+    if (const auto p = wholeProcess_.lock()) p->kill();
+    std::lock_guard<std::mutex> one(wholeLock_);
+    if (mine != wholeWanted_) throw Cancelled();
+    const std::string dir = joinPath(dataDir(), "drafts-" + std::to_string(getpid()) + "/whole-" + std::to_string(wholeNumber_++ % 3));
+    std::error_code ec;
+    std::filesystem::remove_all(fsPath(dir), ec);
+    makeDirs(dir);
+    const std::string files = joinPath(dir, "frame-" + std::to_string(wholeNumber_) + "_####.vdb");
+    for (const char* k : {"voxel_size", "zip_every", "zip_every_gb", "zip_delete", "resume"}) s.erase(k);
+    s.set("resolution", 128).set("report", false).set("preflight", false).set("output", files).set("grids", "density");
+    s.set("frames", std::to_string(first) + "-" + std::to_string(last)).set("step", std::max(1, (last - first + 14) / 15));
+    auto a = bakeArgs(s, "whole");
+    a.push_back("--quiet");
+    std::string err;
+    Process::Options o;
+    o.pipeOut = o.mergeErr = true;
+    const std::shared_ptr<Process> p = Process::start(a, o, err);
+    if (!p) throw Error(err);
+    wholeProcess_ = p;
+    std::string text;
+    char buf[4096];
+    for (long n; (n = p->readSome(buf, sizeof buf)) > 0;)
+      if (text.size() < 200'000) text.append(buf, size_t(n));
+    const int code = p->wait();
+    wholeProcess_.reset();
+    if (mine != wholeWanted_) throw Cancelled();
+    if (code != 0) throw Error(withReason("The small frames of the animation failed.", text));
+    return Json::object().set("path", files);
+  }
+
   Json draft(const Json& in) {
     if (in["stop"].boolean()) {
       ++previewWanted_;

@@ -1,5 +1,5 @@
 // The path-traced live picture, its camera, and the handles drawn over it.
-import { effectsFor } from "./effects.js";
+import { effectsFor, hasFlow } from "./effects.js";
 import { isEffect } from "./effect_values.js";
 import { pref } from "./prefs.js";
 import { provide } from "./shortcuts.js";
@@ -84,6 +84,9 @@ const looseSettings = () => Object.keys(CHANNELS).filter(k => loose(k) && !isEff
 function shownSettings() {
   const s = fractalSettings();
   for (const k of looseSettings()) s[k] = String(loose(k).v);
+  return fractalOnly(s);
+}
+function fractalOnly(s) {
   for (const k of Object.keys(s)) if (isEffect(k) || k === "weights") delete s[k];  // drawn by the view itself
   return s;
 }
@@ -153,6 +156,25 @@ async function makeDraft(key) {
     if (!old()) { if (S.draft.wanted === key) { S.draft.busy = false; S.draft.wanted = ""; } refresh(); }
   }
 }
+// What drips from a fractal that moves, or rises from it, follows its shape in the whole animation.
+// For a draft, some tiny frames of it tell that shape; they are made again when the fractal changes.
+let wholeFailed = "";
+function wholeKey() {
+  if (!hasFlow() || !isAnim() || !shapeMoves() || T().end <= T().start) return "";
+  return JSON.stringify([Object.entries(fractalOnly(fractalSettings())).filter(([k]) => !NOT_CONTENT.has(k) && !["resolution", "voxel_size", "grids"].includes(k)).sort(), codeKey()]);
+}
+async function makeWhole() {
+  const key = wholeKey();
+  if (!key || S.draft.whole?.key === key || S.draft.wholeWanted === key || wholeFailed === key) return;
+  S.draft.wholeWanted = key;
+  try {
+    const r = await api("draft-whole", { settings: fractalOnly(fractalSettings()), first: T().start, last: Math.max(T().start, T().end) });
+    if (r.stopped || S.draft.wholeWanted !== key) return;
+    S.draft.whole = { key, path: r.path };
+  } catch (e) { if (S.draft.wholeWanted === key) wholeFailed = key, console.warn(e.message); }
+  finally { if (S.draft.wholeWanted === key) { S.draft.wholeWanted = ""; refresh(); } }
+}
+const wholePath = () => { const w = S.draft.whole; return w && w.key === wholeKey() ? w.path : ""; };
 // The draft is only made for a page that shows it; this makes one for a render or an export.
 export async function ensureDraft() {
   while (needDraft() && S.draft.key !== draftKey()) await new Promise(f => setTimeout(f, 100));
@@ -321,6 +343,7 @@ export function liveScene(final) {
   for (const v of s.volumes) if (v.id === "fractal") v.path = (final ? isBaked() : showsBaked()) ? F().baked.path : S.draft.path;
   s.volumes = s.volumes.filter(v => v.path);
   s.lightning = effectsFor(final);
+  if (s.lightning && !(final ? isBaked() : showsBaked())) s.lightning.whole = wholePath();
   if (final) return s;
   // The program finds a moved object by a keyframe at this frame.
   for (const o of [...s.volumes, ...s.lights, s.camera]) {
@@ -333,6 +356,7 @@ export function liveScene(final) {
 export function update() {
   if (!S.doc || $("view").classList.contains("hidden") || document.hidden) return;
   const waits = needDraft();
+  if (S.draft.path && !S.draft.busy && !showsBaked()) makeWhole();
   overlay();
   const r = imageRect(), q = { half: 0.5, standard: 1, full: window.devicePixelRatio || 1 }[pref("quality")] || 1;
   if (r.w < 8 || r.h < 8 || (waits && !S.draft.path && !S.draft.error && !S.draft.ask && !scene().volumes.some(v => v.path))) return;

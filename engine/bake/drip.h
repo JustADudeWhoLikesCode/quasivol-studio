@@ -52,6 +52,6 @@ std::vector<Drop> dropsAt(const Track<DripSettings>& s, int frame, int first, in
 
 // Draws them into a grid of its own, below the fractal's box (in the units of the file) and in it.
 void drawDrops(const DripSettings& s, const std::vector<Drop>& drops, const double lo[3], const double hi[3], bool markBox,
-               bool half, int zipLevel, GridOutput& out, const Surroundings& surface);
+               bool half, int zipLevel, GridOutput& out, const Ground& ground);
 
 }  // namespace mb

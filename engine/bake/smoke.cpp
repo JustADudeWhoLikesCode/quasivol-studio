@@ -39,7 +39,8 @@ std::vector<Breath> breathsAt(const Track<SmokeSettings>& track, int frame, int 
   return out;
 }
 
-void drawSmoke(const SmokeSettings& s, const std::vector<Breath>& breaths, const double lo[3], const double hi[3], bool markBox, bool half, int zipLevel, GridOutput& out, const Surroundings& surface) {
+void drawSmoke(const SmokeSettings& s, const std::vector<Breath>& breaths, const double lo[3], const double hi[3], bool markBox, bool half, int zipLevel, GridOutput& out, const Ground& ground) {
+  const Surroundings &surface = ground.now, &shape = ground.shape();  // the places are found on the lasting shape
   const double side = std::max({hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9}), voxel = side / std::clamp(s.detail, 32, 1024), extra = std::max(0.0, s.extend) * side;
   out.kind = GRID_SMOKE;
   out.voxel = voxel;
@@ -54,16 +55,19 @@ void drawSmoke(const SmokeSettings& s, const std::vector<Breath>& breaths, const
   const uint32_t noise = uint32_t(s.seed) * 7919u;
   const int sources = surface.empty() ? 0 : int(std::ceil(std::min(s.sources, 5000.0) - 1e-9));
   std::vector<std::vector<Puff>> made(static_cast<size_t>(sources));
-  if (P3 any; s.weights && sources) surface.pick(Dice(1, 1, 1), s.weights, any);  // finds the surface once, before many threads ask for it
+  if (P3 any; s.weights && sources) shape.pick(Dice(1, 1, 1), s.weights, any);  // finds the surface once, before many threads ask for it
   onAllCores(sources, [&](int i) {
     Dice d(uint64_t(s.seed), uint64_t(i), 30);
     P3 p;
     for (int a = 0; a < 3; a++) p[a] = d.between(lo[a], hi[a]);
     const double faster = d.between(0.65, 1.35), larger = d.between(0.7, 1.3), late = d.next(), part = std::min(1.0, s.sources - i);
-    if (!s.weights) p = surface.onSurface(p);
-    else if (!surface.pick(Dice(uint64_t(s.seed), uint64_t(i), 31), s.weights, p)) return;
+    if (!s.weights) p = shape.onSurface(p);
+    else if (!shape.pick(Dice(uint64_t(s.seed), uint64_t(i), 31), s.weights, p)) return;
     // The way out: that of the surface around, so that a rough one doesn't send it back in.
-    const P3 out_ = unit(surface.outward(p, 5 * surface.cell()) + surface.outward(p, 2 * surface.cell()) * 0.5);
+    const P3 out_ = unit(shape.outward(p, 5 * shape.cell()) + shape.outward(p, 2 * shape.cell()) * 0.5);
+    double there = 1;
+    if (ground.all) p = ground.all->settle(surface, p, there);
+    if (there <= 0) return;
     for (const Breath& b : breaths) {
       Dice own(uint64_t(s.seed), uint64_t(i), uint64_t(1000000 + int64_t(b.born)));
       const double age = b.age + late, torn = s.noise * side * 0.16 * smoothStep(age / 40);
@@ -76,7 +80,7 @@ void drawSmoke(const SmokeSettings& s, const std::vector<Breath>& breaths, const
       for (int a = 0; a < 3; a++) push[a] += 0.35 * own.between(-1, 1);
       q = q + push * torn;
       const double r = std::max(b.width * larger * side / 2 / voxel, 1.2);
-      made[size_t(i)].push_back({q * (1 / voxel), r, b.amount * part});
+      made[size_t(i)].push_back({q * (1 / voxel), r, b.amount * part * there});
     }
   });
   // Bricks of 32^3 voxels, each with the puffs that reach into it.

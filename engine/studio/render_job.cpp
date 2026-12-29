@@ -1,6 +1,8 @@
 // Renders the frames of a scene to picture files, saves progress, and carries on after a stop.
 #include "render_job.h"
 
+#include "../bake/common.h"
+
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -509,7 +511,23 @@ int renderMain(const std::vector<std::string>& args) {
       if (const Json& f = p.doc["fractal"]; f["settings"].isObject()) {
         const Json& t = p.doc["scene"]["timeline"];
         const int a = t["start"].integer(1), b = std::max(a, t["end"].integer(1));
-        Json l = Json::object().set("settings", f["settings"]).set("frames", std::to_string(a) + "-" + std::to_string(b));
+        Json settings = f["settings"];
+        // Painted weights, as the bake wants them: "name=x,y,z,cell,nx,ny,nz:layers".
+        std::string weights;
+        for (const Json& g : f["weights"].items()) {
+          if (!weights.empty()) weights += " ";
+          for (const char c : g["name"].string("")) weights += std::isalnum(uint8_t(c)) ? std::string(1, c) : mb::sfmt("%%%02X", unsigned(uint8_t(c)));
+          weights += "=";
+          for (const Json& x : g["lo"].items()) weights += x.dump() + ",";
+          weights += g["cell"].dump();
+          for (const Json& n : g["n"].items()) weights += "," + n.dump();
+          weights += ":";
+          bool more = false;
+          for (const Json& layer : g["layers"].items()) weights += (more ? "." : "") + layer.string(""), more = true;
+        }
+        if (!weights.empty()) settings.set("weights", weights);
+        Json l = Json::object().set("settings", settings).set("frames", std::to_string(a) + "-" + std::to_string(b));
+        if (t["fps"].isNumber()) l.set("fps", t["fps"]);
         p.doc.at("scene").set("lightning", l);
       }
       j.scene = Scene::from(p.doc["scene"]);

@@ -1,5 +1,14 @@
 # Changes
 
+## 0.1.412
+
+* Fixed: **drips and smoke flashed on a fractal that changes.** The place they come from and the way they run were looked for anew in every frame, and the smallest change of the surface
+  sent them somewhere else. Now each keeps its way through the whole animation and only follows the surface, so streams flow evenly. Volumes that are baked already show this at once
+  in this app; bake again for Blender and Maya.
+* A fractal that grows over its drips swallows them, instead of carrying the trails outwards.
+* With painted weights, drips, smoke and lightning can start from slightly other places than before.
+* Fixed: rendering a project with painted weights by `quasivol render` in a terminal stopped with an error.
+
 ## 0.1.411
 
 * **Use volumes you already have** instead of baking them again. On the Bake page, under *Volumes You Already Have*, choose the folder they are in: the scene, renders, mesh exports,

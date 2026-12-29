@@ -146,26 +146,53 @@ double WeightMap::at(const P3& p) const {
 }
 
 // ---------- the surface of the fractal
-Surroundings::Surroundings(const double lo[3], const double hi[3], const Filled& filled) {
-  const double side = std::max({hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9});
-  cell_ = side / 128;
-  for (int a = 0; a < 3; a++) n_[a] = std::max(1, int(std::ceil((hi[a] - lo[a]) / cell_ - 1e-6))) + 2, lo_[a] = lo[a] - 0.5 * cell_;
-  const size_t all = size_t(n_[0]) * size_t(n_[1]) * size_t(n_[2]);
-  std::vector<float> in(all, 0);  // from the outside, 0 there
-  d_.assign(all, 1e12f);          // from the fractal, 0 in it
-  onAllCores(n_[0], [&](int x) {
-    if (x == 0 || x == n_[0] - 1) return;
-    for (int y = 1; y < n_[1] - 1; y++)
-      for (int z = 1; z < n_[2] - 1; z++) {
-        const double p[3] = {lo_[0] + x * cell_, lo_[1] + y * cell_, lo_[2] + z * cell_};
-        if (filled(p)) in[at(x, y, z)] = 1e12f, d_[at(x, y, z)] = 0;
+Cells::Cells(const double l[3], const double h[3]) {
+  const double side = std::max({h[0] - l[0], h[1] - l[1], h[2] - l[2], 1e-9});
+  cell = side / 128;
+  for (int a = 0; a < 3; a++) lo[a] = l[a], hi[a] = h[a], n[a] = std::max(1, int(std::ceil((h[a] - l[a]) / cell - 1e-6))) + 2, first[a] = l[a] - 0.5 * cell;
+  in.assign(size_t(n[0]) * size_t(n[1]) * size_t(n[2]), 0);
+}
+Cells::Cells(const double l[3], const double h[3], const Filled& filled) : Cells(l, h) {
+  onAllCores(n[0], [&](int x) {
+    if (x == 0 || x == n[0] - 1) return;
+    for (int y = 1; y < n[1] - 1; y++)
+      for (int z = 1; z < n[2] - 1; z++) {
+        const P3 q = middle(x, y, z);
+        const double p[3] = {q.x, q.y, q.z};
+        in[at(x, y, z)] = filled(p);
       }
   });
-  empty_ = std::none_of(d_.begin(), d_.end(), [](float v) { return v == 0; });
+}
+bool Cells::has(const P3& p) const {
+  int i[3];
+  for (int a = 0; a < 3; a++) {
+    const double g = std::floor((p[a] - first[a]) / cell + 0.5);
+    if (!(g >= 0 && g < n[a])) return false;
+    i[a] = int(g);
+  }
+  return in[at(i[0], i[1], i[2])];
+}
+bool Cells::centre(P3& c) const {
+  double sum[3] = {}, all = 0;
+  for (int x = 0; x < n[0]; x++)
+    for (int y = 0; y < n[1]; y++)
+      for (int z = 0; z < n[2]; z++)
+        if (in[at(x, y, z)]) sum[0] += x, sum[1] += y, sum[2] += z, all++;
+  if (all <= 0) return false;
+  for (int a = 0; a < 3; a++) c[a] = first[a] + sum[a] / all * cell;
+  return true;
+}
+Surroundings::Surroundings(const Cells& cells) {
+  cell_ = cells.cell;
+  for (int a = 0; a < 3; a++) n_[a] = cells.n[a], lo_[a] = cells.first[a];
+  empty_ = !cells.centre(centre_);
+  std::vector<float> in(cells.in.size());  // from the outside, 0 there
+  d_.resize(cells.in.size());              // from the fractal, 0 in it
+  for (size_t i = 0; i < in.size(); i++) in[i] = cells.in[i] ? 1e12f : 0, d_[i] = cells.in[i] ? 0 : 1e12f;
   if (empty_) return;
   distances(in, n_), distances(d_, n_);
   // The surface lies half way between a filled and an empty cell.
-  for (size_t i = 0; i < all; i++) d_[i] = in[i] > 0 ? 0.5f - in[i] : d_[i] - 0.5f;
+  for (size_t i = 0; i < in.size(); i++) d_[i] = in[i] > 0 ? 0.5f - in[i] : d_[i] - 0.5f;
 }
 double Surroundings::distance(const P3& p) const {
   int i[3];
@@ -211,11 +238,27 @@ bool Surroundings::pick(Dice d, const Weights& w, P3& p) const {
     const size_t i = skin_[k];
     return P3{lo_[0] + double(i / (size_t(n_[1]) * size_t(n_[2]))) * cell_, lo_[1] + double(i / size_t(n_[2]) % size_t(n_[1])) * cell_, lo_[2] + double(i % size_t(n_[2])) * cell_};
   };
-  // Tries places until one's weight wins, so that each source only depends on the paint where it looked.
-  for (int tries = 0; tries < 600; tries++) {
-    const double where = d.next(), luck = d.next();
-    const P3 q = place(std::min(size_t(where * double(skin_.size())), skin_.size() - 1));
-    if (const double v = w.at(q); v > 0.004 && luck < v) return p = onSurface(q), true;
+  // Looks at the fractal from all sides until the weight of a place wins. Where a look meets the surface changes only
+  // as much as the surface does, and each source depends only on the paint where it looked.
+  const P3 half{(n_[0] - 1) * cell_ / 2, (n_[1] - 1) * cell_ / 2, (n_[2] - 1) * cell_ / 2}, middle = P3{lo_[0], lo_[1], lo_[2]} + half;
+  const double far = length(half);
+  auto onBall = [&] {
+    const double z = d.between(-1, 1), turn = d.between(0, 6.283185307179586), r = std::sqrt(std::max(0.0, 1 - z * z));
+    return middle + P3{r * std::cos(turn), r * std::sin(turn), z} * far;
+  };
+  for (int tries = 0; tries < 800; tries++) {
+    const P3 a = onBall(), b = onBall(), way = unit(b - a);
+    const double luck = d.next(), end = length(b - a);
+    for (double t = 0; t < end;) {
+      const P3 q = a + way * t;
+      const double away = distance(q);
+      if (away > 0.3 * cell_) {
+        t += std::max(away * 0.9, 0.25 * cell_);
+        continue;
+      }
+      if (const double v = w.at(q); v > 0.004 && luck < v) return p = onSurface(q), true;
+      break;
+    }
   }
   // Very little is painted.
   std::vector<double> sum(skin_.size());
@@ -272,6 +315,87 @@ double Surroundings::farthest(int axis, int sign, P3& p, double gather) const {
   p[b] = lo_[b] + u * cell_, p[c] = lo_[c] + v * cell_;
   p[axis] = lo_[axis] + sign * (sw > 0 ? sh / sw : 0) * cell_;
   return p[axis];
+}
+
+// ---------- the lasting shape
+std::vector<int> LastingShape::framesOf(int from, int to) {
+  constexpr int kMost = 16;
+  std::vector<int> out;
+  const int n = int(std::min<int64_t>(kMost, int64_t(to) - from + 1));
+  for (int i = 0; i < n; i++) out.push_back(n < 2 ? from : from + int(std::lround(double(int64_t(to) - from) * i / (n - 1))));
+  return out;
+}
+std::shared_ptr<const LastingShape> LastingShape::of(int from, int to, const std::function<Cells(int)>& look) {
+  auto out = std::make_shared<LastingShape>();
+  std::vector<Cells> all;
+  for (const int f : framesOf(from, to)) {
+    Cells c = look(f);
+    P3 centre;
+    if (!c.centre(centre)) continue;
+    all.push_back(std::move(c)), out->centres_.push_back({f, centre});
+  }
+  if (all.empty()) return nullptr;
+  const Cells& one = all[0];
+  if (std::all_of(all.begin(), all.end(), [&](const Cells& c) { return c.cell == one.cell && std::equal(c.first, c.first + 3, one.first) && c.in == one.in; })) return nullptr;
+  P3 middle;
+  for (const auto& c : out->centres_) middle = middle + c.second * (1.0 / double(all.size()));
+  // Laid over each other by their centres, so that something that walks away is still one shape.
+  double lo[3] = {1e300, 1e300, 1e300}, hi[3] = {-1e300, -1e300, -1e300};
+  for (size_t i = 0; i < all.size(); i++)
+    for (int a = 0; a < 3; a++) {
+      const double by = middle[a] - out->centres_[i].second[a];
+      lo[a] = std::min(lo[a], all[i].lo[a] + by), hi[a] = std::max(hi[a], all[i].hi[a] + by);
+    }
+  Cells mean(lo, hi);
+  std::vector<float> sum(mean.in.size(), 0);
+  onAllCores(mean.n[0], [&](int x) {
+    for (int y = 0; y < mean.n[1]; y++)
+      for (int z = 0; z < mean.n[2]; z++) {
+        float& s = sum[mean.at(x, y, z)];
+        for (size_t i = 0; i < all.size(); i++) s += all[i].has(mean.middle(x, y, z) - middle + out->centres_[i].second);
+      }
+  });
+  // Without the grain of single frames.
+  const size_t step[3] = {size_t(mean.n[1]) * size_t(mean.n[2]), size_t(mean.n[2]), 1};
+  for (int round = 0; round < 2; round++)
+    for (int a = 0; a < 3; a++) {
+      const std::vector<float> was = sum;
+      onAllCores(mean.n[0], [&](int x) {
+        for (int y = 0; y < mean.n[1]; y++)
+          for (int z = 0; z < mean.n[2]; z++) {
+            const int at[3] = {x, y, z};
+            const size_t i = mean.at(x, y, z);
+            sum[i] = (was[at[a] ? i - step[a] : i] + 2 * was[i] + was[at[a] + 1 < mean.n[a] ? i + step[a] : i]) / 4;
+          }
+      });
+    }
+  // Filled where the fractal is half of the time, or half as often as in its most lasting place.
+  const float enough = std::min(0.5f * float(all.size()), 0.5f * *std::max_element(sum.begin(), sum.end()));
+  for (size_t i = 0; i < sum.size(); i++) mean.in[i] = sum[i] > enough;
+  out->shape = Surroundings(mean);
+  if (out->shape.empty()) return nullptr;
+  out->centre = middle;
+  return out;
+}
+P3 LastingShape::centreAt(double f) const {
+  if (f <= centres_.front().first) return centres_.front().second;
+  for (size_t i = 1; i < centres_.size(); i++)
+    if (f <= centres_[i].first) {
+      const double t = (f - centres_[i - 1].first) / (centres_[i].first - centres_[i - 1].first);
+      return centres_[i - 1].second * (1 - t) + centres_[i].second * t;
+    }
+  return centres_.back().second;
+}
+double LastingShape::toSurface(const Surroundings& now, const P3& p, const P3& n, double most, double& there) {
+  double s = 0;
+  for (int i = 0; i < 12; i++) s = std::clamp(s - 0.8 * now.distance(p + n * s), -most, most);
+  // Deep inside it is out of sight, but not gone.
+  there = 1 - smoothStep((now.distance(p + n * s) / now.cell() - 4) / 8);
+  return s;
+}
+P3 LastingShape::settle(const Surroundings& now, const P3& p, double& there) const {
+  const P3 n = unit(shape.outward(p, 5 * shape.cell()) + shape.outward(p, 2 * shape.cell()) * 0.5), q = p + now.centre() - centre;
+  return q + n * toSurface(now, q, n, 24 * now.cell(), there);
 }
 
 // ---------- the grid

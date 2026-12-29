@@ -93,11 +93,28 @@ struct Weights {
 
 using Filled = std::function<bool(const double p[3])>;  // whether there is something at a point; asked from many threads
 
-// How far every place is from the surface of the fractal, in cells of a 128th of the box's longest side.
+// Which cells of a box the fractal fills. A cell is a 128th of the box's longest side, and around the box lies
+// a row of empty ones. They go along z first, then y.
+struct Cells {
+  int n[3] = {};
+  double lo[3] = {}, hi[3] = {}, first[3] = {}, cell = 1;  // the box, and the middle of cell 0
+  std::vector<uint8_t> in;
+  Cells() = default;
+  Cells(const double lo[3], const double hi[3]);                        // all empty
+  Cells(const double lo[3], const double hi[3], const Filled& filled);
+  size_t at(int x, int y, int z) const { return (size_t(x) * size_t(n[1]) + size_t(y)) * size_t(n[2]) + size_t(z); }
+  P3 middle(int x, int y, int z) const { return {first[0] + x * cell, first[1] + y * cell, first[2] + z * cell}; }
+  bool has(const P3& p) const;
+  bool centre(P3& c) const;  // of what is filled. False: nothing is
+};
+
+// How far every place is from the surface of the fractal, in cells.
 class Surroundings {
  public:
   Surroundings() = default;
-  Surroundings(const double lo[3], const double hi[3], const Filled& filled);
+  explicit Surroundings(const Cells& cells);
+  Surroundings(const double lo[3], const double hi[3], const Filled& filled) : Surroundings(Cells(lo, hi, filled)) {}
+  const P3& centre() const { return centre_; }    // of what is filled
   bool empty() const { return empty_; }
   double cell() const { return cell_; }
   double distance(const P3& p) const;             // negative inside
@@ -107,7 +124,7 @@ class Surroundings {
   // a place. Moves the place to where there is something, and by `gather` cells towards parts farther out.
   double farthest(int axis, int sign, P3& p, double gather) const;
   // A random place on the surface; the higher the weight of a place, the likelier it is. False: all weights are 0.
-  // Painting somewhere else leaves the place where it is.
+  // Painting somewhere else leaves the place where it is, and so does a slightly different surface.
   bool pick(Dice d, const Weights& w, P3& p) const;
 
  private:
@@ -117,10 +134,39 @@ class Surroundings {
   int n_[3] = {};
   double lo_[3] = {}, cell_ = 1;  // lo_: the middle of cell 0
   bool empty_ = true;
+  P3 centre_;
   std::vector<float> d_;
   mutable std::vector<float> ends_;  // for one axis and sign: the last filled cell of each column, or -1e9
   mutable int endsOf_ = 0;
   mutable std::vector<uint32_t> skin_;  // the empty cells that touch the fractal
+};
+
+// The shape a moving fractal has on the whole. What flows or rises from it keeps to this one, and is only laid
+// onto the surface as it is in a frame. If its way were looked for anew in every frame, it would jump: the
+// smallest change of the surface sends a liquid somewhere else.
+class LastingShape {
+ public:
+  // look: the filled cells at a frame. Null if the fractal is the same in all of them.
+  static std::shared_ptr<const LastingShape> of(int from, int to, const std::function<Cells(int)>& look);
+  static std::vector<int> framesOf(int from, int to);  // those that are looked at
+
+  Surroundings shape;
+  P3 centre;                     // the middle of the fractal's centres in all frames, which are laid over each other
+  P3 centreAt(double frame) const;
+  // How far along n the surface is from a place, now. there: 1 if it was found, down to 0 if there is none near.
+  static double toSurface(const Surroundings& now, const P3& p, const P3& n, double most, double& there);
+  // The same for a single place on the lasting shape: where it is now.
+  P3 settle(const Surroundings& now, const P3& p, double& there) const;
+
+ private:
+  std::vector<std::pair<double, P3>> centres_;
+};
+// The fractal for an effect: as it is in a frame, and on the whole if it moves.
+struct Ground {
+  const Surroundings& now;
+  const LastingShape* all = nullptr;
+  int frame = 0;
+  const Surroundings& shape() const { return all ? all->shape : now; }
 };
 
 // Voxels in blocks of 8^3, as they are in an OpenVDB file.

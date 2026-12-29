@@ -90,11 +90,12 @@ class FrameSource {
   // An effect: its settings, and the volume it belongs to.
   struct Drawn {
     mb::ParamSet params;
-    std::unique_ptr<FrameSource> around;
+    std::unique_ptr<FrameSource> around, whole;  // whole: some frames of the animation, if `around` is only one of them
     std::string grid;  // its name
   };
   void openEffect(const std::string& json);
   std::shared_ptr<mb::FractalShape> shapeAt(int frame, const CancelFlag* c);  // of the volume around it
+  std::shared_ptr<const mb::LastingShape> lastingShape(int from, int to, const CancelFlag* c);
   std::unique_ptr<Drawn> drawn_;
 
   std::string path_;

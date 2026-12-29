@@ -29,6 +29,9 @@ serves to this computer only. On a Mac a small Swift app wraps that page; elsewh
 * **In-house effects** (`engine/bake/lightning.cpp`, `drip.cpp`, `smoke.cpp`) work out every flash, drop and puff from the seed, so any frame can be drawn alone. Keyframes are added up
   to the frame at which each one begins. `draw_effects.cpp` writes each effect as a grid of its own; the live view draws the same grids in memory. A coarse map of the distance to the
   surface (`Surroundings`) tells where drops leave, which way is out, and where a hidden bolt has to stay.
+* **Effects on a fractal that moves** (`LastingShape` in `engine/bake/effects.cpp`): a way over the surface changes completely with the smallest change of that surface, so it isn't looked for
+  in every frame. Up to 16 frames are laid over each other by their centres, the ways are found on what is filled half of the time, and each frame only lays them onto its own surface. The bake
+  works this shape out from the settings, the live view from the baked files, and for a draft from tiny frames (`draft-whole`).
 * **Estimates** (`engine/bake/analysis.cpp`) try a few frames at two sizes and the others at a tiny one, which gives every frame its share of the work. While baking, the finished frames correct it.
 * **Work without the window** (`engine/studio/headless.cpp`): the app writes down the command, starts `quasivol headless` detached and closes. That program waits for it to end, runs the
   work, keeps its state in the data folder, and opens the app again. An app that is opened meanwhile follows the state instead.

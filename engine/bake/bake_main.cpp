@@ -668,7 +668,7 @@ struct FrameOutcome {
 
 // same: an earlier frame of this run with identical settings (or null); its file is
 // linked instead of computing it again. left: frames still to compute after this one.
-FrameOutcome renderFrame(ThreadPool& pool, const ParamSet& params, const FrameParams& fp, const VolumeGeometry& geo,
+FrameOutcome renderFrame(ThreadPool& pool, ShapesOfBake& shapes, const ParamSet& params, const FrameParams& fp, const VolumeGeometry& geo,
                          size_t index, size_t count, size_t left, const FrameOutcome* same, double animStart,
                          double animDone, const Forecast& forecast, std::string& err) {
   FrameOutcome out;
@@ -774,7 +774,7 @@ FrameOutcome renderFrame(ThreadPool& pool, const ParamSet& params, const FramePa
     return out;
   }
   con.endLive();
-  addEffects(fp, geo, fp.half, fp.zip ? fp.zipLevel : 0, grids);
+  addEffects(fp, geo, fp.half, fp.zip ? fp.zipLevel : 0, grids, params.isAnimation() ? &shapes : nullptr);
 
   uint64_t active = 0, leaves = 0, tiles = 0;
   if (!grids.empty()) {
@@ -1284,6 +1284,7 @@ int runBake(int argc, char** argv, FrameTaker* taker) {
   std::vector<FrameOutcome> rendered(distinct.size());  // filled as each group's first frame is rendered
   size_t started = 0;                                   // groups reached so far
   Forecast forecast;
+  ShapesOfBake shapes(pool, params, geo);
   for (size_t i = 0; i < frames.size(); ++i) {
     if (g_interrupted.load()) break;
     const FrameParams fp = params.evaluate(frames[i]);
@@ -1315,7 +1316,7 @@ int runBake(int argc, char** argv, FrameTaker* taker) {
       forecast.costs = &est.costs, forecast.now = est.costs[groupOf[i]], forecast.rest = 0;
       for (size_t k = started; k < est.costs.size(); ++k) forecast.rest += est.costs[k];
     }
-    FrameOutcome r = renderFrame(pool, params, fp, geo, i, frames.size(), distinct.size() - started,
+    FrameOutcome r = renderFrame(pool, shapes, params, fp, geo, i, frames.size(), distinct.size() - started,
                                  group.ok ? &group : nullptr, animStart, framesRendered, forecast, err);
     if (!r.ok) {
       if (g_interrupted.load()) {

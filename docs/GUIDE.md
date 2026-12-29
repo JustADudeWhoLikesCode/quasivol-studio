@@ -236,6 +236,9 @@ The fractal drips. The liquid is made of its own material. It gathers on the sur
 | **Dissolves by** | the part of a drop that turns into air in every frame. Switched off, drops never dissolve |
 | **Longer box** | makes room on that side, in lengths of the volume. Drops fade before its end |
 
+On a fractal that changes, each stream keeps its way through the whole animation and follows the surface as it moves. The way comes from the fractal's shape on the whole, which the app
+takes from up to 16 frames. Where the fractal shrinks away or grows over it, the liquid stops. Smoke keeps its places in the same way.
+
 ## Smoke
 
 Smoke leaves the surface straight outwards, everywhere or from a few places.
