@@ -1981,6 +1981,29 @@ def check_flow_stays_in_place():
     return f"moved in a frame: {moved}"
 
 
+def check_steady_bar():
+    """The bar above the picture keeps its height while the samples are counted, however wide the window is."""
+    if not browser.find():
+        raise Skip("needs Chrome, Chromium or Edge")
+    s, page = Server(), None
+    try:
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 60, "the page didn't get ready")
+        jumps = []
+        for width in range(480, 1500, 85):
+            page.call("Emulation.setDeviceMetricsOverride", width=width, height=760, deviceScaleFactor=1, mobile=False)
+            jumps += page.js("""const core = await import('/core.js'), bar = document.getElementById('viewbar'), out = [];
+                const texts = [{}, { samples: 1, target: 128 }, { samples: 99, target: 128, memory: 3.5e6, device: 'Apple M4' }, { phase: 'Opening frame 120 of Fractal', fraction: 0.45, samples: 1024, target: 2048, memory: 9.9e8, device: 'NVIDIA GeForce RTX 4090 Laptop GPU' }];
+                for (const p of ['scene', 'bake', 'shading', 'fractal']) { core.emit('page', p); if (p === 'fractal') core.emit('show-volume'); await rested(30);
+                    const h = new Set(texts.map(x => { core.S.live = x; core.emit('live'); return bar.offsetHeight; })); if (h.size > 1) out.push(`${innerWidth} wide, ${p}: ${[...h]}`); } return out""")
+        need(not jumps, "the bar jumps: " + "; ".join(jumps[:6]))
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
+        s.close()
+
+
 def check_volumes_from_a_folder():
     """Volumes that are there already in the place of a bake: chosen, saved, opened again, rendered, and given up."""
     if not browser.find():

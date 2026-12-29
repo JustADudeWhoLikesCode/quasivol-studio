@@ -163,6 +163,7 @@ function liveText() {
   if (View.show !== "image") { const m = shownSurface(); t.textContent = S.draft.busy ? "Calculating a draft…" : m ? `${(m.c.length / 3).toLocaleString("en")} triangles` : "Finding the surface…"; return; }
   const draft = S.doc?.scene.volumes.some(v => v.id === "fractal" && v.visible) && !isBaked();
   t.textContent = [S.draft.busy && draft ? "Calculating a draft…" : draft ? "Draft" : "", l.phase && !l.paused ? l.phase + (l.fraction ? ` ${Math.round(l.fraction * 100)}%` : "") : "", l.samples ? `${l.samples} / ${l.target} samples` : "", l.memory ? bytes(l.memory) : "", l.device || ""].filter(Boolean).join(" · ");
+  t.title = t.scrollWidth > t.clientWidth ? t.textContent : "";  // all of it, where there is no room
 }
 on("live", liveText); on("surface", liveText);
 

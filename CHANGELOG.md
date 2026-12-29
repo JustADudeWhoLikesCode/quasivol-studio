@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.413
+
+* Fixed: the bar above the picture jumped to a second line and back while the samples were counted. The text now has a fixed place; where the window is narrow, its end is cut off, and
+  resting on it shows all of it.
+
 ## 0.1.412
 
 * Fixed: **drips and smoke flashed on a fractal that changes.** The place they come from and the way they run were looked for anew in every frame, and the smallest change of the surface
