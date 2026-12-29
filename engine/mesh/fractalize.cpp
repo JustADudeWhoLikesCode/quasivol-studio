@@ -25,7 +25,7 @@ Vec3f outwards(const DenseField& f, const Vec3f& p) {
 Fractalizer::Fractalizer(const FractalizeSetup& s) : s_(s) {
   if (s_.box) return;
   if (s_.layout != ReliefLayout::Separate) {
-    if (!s_.map || !s_.picture || s_.limit < 1e-4) s_.picture.reset();
+    if ((!s_.map && s_.layout != ReliefLayout::Around) || !s_.picture || s_.limit < 1e-4 || !(s_.tiles > 0)) s_.picture.reset();
     return;
   }
   if (!s_.picture || !s_.spots || s_.spots->spots.empty() || s_.limit < 1e-4 || s_.number <= 0) {
@@ -85,7 +85,7 @@ float Fractalizer::relief(const Vec3f& on, const Vec3f& out, float& colour, floa
     float u = dot(y, k.a), v = dot(y, k.b);
     const float flat = std::sqrt(u * u + v * v), wide = flat > 1e-9f ? r / flat : 0;
     float h, t, g;
-    s_.picture->at(u * wide, v * wide, 0, h, t, g);
+    s_.picture->at(u * wide, v * wide, float(s_.detail) / k.radius, h, t, g);
     h *= seen;
     float& side = k.press ? down : up;
     if (h > side) {
@@ -105,7 +105,7 @@ float Fractalizer::mapped(const Vec3f& on, float& colour, float& slope) const {
   Vec3f a = M.at[t] * hit.bary.x + M.at[t + 1] * hit.bary.y + M.at[t + 2] * hit.bary.z;
   float h, steep = M.stretch[size_t(hit.slot)];
   // Details much finer than the relief is high would be loose spikes.
-  const float blur = 0.08f * float(s_.limit) * (M.corner[t] * hit.bary.x + M.corner[t + 1] * hit.bary.y + M.corner[t + 2] * hit.bary.z) * (s_.layout == ReliefLayout::Whole ? 1.0f : 2.0f);
+  const float blur = std::max(0.08f * float(s_.limit), float(s_.detail)) * (M.corner[t] * hit.bary.x + M.corner[t + 1] * hit.bary.y + M.corner[t + 2] * hit.bary.z) * (s_.layout == ReliefLayout::Whole ? 1.0f : 2.0f);
   if (s_.layout == ReliefLayout::Whole) {
     a = a * (1 / std::max(length(a), 1e-6f));
     if (a.z <= 0) s_.picture->at(a.x / (1 - a.z), a.y / (1 - a.z), blur, h, colour, slope);
@@ -121,7 +121,42 @@ float Fractalizer::mapped(const Vec3f& on, float& colour, float& slope) const {
     }
   }
   slope *= steep;
-  return s_.side == ReliefSide::Press ? -h : s_.side == ReliefSide::Both ? 2 * h - 1 : h;
+  return sided(h);
+}
+
+float Fractalizer::sided(float h) const { return s_.side == ReliefSide::Press ? -h : s_.side == ReliefSide::Both ? 2 * h - 1 : h; }
+
+// The fractal as seen from the front, the side and from above, each repeated mirrored. A place shows the
+// view it faces most. Where it faces between two of them, the higher relief wins, so that two fractals
+// don't mix into a blur, and the change is still smooth.
+float Fractalizer::around(const Vec3f& on, const Vec3f& out, float& colour, float& slope) const {
+  const float per = float(s_.tiles);  // units of the picture in one normalised unit; a picture is 2 wide
+  const float blur = std::max(0.08f * float(s_.limit), float(s_.detail)) * per;
+  // Seen from the side, up stays up. Each view starts at another place of the picture, so that they don't
+  // meet as mirror images.
+  static constexpr int U[3] = {1, 0, 0}, V[3] = {2, 2, 1};
+  static constexpr float shift[3][2] = {{0.37f, 0.11f}, {0.71f, 0.53f}, {0.19f, 0.83f}};
+  float w[3], h[3] = {}, c[3] = {}, g[3] = {}, score[3], sum = 0, top = -1e30f;
+  for (int a = 0; a < 3; ++a) {
+    const float n = out[a] * out[a];
+    sum += w[a] = n * n;
+  }
+  for (int a = 0; a < 3; ++a) {
+    w[a] /= std::max(sum, 1e-12f);
+    if (w[a] > 0.01f) {
+      const float u = on[U[a]] * (out[a] < 0 ? -0.5f : 0.5f) * per + shift[a][0], v = on[V[a]] * 0.5f * per + shift[a][1];
+      s_.picture->at(mirrored(u), mirrored(v), blur, h[a], c[a], g[a]);
+    }
+    score[a] = h[a] + 3 * w[a], top = std::max(top, score[a]);
+  }
+  float W = 0, H = 0, C = 0, G = 0;
+  for (int a = 0; a < 3; ++a) {
+    const float k = std::max(score[a] - top + 0.25f, 0.0f) * smooth(0.01f, 0.06f, w[a]);
+    W += k, H += k * h[a], C += k * c[a], G += k * g[a];
+  }
+  W = std::max(W, 1e-6f);
+  colour = C / W, slope = G / W * per * 1.5f;
+  return sided(H / W);
 }
 
 // One point of space: its distance to the mesh, moved by the relief, with the holes cut out.
@@ -166,11 +201,17 @@ FractalizeResult Fractalizer::at(double X, double Y, double Z) const {
   Vec3f on = rest;
   if (lg > 1e-6f) g = g * (1 / lg), on = rest - g * d;
   float f = d, colour = 1, slope = 0, level = 0;
-  float safe = 1, seen = 1;
+  float safe = 1, seen = 1, weight = 1;
+  if (s_.weight) {
+    const double q[3] = {rest.x / s_.toMesh + s_.offset[0], rest.y / s_.toMesh + s_.offset[1], rest.z / s_.toMesh + s_.offset[2]};
+    weight = float(std::clamp(s_.weight(q), 0.0, 1.0));
+  }
   if (s_.picture) {
-    const float h = s_.layout == ReliefLayout::Separate ? relief(on, g, colour, slope) : mapped(on, colour, slope), high = h > 0 ? out : in;
+    float h = s_.layout == ReliefLayout::Separate ? relief(on, g, colour, slope) : s_.layout == ReliefLayout::Around ? around(on, g, colour, slope) : mapped(on, colour, slope);
+    h *= weight, slope *= weight;
+    const float high = h > 0 ? out : in;
     f = d - h * high, level = std::fabs(h);
-    const float s = slope * high, top = (s_.picture->steepest + 3) * (s_.map ? s_.map->most * 1.5f : 1 / smallest_) * high;
+    const float s = slope * high, top = (s_.picture->steepest + 3) * (s_.layout == ReliefLayout::Around ? float(s_.tiles) * 2 : s_.map ? s_.map->most * 1.5f : 1 / smallest_) * high;
     seen = 1 / std::sqrt(1 + s * s), safe = std::max(0.08f, 1 / std::sqrt(1 + top * top));
   }
   float near = f * safe, look = f * seen;
@@ -181,6 +222,7 @@ FractalizeResult Fractalizer::at(double X, double Y, double Z) const {
       s_.net->tree.nearest(on, h);
       hole = std::min(sierpinski(s_.net->where(h), s_.net->height[size_t(h.slot)], s_.holeLevels, s_.holeSize), s_.net->reach - std::sqrt(h.d2));
     }
+    if (s_.weight) hole = std::min(hole, (weight - 0.5f) * 0.2f);  // only where it is painted
     edge = std::exp(-std::fabs(hole) * 25);  // brightest along the edges of the holes, so that small ones stand out
     const float wall = -(d + D);  // above 0: deeper than the wall is thick
     if (!s_.hollow) hole = std::min(hole, -wall);

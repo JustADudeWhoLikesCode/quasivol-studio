@@ -290,9 +290,17 @@ std::shared_ptr<const Fractalizer> fractalizer(const FrameParams& fp, double vox
     m.frame = m.shape->frame(fp.meshAt, cell, float(std::min(m.core, 1.3 * deepest) + m.margin) + 2 * cell);
     return std::make_shared<Fractalizer>(m);
   }
-  m.layout = fp.reliefLayout, m.seam = fp.reliefSeam / 50, m.side = fp.reliefSide;
+  m.layout = fp.reliefLayout, m.seam = fp.reliefSeam / 50, m.side = fp.reliefSide, m.tiles = fp.reliefTiles, m.detail = voxel;
+  // A mesh with a hole through it can't be wrapped around a ball without folding the fractal.
+  if (m.layout == ReliefLayout::Whole && m.shape->handles > 0) m.layout = ReliefLayout::Around;
+  if (fp.reliefWeights) {
+    const Weights w = fp.reliefWeights;
+    m.weight = [w](const double q[3]) { return w.at({q[0], q[1], q[2]}); };
+  }
   auto pixels = [&](double wide) { return std::clamp(int(std::lround(wide / voxel * 1.3 / 64)) * 64, 192, 3072); };
   if (fp.relief.kind == ReliefKind::None || m.limit <= 0) {
+  } else if (m.layout == ReliefLayout::Around) {
+    m.picture = picture(fp, ReliefPart::Tile, pixels(2 * 2 / std::max(fp.reliefTiles, 0.1)));
   } else if (m.layout == ReliefLayout::Whole) {
     m.map = SurfaceMap::whole(m.shape);
     m.picture = picture(fp, ReliefPart::Near, pixels(3)), m.far = picture(fp, ReliefPart::Far, pixels(3));

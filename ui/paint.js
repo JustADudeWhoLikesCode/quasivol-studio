@@ -83,7 +83,7 @@ function paintPoints() {
 const freeName = base => { let n = base, i = 2; while (findGroup(n)) n = `${base} ${i++}`; return n; };
 // The effect that asked for weights takes these, once there are any.
 const connect = () => { if (P.what && !get(P.what)) put(P.what, P.name); };
-const usualName = () => { const m = /^([a-z]+)(\d*)_/.exec(P.what); return freeName(m && EFFECTS[m[1]] ? effectTitle(m[1], +(m[2] || 1)) : "Weights"); };
+const usualName = () => { const m = /^([a-z]+)(\d*)_/.exec(P.what); return freeName(m && EFFECTS[m[1]] ? effectTitle(m[1], +(m[2] || 1)) : P.what === "relief_weights" ? "Relief" : "Weights"); };
 // Puts the values into the project, as one step to undo.
 function store() {
   const { box, w } = P;
@@ -318,7 +318,7 @@ export function initPaint() {
 
 // ---------- groups ----------
 const change = fn => edit(null, () => { fn(F().weights ||= []); }, true);
-const usersOf = name => Object.keys(EFFECTS).flatMap(k => effects(k).map(n => prefix(k, n) + "_weights")).filter(k => get(k) === name);
+const usersOf = name => [...Object.keys(EFFECTS).flatMap(k => effects(k).map(n => prefix(k, n) + "_weights")), "relief_weights"].filter(k => get(k) === name);
 function choose(name) {
   P.name = name; P.of = undefined;
   if (P.what && !get(P.what) && name && findGroup(name)) edit(null, () => put(P.what, name), true); else refresh(true);

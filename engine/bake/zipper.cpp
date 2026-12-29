@@ -286,6 +286,41 @@ bool ZipWriter::add(ThreadPool& pool, const std::function<bool(void*, size_t, ui
   return true;
 }
 
+// Copies an entry that is compressed already, in large pieces, and notes the checksum of the copied bytes.
+bool ZipWriter::addCopy(const void* packedData, uint64_t packed, uint64_t size, uint32_t crc, bool stored, const std::string& name,
+                        const std::function<void(double)>& progress, std::string& err) {
+  Entry e;
+  e.name = name;
+  e.offset = end_;
+  e.size = size;
+  e.packed = packed;
+  e.crc = crc;
+  e.stored = stored;
+  e.copied = true;
+  e.dosTime = dosTime(std::time(nullptr));
+  e.big = e.size >= 0xf0000000u || e.packed >= 0xf0000000u;
+  const std::string h = localHeader(e);
+  e.dataOffset = end_ + h.size();
+  const unsigned char* p = static_cast<const unsigned char*>(packedData);
+  uLong c = crc32(0, nullptr, 0);
+  for (uint64_t at = 0; at < packed;) {
+    if (g_interrupted.load()) {
+      err = "interrupted";
+      return false;
+    }
+    const size_t n = size_t(std::min<uint64_t>(packed - at, 16 * kBlock));
+    c = crc32_z(c, p + at, n);
+    if (!writeAll(p + at, n, e.dataOffset + at, err)) return false;
+    at += n;
+    if (progress) progress(double(at) / double(packed));
+  }
+  e.packedCrc = uint32_t(c);
+  if (!writeAll(h.data(), h.size(), e.offset, err)) return false;
+  end_ = e.dataOffset + packed;
+  entries_.push_back(e);
+  return true;
+}
+
 // Stores a file as a link to one that is already inside.
 bool ZipWriter::addLink(const std::string& name, const std::string& target, std::string& err) {
   Entry e;
@@ -316,6 +351,17 @@ bool ZipWriter::readsBack(const Entry& e) const {
   std::string have(want.size(), '\0');
   bool ok = readAll(fd_, have.data(), have.size(), e.offset) && have == want;
   uLong crc = crc32(0, nullptr, 0);
+  if (e.copied) {
+    // Its content was checked when it was packed; here only the copy counts.
+    for (uint64_t left = e.packed, at = e.dataOffset; ok && left > 0 && !g_interrupted.load(std::memory_order_relaxed);) {
+      const size_t n = size_t(std::min<uint64_t>(left, in.size()));
+      ok = readAll(fd_, in.data(), n, at);
+      crc = crc32(crc, in.data(), uInt(n));
+      at += n;
+      left -= n;
+    }
+    return ok && !g_interrupted.load() && uint32_t(crc) == e.packedCrc;
+  }
   uint64_t size = 0, left = e.packed, at = e.dataOffset;
   z_stream z{};
   ok = ok && inflateInit2(&z, -15) == Z_OK;

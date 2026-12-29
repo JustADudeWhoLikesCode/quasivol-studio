@@ -824,6 +824,67 @@ def check_projects():
     return ", ".join(f"{k} {v // 1000} KB" for k, v in sizes.items())
 
 
+def check_saving_again():
+    """Volumes that are packed already are copied by the next save, not packed again, unless their compression or precision changes."""
+    d = folder("again")
+    plain = project(os.path.join(d, "plain.quasi"), volume("moving"), lambda s: s["timeline"].update(start=1, end=6, current=4))
+
+    def entries(p):
+        with zipfile.ZipFile(p) as z:
+            need(z.testzip() is None, os.path.basename(p) + " has a damaged entry")
+            return {i.filename: (i.CRC, i.compress_size, i.file_size) for i in z.infolist() if i.filename.startswith("volumes/")}
+
+    def pack(source, name, precision="exact", compression="balanced"):
+        out = os.path.join(d, name + ".quasi")
+        t = time.time()
+        run(EXE, "project", "pack", source, out, "--compression", compression, "--precision", precision)
+        return out, time.time() - t
+
+    def rewrite(source, name, level, change=None):
+        """The same project with its volumes compressed by another program, as no save of this app would."""
+        out = os.path.join(d, name + ".quasi")
+        with zipfile.ZipFile(source) as z, zipfile.ZipFile(out, "w") as o:
+            for i in z.infolist():
+                data = z.read(i.filename)
+                if i.filename == "project.json" and change:
+                    doc = json.loads(data)
+                    change(doc)
+                    data = json.dumps(doc).encode()
+                if i.filename.startswith("volumes/") and (i.external_attr >> 16) & 0o170000 != 0o120000:  # links stay links
+                    o.writestr(i.filename, data, zipfile.ZIP_DEFLATED, level)
+                else:
+                    o.writestr(i, data)
+        return out
+
+    first, packing = pack(plain, "first")
+    with zipfile.ZipFile(first) as z:
+        need(json.loads(z.read("project.json")).get("packedWith") == {"compression": "balanced", "precision": "exact"}, "packedWith is missing")
+    a = entries(first)
+    need(len(a) == 6, f"frames: {a}")
+    # The copy keeps the bytes as they are: those of another program stay.
+    other = rewrite(first, "other", 3)
+    b = entries(other)
+    need(b != a, "the test's own compression is the app's")
+    second, copying = pack(other, "second")
+    need(entries(second) == b, "the frames were packed again although nothing changed")
+    shot = ("--frames", "4", "--device", "cpu")
+    render(first, folder("again/r1"), *shot)
+    render(second, folder("again/r2"), *shot)
+    need(difference(os.path.join(d, "r1", "frame_0004.png"), os.path.join(d, "r2", "frame_0004.png")) == 0, "the copy looks different")
+    # Another precision or compression packs them again.
+    high, _ = pack(other, "high", "high")
+    need(entries(high) not in (a, b), "the frames were copied although the precision changed")
+    fast, _ = pack(other, "fast", "exact", "fast")
+    need(entries(fast) not in (a, b), "the frames were copied although the compression changed")
+    # A project of 0.1.42, which doesn't say how its volumes were packed, is packed again once.
+    old = rewrite(first, "old", 3, lambda doc: doc.pop("packedWith"))
+    renewed, _ = pack(old, "renewed")
+    need(entries(renewed) == a, "a project of 0.1.42 wasn't packed again")
+    with zipfile.ZipFile(renewed) as z:
+        need("packedWith" in json.loads(z.read("project.json")), "the renewed project doesn't say how it was packed")
+    return f"packing {packing:.2f} s, saving again {copying:.2f} s"
+
+
 def check_bake_into_project():
     """Bakes frame by frame into the project file: nothing loose is left, a stop keeps what is done, and the old file stays until the end."""
     d = folder("into")
@@ -1365,6 +1426,18 @@ BOX = [(x, y, z) for x in (-0.5, 0.5) for y in (-0.7, 0.7) for z in (-0.4, 0.4)]
 BOX_FACES = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
 
 
+def ring_mesh(outer=0.8, inner=0.4, half=0.2, sides=24):
+    """A flat ring with a round hole, like the letter O: a cross-section swept around, faces looking outwards."""
+    import math
+    section = [(outer, -half), (outer, half), (inner, half), (inner, -half)]
+    points = [(r * math.cos(2 * math.pi * k / sides), r * math.sin(2 * math.pi * k / sides), z) for k in range(sides) for r, z in section]
+    faces = [(k * 4 + j, ((k + 1) % sides) * 4 + j, ((k + 1) % sides) * 4 + (j + 1) % 4, k * 4 + (j + 1) % 4) for k in range(sides) for j in range(4)]
+    return points, faces
+
+
+RING = ring_mesh()
+
+
 def dump(name, *options):
     """Bakes, and returns the density as rows along X, with their number and length."""
     # In a folder of its own: several tests do this at the same time, with the same names.
@@ -1400,7 +1473,7 @@ def check_fractalize():
     size = [(hi[a] - lo[a] + 1) * 0.04 for a in range(3)]
     need(all(abs(s - w) < 0.09 for s, w in zip(size, (1.0, 1.4, 0.8))), f"without freedom the box is {size}")
     # However large the freedom, the surface stays within the promised distance.
-    kinds = [(k, l) for k in ("newton", "rings", "julia", "mandelbrot", "burning_ship", "tricorn", "formula") for l in ("whole", "separate")]
+    kinds = [(k, l) for k in ("newton", "rings", "julia", "mandelbrot", "burning_ship", "tricorn", "formula") for l in ("around", "whole", "separate")]
     for style, layout in kinds:
         shape, _, _ = dump(style, "--mesh=" + box, "--relief=" + style, "--relief_layout=" + layout, "--mesh_limit=5", *fixed)
         style += " " + layout
@@ -1408,6 +1481,32 @@ def check_fractalize():
         need(sum(x != y for x, y in zip(shape, plain)) > full * 0.002, style + " changes nothing")
         need(all(a[k] >= lo[k] - 3 and b[k] <= hi[k] + 3 for k in range(3)), f"{style} leaves its limits")
         need(n > full * 0.6, f"{style} leaves only {n} of {full} voxels")
+    # A ring like the letter O keeps its hole. It can't be wrapped like a ball, so it gets the fractal all around.
+    ring = os.path.join(d, "ring.obj")
+    write_obj(ring, *RING)
+    empty, rdims, rlo = dump("ring plain", "--mesh=" + ring, "--freedom=0", *fixed)
+    inside = lambda q, dims, lo: q[(-lo[0] * dims[1] - lo[1]) * dims[2] - lo[2]]  # the voxel at 0, 0, 0
+    need(inside(empty, rdims, rlo) < 0.5 and solid_box(empty, rdims)[2] > 1000, "the plain ring is filled in its middle")
+    around, _, _ = dump("ring around", "--mesh=" + ring, "--relief=rings", "--relief_layout=around", "--mesh_limit=5", *fixed)
+    wrapped, _, _ = dump("ring whole", "--mesh=" + ring, "--relief=rings", "--relief_layout=whole", "--mesh_limit=5", *fixed)
+    need(sum(x != y for x, y in zip(around, empty)) > 200, "the relief does nothing to the ring")
+    need(inside(around, rdims, rlo) < 0.5, "the relief fills the hole of the ring")
+    need(around == wrapped, "a ring is wrapped like a ball")
+    # Painted weights: the relief and the holes go only where the mesh is painted. Compared with nothing painted, the
+    # same calculation in every other way.
+    painted = os.path.join(d, "painted.config")  # too long for a command line on Windows
+    with open(painted, "w") as f:
+        f.write("weights = right=" + weights(lambda x, y, z: x > 0.1) + " none=" + weights(lambda x, y, z: 0) + "\n")
+    painted = ["--config", painted]
+    for what, options in {"relief": ["--relief=rings", "--mesh_limit=5"], "holes": ["--relief=none", "--holes=even", "--hole_number=12", "--hole_hollow=off"]}.items():
+        bare, _, _ = dump("bare " + what, "--mesh=" + box, *options, *painted, "--relief_weights=none", *fixed)
+        for invert in (False, True):
+            shape, sdims, slo = dump("painted " + what, "--mesh=" + box, *options, *painted, "--relief_weights=right", "--relief_weights_invert=" + ("on" if invert else "off"), *fixed)
+            moved = [(slo[0] + i // (sdims[1] * sdims[2])) * 0.04 for i, (x, y) in enumerate(zip(shape, bare)) if x != y]
+            need(len(moved) > 100, f"painted {what} change nothing")
+            need(all(x < 0.3 for x in moved) if invert else all(x > -0.1 for x in moved), f"painted {what} (inverted: {invert}) go from x = {min(moved):.2f} to {max(moved):.2f}")
+    r = run(EXE, "bake", "-q", "-r", "24", "--mesh", box, "--relief_weights=other", "-o", os.path.join(d, "no.vdb"), ok=False)
+    need(r.returncode and "relief_weights" in r.stdout + r.stderr, f"missing weights for the relief: exit {r.returncode} {(r.stdout + r.stderr)[-200:]}")
     # Holes only take away, and more levels take away more.
     apart = [*fixed[:2], "--voxel_size=0.0437", "--bounds=-1.2,-1.2,-1.2,1.2,1.2,1.2", "--edge=0"]  # no voxel lies exactly on a face
     plain2, dims2, _ = dump("plain2", "--mesh=" + box, "--freedom=0", *apart)

@@ -87,6 +87,52 @@ bool meshMoves(const std::string& path) {
     return isDir(path);
   }
 }
+
+// How the packed files of a project were written: the same choice gives the same bytes. Saved as
+// "packedWith" in project.json, so that the next save can copy them instead of packing them again.
+const char* const kCompressions[] = {"none", "fast", "balanced", "smallest"};
+const char* const kPrecisions[] = {"exact", "high", "compact"};
+Json packedWith(const PackOptions& o) { return Json::object().set("compression", kCompressions[o.compression]).set("precision", kPrecisions[o.precision]); }
+struct PackedWith {
+  int compression = -1, precision = -1;  // -1: not known, as in projects of 0.1.42 and before
+};
+PackedWith packedWithIn(const std::string& archive) {
+  PackedWith w;
+  try {
+    const auto z = ZipArchive::open(archive);
+    const int i = z->find("project.json");
+    Json j;
+    std::string err;
+    if (i < 0 || !Json::parse(z->read(i)->text(), j, err) || !j["packedWith"].isObject()) return w;
+    auto pick = [](const std::string& s, const auto& names) {
+      for (int k = 0; k < int(std::size(names)); k++)
+        if (s == names[k]) return k;
+      return -1;
+    };
+    w.compression = pick(j["packedWith"]["compression"].string(""), kCompressions);
+    w.precision = pick(j["packedWith"]["precision"].string(""), kPrecisions);
+  } catch (std::exception&) {
+  }
+  return w;
+}
+// Whether a file packed in another project can be copied as it is. Volumes depend on the compression and
+// the precision, pictures only on the compression.
+class Copies {
+ public:
+  explicit Copies(const PackOptions& o) : o_(o) {}
+  bool alike(const std::string& source, bool volume) {
+    const size_t at = source.find("::");
+    if (at == std::string::npos) return false;
+    const std::string archive = source.substr(0, at);
+    auto i = known_.find(archive);
+    if (i == known_.end()) i = known_.emplace(archive, packedWithIn(archive)).first;
+    return i->second.compression == o_.compression && (!volume || i->second.precision == o_.precision);
+  }
+
+ private:
+  const PackOptions& o_;
+  std::map<std::string, PackedWith> known_;
+};
 }  // namespace
 
 // Everything a project uses, with sizes and whether it is there.
@@ -344,7 +390,7 @@ Json writeProject(const std::string& path, Json doc, const std::string& thumbnai
   const std::string folder = parentPath(path);
   if (!isDir(folder)) throw Error("The folder " + folder + " doesn't exist.");
   doc.erase("path");
-  doc.set("app", "QuasiVol Studio").set("format", kProjectFormat).set("name", stem(path));
+  doc.set("app", "QuasiVol Studio").set("format", kProjectFormat).set("name", stem(path)).set("packedWith", packedWith(o));
   Json live = doc;
   if (doc["fractal"].isObject()) {
     Json& f = doc.at("fractal");
@@ -466,6 +512,7 @@ Json writeProject(const std::string& path, Json doc, const std::string& thumbnai
   if (!thumbnail.empty() && o.thumbnail) need(zip.addData(pool, thumbnail.data(), thumbnail.size(), "thumbnail.png", tick, err, 0));
 
   std::stable_partition(items.begin(), items.end(), [](const Item& i) { return i.source != kLiveFrames; });  // the bake comes last
+  Copies copies(o);
   std::vector<std::unique_ptr<FrameSource>> sources;
   double files = 0, done = 0;
   for (const Item& i : items) {
@@ -484,12 +531,26 @@ Json writeProject(const std::string& path, Json doc, const std::string& thumbnai
       continue;
     }
     if (!it.volume) {
+      if (copies.alike(it.source, false)) {
+        // Packed already, as this save would pack it: copied without unpacking it.
+        const size_t at = it.source.find("::");
+        const auto z = ZipArchive::open(it.source.substr(0, at));
+        if (const int e = z->find(it.source.substr(at + 2)); e >= 0 && !z->entries[size_t(e)].link) {
+          const VTZipRaw r = z->raw(e);
+          need(zip.addCopy(r.data, r.compressedSize, r.size, r.crc, r.method == 0, it.folder, tick, err));
+          done++;
+          continue;
+        }
+      }
       const BlobRef b = openBytes(it.source);
       need(zip.addData(pool, b->data(), b->size(), it.folder, tick, err, zipLevel(o)));
       done++;
       continue;
     }
     std::map<std::string, std::string> written;  // content -> name, for frames that share data
+    // A volume whose grids didn't change is inside the project already: its frames are copied as they are,
+    // which takes as long as reading them once, instead of unpacking, rounding and compressing them again.
+    const bool copy = copies.alike(it.source, true);
     for (const int f : sources[n]->frames) {
       const std::string name = it.folder + safeName(sources[n]->frameName(f)), key = sources[n]->contentKey(f);
       if (const auto w = written.find(key); w != written.end()) {
@@ -503,7 +564,9 @@ Json writeProject(const std::string& path, Json doc, const std::string& thumbnai
         if (progress && !(cancel && cancel->on())) progress("Packing " + file, (done + q) / files);
       };
       step(file, 0);
-      need(packFrame(zip, pool, sources[n]->open(f, cancel), name, path + ".packing", o, cancel, tell, err));
+      VTZipRaw r{};
+      if (const auto keep = copy ? sources[n]->packedEntry(f, r, cancel) : nullptr) need(zip.addCopy(r.data, r.compressedSize, r.size, r.crc, r.method == 0, name, tell, err));
+      else need(packFrame(zip, pool, sources[n]->open(f, cancel), name, path + ".packing", o, cancel, tell, err));
       done++;
     }
   }

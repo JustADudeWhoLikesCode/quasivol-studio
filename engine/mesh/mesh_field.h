@@ -30,6 +30,10 @@ struct MeshSettings {
   bool operator==(const MeshSettings&) const = default;
 };
 
+// How many handles a surface has: the hole of a ring or of the letter O is one, a ball has none.
+// Points at the same place count as one.
+int handlesOf(const std::vector<Vec3f>& points, const std::vector<uint32_t>& tris);
+
 // A mesh ready for questions: a tree of boxes over its triangles.
 struct MeshTree {
   struct Node {
@@ -115,6 +119,7 @@ class MeshShape {
   std::shared_ptr<const MeshSource> source;
   bool sheet = false;       // calculated as a sheet with a thickness
   bool open = false;        // the mesh has holes
+  int handles = 0;          // holes through it, like the one of the letter O (handlesOf)
   size_t triangles = 0;
   Vec3f centre;             // of the starting pose, in the file's units (Z up)
   float scale = 1;          // normalised = (point - centre) * scale

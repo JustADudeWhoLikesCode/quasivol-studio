@@ -106,8 +106,11 @@ const std::vector<ParamSpec> kSpecs = {
      "How far the relief may move the surface: 0 is the mesh itself, 1 reshapes it heavily."},
     {"relief", "", PType::Choice, false, "newton", "none|mandelbrot|julia|burning_ship|tricorn|newton|rings|formula", "Mesh",
      "The flat fractal that is laid on the mesh as a relief. formula: the one of the Shape settings or of your own code, asked at z = 0. none: no relief."},
-    {"relief_layout", "", PType::Choice, false, "whole", "separate|whole|uv", "Mesh",
-     "separate: many fractals beside each other. whole: one that goes around the whole mesh without a seam. uv: one, placed by the UV map in the mesh's file."},
+    {"relief_layout", "", PType::Choice, false, "around", "around|separate|whole|uv", "Mesh",
+     "around: the fractal all around the mesh, seen from the front, the side and above, without seams; works on every mesh, also on one with holes "
+     "through it like the letter O. separate: many fractals beside each other. whole: one that is wrapped around the mesh like around a ball "
+     "(a mesh with a hole through it gets around instead). uv: one, placed by the UV map in the mesh's file."},
+    {"relief_tiles", "", PType::Number, true, "3", "", "Mesh", "around: how many times the fractal fits across the mesh. More makes it finer."},
     {"relief_repeat", "", PType::Integer, false, "2", "", "Mesh", "whole: how many times the fractal is repeated around the mesh, still without a seam."},
     {"relief_seam", "", PType::Number, true, "2", "", "Mesh", "uv: the relief fades out this near to a cut of the UV map, in % of the mesh's size."},
     {"relief_number", "", PType::Number, true, "40", "", "Mesh", "separate: how many of them lie on the mesh. More are smaller, so that they still fit. With a fraction the last one is growing."},
@@ -135,6 +138,8 @@ const std::vector<ParamSpec> kSpecs = {
     {"hole_size", "", PType::Number, true, "1", "", "Mesh", "1 is the true Sierpinski triangle, less leaves wider bars between the holes."},
     {"hole_depth", "", PType::Number, true, "4", "", "Mesh", "How deep the holes are, in % of the mesh's size. In a hollow mesh the thickness of its wall."},
     {"hole_hollow", "", PType::Bool, false, "on", "", "Mesh", "Makes the mesh hollow, so that you can look through the holes."},
+    {"relief_weights", "", PType::Text, false, "", "", "Mesh", "Name of painted weights (see weights). The relief and the holes then go only where the mesh is painted, and fade out with the paint."},
+    {"relief_weights_invert", "", PType::Bool, false, "off", "", "Mesh", "They go where nothing is painted instead."},
     {"mesh_limit", "", PType::Number, true, "0", "", "Mesh", "The relief's height in % of the mesh's size, instead of freedom. 0 = follow freedom."},
     {"protect_thin", "", PType::Bool, false, "on", "", "Mesh", "Thin parts change less, so that they aren't eaten away."},
     {"mesh_frame", "", PType::Number, true, "frame", "", "Mesh", "Which frame of the mesh's animation is used; 1 is its first. 'frame*2' plays it twice as fast."},
@@ -820,7 +825,11 @@ bool ParamSet::weightsNamed(const std::string& name, std::shared_ptr<const Weigh
 }
 // Finds the values of every effect that is switched on, once for all frames, and what is wrong with them.
 bool ParamSet::prepareEffects(std::string& err) {
-  lightning_.clear(), drip_.clear(), smoke_.clear();
+  lightning_.clear(), drip_.clear(), smoke_.clear(), reliefWeights_ = {};
+  if (const std::string name = trim(text("relief_weights")); !name.empty() && !trim(text("mesh")).empty()) {
+    if (!weightsNamed(name, reliefWeights_.map, err)) return err = "relief_weights: " + err, false;
+    reliefWeights_.inverted = boolean("relief_weights_invert");
+  }
   for (int k = 0; k < 3; ++k)
     for (int n = 1; n <= kMostEffects; ++n) {
       const EffectKind kind = EffectKind(k);
@@ -951,7 +960,8 @@ FrameParams ParamSet::evaluate(int frame) const {
     r.profile = profile == "terraces" ? ReliefProfile::Terraces : profile == "pattern" ? ReliefProfile::Pattern : ReliefProfile::Slopes;
     r.width = number("relief_width", ctx), r.steps = number("relief_steps", ctx);
     const std::string layout = text("relief_layout");
-    p.reliefLayout = layout == "whole" ? ReliefLayout::Whole : layout == "uv" ? ReliefLayout::Own : ReliefLayout::Separate, p.reliefSeam = number("relief_seam", ctx);
+    p.reliefLayout = layout == "whole" ? ReliefLayout::Whole : layout == "uv" ? ReliefLayout::Own : layout == "separate" ? ReliefLayout::Separate : ReliefLayout::Around, p.reliefSeam = number("relief_seam", ctx);
+    p.reliefTiles = number("relief_tiles", ctx), p.reliefWeights = reliefWeights_;
     r.repeat = int(std::lround(std::clamp(number("relief_repeat", ctx), -1e6, 1e6)));
     p.reliefNumber = number("relief_number", ctx), p.reliefSize = number("relief_size", ctx), p.reliefVary = number("relief_vary", ctx);
     p.reliefSeed = int(std::lround(std::clamp(number("relief_seed", ctx), -1e9, 1e9))), p.reliefTurned = boolean("relief_turned");
@@ -1057,6 +1067,7 @@ bool ParamSet::finalize(std::string& err) {
       if (!within(p.reliefNumber, 0, 2000)) return bad("relief_number must be in [0, 2000]");
       if (!within(r.repeat, 1, 16)) return bad("relief_repeat must be in [1, 16]");
       if (!within(p.reliefSeam, 0, 50)) return bad("relief_seam must be in [0, 50] %");
+      if (!within(p.reliefTiles, 0.1, 100)) return bad("relief_tiles must be in [0.1, 100]");
       if (!within(p.reliefSize, 0.05, 10)) return bad("relief_size must be in [0.05, 10]");
       if (!within(p.reliefVary, 0, 0.95)) return bad("relief_vary must be in [0, 0.95]");
       if (!within(r.width, 0.002, 5)) return bad("relief_width must be in [0.002, 5]");

@@ -8,21 +8,21 @@ Make fractals as real volumes, light them, and render them. For Mac, Linux and W
 
 * **Calculate** Mandelbulbs, Julia sets and formulas of your own, in **C++, Python or Lean 4**, and save them as OpenVDB.
 * **Write** those formulas in the app: a [code editor](docs/GUIDE.md#the-code-page) that shows the fractal next to the text and marks mistakes at their line.
-* **Fractalize** any mesh, still or animated: from `.blend`, FBX, OBJ, glTF and more, with reliefs of flat fractals, Sierpinski holes, or Mandelboxes for meshes made of boxes. The mesh keeps its form, and the fractal moves with it.
+* **Fractalize** any mesh, still or animated: from `.blend`, FBX, OBJ, glTF and more, with reliefs of flat fractals all around it without seams, Sierpinski holes, or Mandelboxes for meshes made of boxes. It works on every shape, also on letters like O. The mesh keeps its form, and the fractal moves with it.
 * **Set it in motion** with effects: lightning inside it, drops and streams that run off it, smoke that leaves its surface. Several at a time, with keyframes.
-* **Paint** with a brush where these effects come from, with weights as in Blender.
+* **Paint** with a brush where these effects come from, and where a mesh's fractals go, with weights as in Blender.
 * **Export** a baked fractal as a mesh: GLB, OBJ, PLY or STL, with its colors.
 * **Animate** every value on a timeline and in a graph editor that works like Blender's, or with a formula such as `2 + 10*t`.
 * **Render** with a built-in path tracer: material nodes, lights, skies and HDRI pictures, transparent backgrounds,
   PNG, TIFF, JPEG and OpenEXR.
 * **Move on** to **Blender** or **Maya**: volumes, material, lights, camera and motion go with you.
-* **Share** a project as one `.quasi` file with its volumes compressed inside.
+* **Share** a project as one `.quasi` file with its volumes compressed inside. Saving again is quick: volumes that didn't change are copied as they are.
 
 It works **offline**. Nothing is sent anywhere: the window is a page that the program serves to your own computer only.
 
-![The Fractal page with the graph editor](docs/images/fractal.jpg)
+![The Fractal page with the live view bar and the graph editor](docs/images/fractal.jpg)
 
-![Fractals on meshes: a waving starfish, a ring and a ball with holes](docs/images/fractalize.jpg)
+![The Sierpinski carpet laid all around four meshes: a starfish, the letter O, a ring and a monkey head](docs/images/fractalize.jpg)
 
 ![Painting weights on a Mandelbulb, and the drops that come from the painted places](docs/images/weights.jpg)
 
@@ -65,37 +65,9 @@ defaults and changes any keyboard shortcut.
 Optional: Python with NumPy for Python formulas, a [Lean 4](https://lean-lang.org/install) toolchain for Lean formulas,
 Blender 4.2 or newer (also to Fractalize `.blend`, FBX, Alembic and USD files), Maya with Arnold, and Intel's Open Image Denoise to [remove noise](docs/GUIDE.md#removing-noise).
 
-> **How well tested is it?** Version 0.1 was made and used on a Mac with an Apple M4. On Linux and Windows the automatic checks
-> pass on GitHub's computers, and so does the Lean formula, but nobody has worked with the window there yet. Blender was tested
-> with 5.3 Beta. The Maya tools were only checked against a stand-in for Maya, not in Maya itself. Reports are very welcome.
-
-## Questions
-
-**What can I make with it?** Mandelbulbs, Julia sets, a Mandelbox, fractals from your own code, and meshes covered with fractals. You get volume files,
-meshes, pictures and videos.
-
-**How finished is it?** It is an early version. The way from the fractal to the finished picture is tested automatically on Mac, Linux and Windows, but few people
-have worked with it yet, least of all on Linux and Windows. Expect rough edges, and please [report](CONTRIBUTING.md) them.
-
-**Do I need to know mathematics or programming?** No. Start from an example or a ready-made material and move sliders. Formulas and code are there if you want them.
-
-**Does it need the internet or an account?** No. It works offline, collects nothing and has no account.
-
-**Do I need Blender or Maya?** No, it renders by itself. With them you can go on with the same volumes, light, camera and motion. Only Blender's own formats,
-such as `.blend` and FBX, need Blender installed to be read.
-
-**Does it use my graphics card?** For the final picture, on a Mac yes. On Windows and Linux it uses the processor for now. Baking always uses the processor.
-
-**How large and slow are the files?** A Mandelbulb with 512 voxels per side takes about 21 MB and under a second, with 1024 about 117 MB and 4 seconds, on an Apple M4. Every
-doubling is about six times as much. *Estimate size and time* tells you before you start. Animations can be packed frame by frame into the project file to save disk space.
-
-**Can I use volumes that I baked before?** Yes. Choose their folder on the Bake page, and nothing is baked again. OpenVDB files from other programs work too.
-
-**Can I use my own formula?** Yes, in Python, C++ or Lean 4. It can ask for values, which then appear as settings with sliders and keyframes. [How to](docs/KERNELS.md)
-
-**Can I 3D print the result or use it in a game?** Yes: bake it, then export it as STL, GLB, OBJ or PLY. Fewer triangles and smoothing can be set.
-
-**May I sell what I make?** Yes. The [MIT license](LICENSE) is about the program; your pictures, volumes and meshes are yours. Meshes and formulas by others keep their own terms.
+> **How well tested is it?** Version 0.1 was made and used on a Mac with an Apple M4. The automatic checks also pass on a Linux
+> desktop with Ubuntu 24.04, and the Windows version is checked in Wine there; earlier versions also passed them on GitHub's Linux and
+> Windows computers, with the Lean formula. Nobody has worked with the window on Windows yet. Blender was tested with 5.3 Beta. The Maya tools were only checked against a stand-in for Maya, not in Maya itself. Reports are very welcome.
 
 ## Build
 
@@ -116,6 +88,12 @@ dist/quasivol-studio/install.sh     # adds it to your applications menu
 
 ```powershell
 .\build.ps1 -Package      # dist\quasivol-studio, and a .zip of it
+```
+
+**Windows, built on Linux** (needs Clang, LLD, CMake, Ninja, MinGW-w64 and Wine, e.g. `sudo apt install clang lld cmake ninja-build mingw-w64 wine64`)
+
+```sh
+tools/windows_on_linux.sh          # build/mingw/quasivol.exe, then the checks with it in Wine
 ```
 
 **Update** later with `git checkout main && git pull`, then build and install again.

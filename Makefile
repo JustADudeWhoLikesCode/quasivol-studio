@@ -32,6 +32,8 @@ ifeq ($(SYSTEM),Darwin)
   LINK += -framework Accelerate -framework Foundation -framework Metal -framework CoreGraphics -framework ImageIO -framework IOKit -framework AVFoundation -framework CoreMedia -framework CoreVideo
 else
   LINK += -ldl
+  # Runs on older Linux systems than the one it was built on (see the file).
+  FLAGS += -include engine/platform/glibc_compat.h
 endif
 OBJ := $(patsubst engine/%,$(B)/obj/%.o,$(SRC))
 

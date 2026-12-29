@@ -46,6 +46,8 @@ class ZipArchive : public std::enable_shared_from_this<ZipArchive> {
   std::shared_ptr<ZipArchive> nested(int entry, const CancelFlag* c);
   ~ZipArchive() { vt_zip_close(z_); }
   BlobRef read(int entry, const CancelFlag* c = nullptr);
+  // The entry still compressed, to copy it into another ZIP. Throws if it is damaged.
+  VTZipRaw raw(int entry) const;
   int find(const std::string& name) const;      // by full name, -1 when missing
   int findFile(const std::string& name) const;  // by the last part of the name
   std::vector<Entry> entries;
@@ -73,6 +75,9 @@ class FrameSource {
   bool stored(int frame, SequenceEnd end, int& out) const;
   std::string contentKey(int stored);  // the same for frames that share their data
   BlobRef open(int stored, const CancelFlag* c);
+  // A frame that is inside a ZIP, as it is stored there. Null for a file on the disk or a drawn effect.
+  // The archive it returns keeps the bytes in `out` valid.
+  std::shared_ptr<ZipArchive> packedEntry(int stored, VTZipRaw& out, const CancelFlag* c);
   std::string frameName(int stored) const;
   uint64_t bytes(int stored) const;  // of its file, 0 if that isn't known
 

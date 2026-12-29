@@ -1,5 +1,27 @@
 # Changes
 
+## 0.1.43
+
+* **Fractalize, made anew.** The new layout **All around, without seams** shows the fractal as seen from the front, the side and above, repeated and mirrored, so it has no
+  edge anywhere. Every place shows the view it faces most, and where it faces between two of them the higher relief wins, instead of two fractals mixing into a blur. It is
+  the usual one now, and works on every mesh. *Times across* sets how large the fractal is. A new mesh starts with the *Sierpinski carpet*, which covers it most evenly:
+  laid all around, it is shown closer, so it fills the whole surface instead of leaving bare places between round pieces.
+* Fixed: **a mesh with a hole through it, like the letter O, was torn apart.** *Seamless, all around* laid the surface around a ball, which a ring can't be laid around; the
+  relief smeared and spilled into the hole. Such meshes now get *All around* instead, with a note. The layout is now called *One, wrapped like a ball*. Projects that used
+  it keep it.
+* **Details finer than a voxel are smoothed away** instead of becoming noise, in every layout. *Many, side by side* looks much cleaner because of this.
+* **Paint where the relief goes.** *Where it goes* in *Fractalize a mesh* chooses a group of painted weights: the relief fades out with the paint, and the holes are cut only
+  where it is painted. **Paint where it goes…** opens the brush. In a file this is `relief_weights` and `relief_weights_invert`.
+* **Saving again is quick.** Volumes that didn't change are copied from the old file as they are, without unpacking and packing them again, so changing a color, a light or
+  the camera no longer packs every frame anew. They are only packed again when they changed, or when *Compression* or *Precision* did. `project.json` now says how its
+  volumes were packed (`packedWith`); projects of 0.1.42 and older are packed anew once.
+* **The live view bar** above the picture has what the picture is drawn with: the sharpness of the sketch, or the resolution, samples, *Remove noise*, the size of the draft and the
+  device. **View > Hide the live view settings** (`Shift + Alt + L`) hides it.
+* The *Fractal starfish* example uses the Sierpinski carpet, all around.
+* **Linux:** the AppImage and the package for Debian and Ubuntu run on Ubuntu 22.04 and newer again, also when they are built on a newer system.
+* For those who build it: `tools/windows_on_linux.sh` builds the Windows version on Linux, with clang and MinGW, and runs the checks with it in Wine. `tools/mingw.cmake` is
+  its toolchain file.
+
 ## 0.1.42
 
 * **Drips and smoke are baked into the fractal itself**, into its `density`, so that every program that opens the volume shows them. Drips add little to a file, smoke can make it several

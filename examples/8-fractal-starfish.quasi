@@ -10,10 +10,12 @@
    "resolution": 384,
    "grids": "density,iteration",
    "freedom": 0.45,
-   "relief": "newton",
-   "relief_layout": "separate",
-   "relief_number": 60,
-   "relief_power": 3
+   "relief": "rings",
+   "relief_layout": "around",
+   "relief_power": 2,
+   "relief_julia_x": -0.0625,
+   "relief_julia_y": 0,
+   "relief_repeat": 1
   },
   "curves": {},
   "animated": true,

@@ -3,6 +3,7 @@
 #include "mesh_field.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
@@ -87,6 +88,58 @@ bool hasHoles(const std::vector<uint32_t>& tris) {
 }
 
 }  // namespace
+
+// From the Euler characteristic of each part: V - E + F = 2 - 2 handles - edges around holes.
+int handlesOf(const std::vector<Vec3f>& points, const std::vector<uint32_t>& tris) {
+  std::vector<uint32_t> order(points.size()), at(points.size());
+  for (uint32_t i = 0; i < order.size(); ++i) order[i] = i;
+  auto key = [&](uint32_t i) { return std::array<float, 3>{points[i].x, points[i].y, points[i].z}; };
+  std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return key(a) < key(b); });
+  uint32_t n = 0;
+  for (size_t i = 0; i < order.size(); ++i) {
+    if (i && key(order[i]) != key(order[i - 1])) ++n;
+    at[order[i]] = n;
+  }
+  if (!order.empty()) ++n;
+  std::vector<uint32_t> root(n);
+  for (uint32_t i = 0; i < n; ++i) root[i] = i;
+  auto find = [&](uint32_t i) {
+    while (root[i] != i) i = root[i] = root[root[i]];
+    return i;
+  };
+  std::unordered_map<uint64_t, int> edges;
+  std::vector<uint8_t> used(n, 0);
+  long faces = 0;
+  for (size_t t = 0; t + 2 < tris.size(); t += 3) {
+    const uint32_t c[3] = {at[tris[t]], at[tris[t + 1]], at[tris[t + 2]]};
+    if (c[0] == c[1] || c[1] == c[2] || c[0] == c[2]) continue;
+    ++faces;
+    for (int k = 0; k < 3; ++k) {
+      const uint32_t a = c[k], b = c[(k + 1) % 3];
+      used[a] = 1, root[find(a)] = find(b), ++edges[uint64_t(std::min(a, b)) << 32 | std::max(a, b)];
+    }
+  }
+  long V = 0, parts = 0;
+  for (uint32_t i = 0; i < n; ++i)
+    if (used[i]) ++V, parts += find(i) == i;
+  // The edges around holes form loops; each loop is a group of points joined by such edges.
+  std::vector<uint32_t> ring(n);
+  for (uint32_t i = 0; i < n; ++i) ring[i] = i;
+  auto top = [&](uint32_t i) {
+    while (ring[i] != i) i = ring[i] = ring[ring[i]];
+    return i;
+  };
+  std::vector<uint8_t> rim(n, 0);
+  for (const auto& e : edges)
+    if (e.second == 1) {
+      const uint32_t a = uint32_t(e.first >> 32), b = uint32_t(e.first & 0xFFFFFFFFu);
+      rim[a] = rim[b] = 1, ring[top(a)] = top(b);
+    }
+  long loops = 0;
+  for (uint32_t i = 0; i < n; ++i) loops += rim[i] && top(i) == i;
+  const long chi = V - long(edges.size()) + faces;
+  return int(std::max(0L, (2 * parts - loops - chi) / 2));
+}
 
 // ---------------------------------------------------------------- tree
 
@@ -400,6 +453,7 @@ MeshShape::MeshShape(const MeshSettings& s) : s_(s) {
   if (tris_.empty()) throw std::runtime_error(qv::fileName(s.path) + ": all of its faces are flat");
 
   open = hasHoles(tris_);
+  handles = handlesOf(points_, tris_);
   surface_.tree.build(points_, tris_);
   surface_.open = open;
 

@@ -70,6 +70,15 @@ main { flex: 1; display: flex; min-height: 0; }
 /* Its place in the bar doesn't depend on what it says, or the bar would jump to a second line and back while the samples are counted. */
 #live_text { flex: 1 1 130px; min-width: 0; min-height: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 #viewbar > .grow { display: none; }
+/* The live view's own settings, one line below the bar. It keeps its height: what doesn't fit scrolls sideways. */
+#viewopts { display: flex; align-items: center; gap: 4px 14px; height: 30px; flex: none; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; white-space: nowrap; scrollbar-width: thin; font-size: 12px; }
+#viewopts > b { color: var(--muted); font-weight: 500; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; }
+#viewopts label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); flex: none; }
+#viewopts label:hover { color: var(--ink); }
+#viewopts select, #viewopts input[type=number] { padding-block: 1px; font-size: 12px; }
+#viewopts input[type=number] { width: 58px; }
+#viewopts label:has(input:disabled) { opacity: .5; }
+#viewopts button { color: var(--muted); background: none; padding: 1px 8px; font-size: 12px; flex: none; } #viewopts button:hover { color: var(--ink); background: var(--raised); }
 .seg { display: inline-flex; }
 .seg button { margin-left: -1px; } .seg button:first-child { margin-left: 0; } .seg button[aria-pressed=true] { position: relative; }
 /* what the last edit changed (overlay.js) */
@@ -378,8 +387,8 @@ dialog.viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 #code_say { min-width: 0; max-height: 5.6em; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; color: var(--muted); } #code_say[data-how=good] { color: var(--good); } #code_say[data-how=bad] { color: var(--bad); } #code_say[data-how=changed] { color: #ffd08a; } #code_place { white-space: nowrap; }
 #code_out { border-top: 1px solid var(--line); flex: none; } #code_out summary { padding: 4px 10px; cursor: pointer; color: var(--muted); font-size: 12px; } #code_said { margin: 0; padding: 4px 10px 8px; max-height: 130px; overflow: auto; font: 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .names button { font: 12px var(--mono); padding: 2px 7px; }
-@container (max-width: 560px) { #top:has(> #codebox:not(.hidden)) { flex-direction: column; } #codebox { width: auto; flex: 1.5 1 0; } #code_split { display: none; } #top > #stage { min-height: 130px; } #top:has(> #codebox:not(.hidden)) #viewbar { display: none; } }
-@media (max-width: 700px) { #top:not(:has(> #codebox:not(.hidden))) { display: contents; } #top:has(> #codebox:not(.hidden)) { flex-direction: column; } #top > #codebox:not(.hidden) ~ #stage { position: relative; height: auto; flex: 1; } #codebox { width: auto; flex: 1.5 1 0; } #code_split { display: none; } #top > #stage { min-height: 130px; } #top:has(> #codebox:not(.hidden)) #viewbar { display: none; } #top:has(> #codebox:not(.hidden)) { min-height: 520px; } #code_foot { flex-wrap: wrap; } }
+@container (max-width: 560px) { #top:has(> #codebox:not(.hidden)) { flex-direction: column; } #codebox { width: auto; flex: 1.5 1 0; } #code_split { display: none; } #top > #stage { min-height: 130px; } #top:has(> #codebox:not(.hidden)) #viewbar, #top:has(> #codebox:not(.hidden)) #viewopts { display: none; } }
+@media (max-width: 700px) { #top:not(:has(> #codebox:not(.hidden))) { display: contents; } #top:has(> #codebox:not(.hidden)) { flex-direction: column; } #top > #codebox:not(.hidden) ~ #stage { position: relative; height: auto; flex: 1; } #codebox { width: auto; flex: 1.5 1 0; } #code_split { display: none; } #top > #stage { min-height: 130px; } #top:has(> #codebox:not(.hidden)) #viewbar, #top:has(> #codebox:not(.hidden)) #viewopts { display: none; } #top:has(> #codebox:not(.hidden)) { min-height: 520px; } #code_foot { flex-wrap: wrap; } }
 
 /* Panels inside a panel */
 .inside { padding: 0 0 6px 8px; border-left: 2px solid var(--line); margin-left: 8px; }

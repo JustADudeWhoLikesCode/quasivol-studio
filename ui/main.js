@@ -26,6 +26,7 @@ import { provide, press, run, comboOf, keysOf, command } from "./shortcuts.js";
 import { pref, setPref, applyPrefs } from "./prefs.js";
 import { initPaint, painting, paintPanels, paintModal, stopPainting } from "./paint.js";
 import "./view_menu.js";
+import { initViewSettings, drawViewSettings } from "./view_settings.js";
 import { surfaceOf } from "./solid.js";
 import { initTips } from "./tips.js";
 import { initFind } from "./find.js";
@@ -122,6 +123,7 @@ on("change", () => {
   for (const b of $("seg_preview").children) b.setAttribute("aria-pressed", b.dataset.v === preview);
   for (const b of $("seg_tool").children) b.setAttribute("aria-pressed", b.dataset.v === View.tool);
   $("b_camera").setAttribute("aria-pressed", View.camera); $("b_overlay").setAttribute("aria-pressed", View.overlays); $("b_pass").value = View.show === "image" ? View.pass : View.show;
+  drawViewSettings(sketch);
   for (const p of panels) p.refresh();
   drawNext();
   paintSliders();
@@ -221,7 +223,7 @@ const PAGES = ["fractal", "code", "bake", "scene", "shading", "render"];  // in 
 provide("app", {
   ...Object.fromEntries(PAGES.map(p => ["page." + p, () => setPage(p)])),
   "view.preview": () => { if (S.page !== "fractal") setPage("fractal"); preview = preview === "sketch" ? "volume" : "sketch"; refresh(); },
-  "view.side": () => toggle("hideSide"), "view.dock": toggleEditor, "view.config": () => showConfig(!S.config || hidden("hideSide")), "view.timeline": () => switchEditor("timeline"), "view.graph": () => switchEditor("graph"), "view.nodes": () => switchEditor("nodes"), "view.full": fullScreen, "view.reset": resetLayout, "view.advanced": () => setPref("allAdvanced", !pref("allAdvanced")), "view.edits": () => setPref("editOverlay", !pref("editOverlay")),
+  "view.side": () => toggle("hideSide"), "view.dock": toggleEditor, "view.config": () => showConfig(!S.config || hidden("hideSide")), "view.timeline": () => switchEditor("timeline"), "view.graph": () => switchEditor("graph"), "view.nodes": () => switchEditor("nodes"), "view.full": fullScreen, "view.reset": resetLayout, "view.advanced": () => setPref("allAdvanced", !pref("allAdvanced")), "view.edits": () => setPref("editOverlay", !pref("editOverlay")), "view.viewopts": () => toggle("hideViewOpts"),
   "time.play": playKey, "time.previous": () => setFrame(S.frame - 1), "time.next": () => setFrame(S.frame + 1), "time.first": () => setFrame(frameRange()[0]), "time.last": () => setFrame(frameRange()[1]),
   "time.keyNext": () => jumpKey(1, keyFrames()), "time.keyPrevious": () => jumpKey(-1, keyFrames()),
   "run.bake": () => { setPage("bake"); return bake(); }, "run.mesh": () => { setPage("bake"); return exportMesh(bake); }, "run.estimateBake": () => { setPage("bake"); return bake({ estimate: true }); }, "run.bakeHeadless": () => { setPage("bake"); return bake({ headless: true }); }, "run.renderHeadless": () => { setPage("render"); return render({ headless: true }); }, "run.render": () => render(), "run.bakeRender": () => { setPage("render"); return bakeThenRender(); }, "run.estimateRender": () => render({ estimate: true }),
@@ -270,7 +272,7 @@ async function start() {
   S.settings = S.hello.settings; S.saved = S.hello.saved;
   applyPrefs(); preview = pref("startPreview");
   initSpecs(S.hello.params); initCatalog(S.hello.nodes);
-  initFiles(); initSketch(); initGraph(); initViewport(); initNodes(); initTimeline(); initCode(); initPaint();
+  initFiles(); initSketch(); initGraph(); initViewport(); initViewSettings(); initNodes(); initTimeline(); initCode(); initPaint();
   for (const b of $("tabs").children) b.onclick = () => openTab(b.dataset.page);
   $("tabs").onkeydown = e => { const l = [...$("tabs").children].filter(b => b.offsetParent), i = l.indexOf(document.activeElement), n = /^Arrow(Right|Down)$/.test(e.key) ? l[(i + 1) % l.length] : /^Arrow(Left|Up)$/.test(e.key) ? l[(i + l.length - 1) % l.length] : null; if (n) { n.focus(); n.click(); e.stopPropagation(); e.preventDefault(); } };
   for (const b of $("seg_preview").children) b.onclick = () => { preview = b.dataset.v; refresh(); };

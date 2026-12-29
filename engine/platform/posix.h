@@ -28,7 +28,7 @@
 #endif
 #include <windows.h>
 //
-#include <BaseTsd.h>
+#include <basetsd.h>
 #include <direct.h>
 #include <fcntl.h>
 #include <io.h>

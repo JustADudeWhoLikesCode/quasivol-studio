@@ -61,6 +61,8 @@ that the file is up to date. The button at the foot of the side panel leads to t
 
 * The last icon, below the line, is **Scene Config** (`Alt + S`): what belongs to the whole project, such as the frame rate and what to pack.
 * A checkbox beside a setting switches it on or off and keeps its value. What doesn't apply right now is grey.
+* Above the picture is the **live view bar** with what the picture itself is drawn with: in *Sketch* how sharp the sketch is, in *Volume* the resolution, the samples, *Remove noise*,
+  the size of the draft and the device. **More…** opens all of them on the Render page. **View > Hide the live view settings** (`Shift + Alt + L`) hides the bar.
 * Below the picture are three editors: **Timeline** (`Alt + T`), **Graph editor** (`Alt + G`) and **Material nodes** (`Alt + W`). Click a name to open or close it.
 * Tick **Advanced** in a panel to see all of its settings. `Alt + A` does it for all panels.
 * Drag the lines between the parts to resize them; the sizes are remembered. **View > Reset the panel sizes** undoes that.
@@ -136,12 +138,13 @@ The first three work alike:
 
 ## Fractalize a mesh
 
-![Above: a waving starfish at two moments, the relief moves with it. Below: a ring with larger flowers, and a ball with the holes of Sierpinski triangles](images/fractalize.jpg)
+![The Sierpinski carpet laid all around four meshes: the waving starfish of the examples, the letter O, a ring and a monkey head](images/fractalize.jpg)
 
 Lays flat fractals on a mesh as a relief, and cuts the holes of Sierpinski triangles into it. Meshes made of boxes can become a [Mandelbox](#as-a-mandelbox). The mesh keeps its form. If it
-moves, the fractal moves with it, because it sticks to the surface.
+moves, the fractal moves with it, because it sticks to the surface. It works on every shape, also on one with holes through it, like a ring or the letter O. With
+[painted weights](#weight-painting) the relief and the holes go only where you want them.
 
-![The Fractalize panel on the Fractal page](images/fractalize-page.jpg)
+![The Fractalize panel on the Fractal page, with the letter O, and the live view bar above the picture](images/fractalize-page.jpg)
 
 To see one first, open **Examples > Fractal starfish**. For your own, go to *Fractalize a mesh* on the **Fractal** page, or press
 `Alt + I`, and choose
@@ -157,17 +160,20 @@ To see one first, open **Examples > Fractal starfish**. For your own, go to *Fra
 
 | Setting | |
 | --- | --- |
-| **Relief** | which flat fractal: *Newton*, *Sierpinski carpet*, *Julia set*, *Mandelbrot set*, *Burning ship* or *Tricorn*; *None*; or **Your formula or code**, which uses the Shape panel or [a program of yours](#the-code-page) in Python, C++ or Lean |
-| **Placed** | *Seamless, all around* wraps one fractal around the whole mesh, without a cut. *Many, side by side* lays small ones next to each other. *One, by the mesh's UV map* follows the UV map in the file; along its cuts the relief fades out |
+| **Relief** | which flat fractal: *Sierpinski carpet* (the first one a new mesh gets), *Newton*, *Julia set*, *Mandelbrot set*, *Burning ship* or *Tricorn*; *None*; or **Your formula or code**, which uses the Shape panel or [a program of yours](#the-code-page) in Python, C++ or Lean |
+| **Placed** | *All around, without seams* (the usual one) shows the fractal as seen from the front, the side and above, repeated and mirrored, so it has no edge; every place shows the view it faces most, and between two views the higher relief wins. It works on every mesh. *Many, side by side* lays small ones next to each other. *One, wrapped like a ball* lays one fractal around the whole mesh; a mesh with a hole through it can't be wrapped like that and gets *all around* instead. *One, by the mesh's UV map* follows the UV map in the file; along its cuts the relief fades out |
 | **Height** | how far the relief may move the surface. 0 is the mesh itself, 1 reshapes it strongly. It never goes beyond that, in any frame |
 | **How many**, **Size of each** | for *side by side*: more of them are smaller, so that they still fit |
-| **Repeated around** | for *seamless*: how often the fractal is repeated on its way around |
+| **Times across** | for *all around*: how many times the fractal fits across the mesh. More makes it smaller and finer |
+| **Repeated around** | for *wrapped like a ball*: how often the fractal is repeated on its way around |
 | **Width of the lines**, **Power**, **Form X and Y** | the look of the flat fractal itself. Which of them are shown depends on the relief |
 | **Direction** | stands out of the mesh, is cut into it, or both |
 | **Holes** | *Spread evenly* cuts large Sierpinski triangles all over the mesh. *One in every triangle* suits meshes with few triangles |
+| **Where it goes** | *Everywhere*, or only where a group of weights is painted. The relief fades out with the paint, and holes are cut where it is more than half. **Paint where it goes…** opens the brush; *Where nothing is painted* turns it around |
 
-*Seamless* looks best on round forms. On long arms and legs the pattern is stretched, and *side by side* is the better choice.
-Julia and Mandelbrot sets are filled, so they make flat plateaus; Newton has the finest lines.
+*All around* suits every form. *Side by side* follows long arms and legs most closely. *Wrapped like a ball* looks best on round forms without holes through them.
+The Sierpinski carpet covers a mesh most evenly: laid all around, it fills the whole surface with round hollows of every size. Julia and Mandelbrot sets are filled, so they make flat plateaus; Newton has the finest lines.
+Details smaller than a voxel are smoothed away instead of becoming noise, so a higher resolution shows more of them.
 
 **Advanced** has more, among them: terraces instead of slopes, zoom, detail and turning of the flat fractal, sizes that differ, the exact
 height in percent, the thickness of open meshes, and the speed of the mesh's animation (*Frame of the mesh*: `frame/2` is half as fast).
@@ -258,11 +264,12 @@ Smoke leaves the surface straight outwards, everywhere or from a few places.
 
 ## Weight painting
 
-Says with a brush where drips, lightning and smoke come from. Weights are numbers from 0 to 1 on the surface: at 1 an effect starts as often as it can, at 0 never.
+Says with a brush where drips, lightning and smoke come from, and where the relief and the holes of a [Fractalized mesh](#fractalize-a-mesh) go. Weights are numbers from 0 to 1 on the
+surface: at 1 an effect starts as often as it can, at 0 never.
 
 ![Weight painting on a Mandelbulb](images/weight-paint.jpg)
 
-Press **Paint weights…** in an effect on the Bake page, or right-click the fractal and choose **Paint weights…** (`Shift + Alt + W`). Then paint with the left button. The first stroke
+Press **Paint weights…** in an effect on the Bake page, **Paint where it goes…** under *Fractalize a mesh*, or right-click the fractal and choose **Paint weights…** (`Shift + Alt + W`). Then paint with the left button. The first stroke
 makes a group of weights, and the effect uses it. **Done** or `Esc` leads back.
 
 | | |
@@ -274,10 +281,10 @@ makes a group of weights, and the effect uses it. **Done** or `Esc` leads back.
 | **Mirror across** X, Y, Z | paints the other side too |
 | **Only what faces you**, **Paint through the fractal** | what the brush reaches |
 | **Whole fractal** | fill, clear, invert, smooth, by height, direction or noise, levels, and copying one half to the other |
-| **Used by** | which effects start where these weights are |
+| **Used by** | which effects start where these weights are, and whether the relief goes there |
 
 Drag beside the fractal, or with the right button, to move the view. A project can have several groups. Weights belong to a fractal that stands still: they stay in their places in
-space, also if the shape changes later. Bake again after painting to give the effects to Blender and Maya; this app shows them at once.
+space, also if the shape changes later. For a Fractalized mesh that moves, they belong to its pose in *Pattern made for frame*, and the relief follows the surface from there. Bake again after painting to give the effects to Blender and Maya; this app shows them at once.
 
 ## Animation
 
@@ -533,6 +540,9 @@ Otherwise [download it](https://www.openimagedenoise.org/downloads.html) and cho
 | **Code files** | your formula |
 | **Image textures** | the picture of the surroundings |
 | **Preview picture** | a small image for file windows |
+
+Saving again only packs volumes that changed. If only the material, the light or another setting changed, the volumes already in the file are copied as they
+are, which takes a moment instead of minutes. A change of *Compression* or *Precision* packs them again.
 
 What isn't packed is remembered by its place on your disk. That keeps the file tiny while you work. Pack everything to share a project or to
 keep it: then it works on any computer. The panel shows how large each part is.

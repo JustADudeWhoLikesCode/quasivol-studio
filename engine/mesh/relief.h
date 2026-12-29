@@ -36,9 +36,10 @@ using PlaneFormula = std::function<void(int worker, const double* x, const doubl
 
 // Which places a picture shows. Circle: one part of the plane. Near and Far: together the whole plane
 // with infinity, as the two halves of a sphere (Far shows 1/w).
-enum class ReliefPart { Circle, Near, Far };
+enum class ReliefPart { Circle, Near, Far, Tile };
 
-// A square of heights from 0 to 1. Circle, Near and Far use the circle in it, whose radius is 1.
+// A square of heights from 0 to 1. Circle, Near and Far use the circle in it, whose radius is 1. Tile is laid
+// side by side, mirrored, so a fractal that has an edge, like the carpet, is shown closer and fills all of it.
 class ReliefPicture {
  public:
   ReliefPicture(const ReliefSettings& s, ReliefPart part, int size, const PlaneFormula& formula);

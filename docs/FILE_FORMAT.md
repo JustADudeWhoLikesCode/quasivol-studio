@@ -49,7 +49,8 @@ A bare `project.json` with the extension `.quasi` is valid too. The examples are
 * **Drip and smoke** work the same way: `drip`, `drip_size`, `drip2`, `smoke`, `smoke_amount` and so on. `drip_axis` is `-z`, `+z`, `-x`, `+x`, `-y` or `+y`.
 * **Painted weights** are in `fractal.weights`: a list of groups with `name`, `lo` (the lowest corner), `cell` (the distance between two values), `n` (how many along X, Y and Z) and
   `layers`, one text for each X. A layer is base64 of runs: a byte below 64 stands for that many zeros and one more, 64 to 127 with the next byte for up to 16384 zeros, and 128 or
-  more for that many values minus 127, which follow as bytes from 0 to 255. `drip_weights`, `lightning_weights` and `smoke_weights` name the group an effect uses.
+  more for that many values minus 127, which follow as bytes from 0 to 255. `drip_weights`, `lightning_weights` and `smoke_weights` name the group an effect uses, `relief_weights`
+  the group where Fractalize puts its relief and holes.
 * **`fractal.baked`** says which files the last bake made, and from which settings. With `own` they are volumes that the person chose: they are shown whatever the settings are,
   and `count` and `grids` say what is in them.
 * **`fractal.packFrames`** is *Pack each frame, then delete it*: a bake puts its frames into this file one by one.
@@ -76,6 +77,11 @@ A bare `project.json` with the extension `.quasi` is valid too. The examples are
 
 Rounded values compress better. Rounding is lost detail: keep the original volumes if you may need them. Frames that are the
 same are stored once.
+
+`packedWith` at the top of `project.json` says with which `compression` and `precision` the packed files were written, such as
+`{ "compression": "balanced", "precision": "exact" }`. When a project is saved again with the same ones, volumes that are already in it are copied
+over as they are, without unpacking and packing them again; images need only the same compression. Projects without `packedWith` (0.1.42 and older)
+are packed anew once.
 
 ```sh
 quasivol project info FILE.quasi

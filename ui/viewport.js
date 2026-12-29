@@ -76,9 +76,12 @@ export function fractalSettings() {
   for (const [k, v] of Object.entries(F().settings)) if (v !== "" && v !== null) s[k] = v;
   delete s.frames;
   if (isAnim()) { s.frames = `${T().start}-${Math.max(T().start, T().end)}`; s.fps = T().fps; }
-  if (Object.entries(s).some(([k, v]) => v && isEffect(k) && /_weights$/.test(k))) s.weights = weightText();
+  if (Object.entries(s).some(([k, v]) => v && isEffect(k) && /_weights$/.test(k)) || reliefPainted(s)) s.weights = weightText();
   return s;
 }
+// Fractalize's relief can go only where weights are painted; then the volume itself depends on them.
+const reliefPainted = s => !!(s.mesh && s.relief_weights);
+const paintKey = s => reliefPainted(s) && s.weights ? [["weights", fingerprint(s.weights)]] : [];
 // What the view shows: also values that have no keyframe yet. Bakes leave those out.
 const looseSettings = () => Object.keys(CHANNELS).filter(k => loose(k) && !isEffect(k));
 function shownSettings() {
@@ -87,7 +90,7 @@ function shownSettings() {
   return fractalOnly(s);
 }
 function fractalOnly(s) {
-  for (const k of Object.keys(s)) if (isEffect(k) || k === "weights") delete s[k];  // drawn by the view itself
+  for (const k of Object.keys(s)) if (isEffect(k) || (k === "weights" && !reliefPainted(s))) delete s[k];  // drawn by the view itself
   return s;
 }
 // Whether the scene shows volumes that the person chose, whatever the fractal's settings are.
@@ -98,8 +101,8 @@ const codeKey = () => { const r = F().kernelRev; return Array.isArray(r) && r[0]
 // Projects are shared, so the key names files without the folders they are in.
 const hidePaths = list => JSON.stringify(list.map(([k, v]) => (k === "kernel" || k === "mesh") && /[\\/]/.test(v) ? [k, `${baseName(v)} ${fingerprint(v)}`] : [k, v]));
 export function contentKey() {
-  const s = Object.entries(fractalSettings()).filter(([k]) => !NOT_CONTENT.has(k) && !isEffect(k)).sort();
-  return hidePaths([...s, ...codeKey()]);
+  const all = fractalSettings(), s = Object.entries(all).filter(([k]) => !NOT_CONTENT.has(k) && !isEffect(k)).sort();
+  return hidePaths([...s, ...paintKey(all), ...codeKey()]);
 }
 // The frame range matters only to formulas that use it. Otherwise a shorter
 // range is still baked, as long as its frames are there.
@@ -123,9 +126,9 @@ export function isBaked() {
 }
 const draftSize = () => pref("draft");
 function draftKey() {
-  const s = Object.entries(shownSettings()).filter(([k]) => !NOT_CONTENT.has(k) && !isEffect(k) && !["resolution", "voxel_size", "frames", "fps"].includes(k)).sort();
+  const all = shownSettings(), s = Object.entries(all).filter(([k]) => !NOT_CONTENT.has(k) && !isEffect(k) && !["resolution", "voxel_size", "frames", "fps"].includes(k)).sort();
   const moves = isAnim() && shapeMoves();
-  return JSON.stringify([[...s, ...codeKey()], draftSize(), moves ? [S.frame, T().start, T().end, T().fps] : 0]);
+  return JSON.stringify([[...s, ...paintKey(all), ...codeKey()], draftSize(), moves ? [S.frame, T().start, T().end, T().fps] : 0]);
 }
 let draftTimer = 0, draftNumber = 0;
 // Asks for a new draft if the fractal changed. True while one is needed.
@@ -162,7 +165,8 @@ async function makeDraft(key) {
 let wholeFailed = "";
 function wholeKey() {
   if (!hasFlow() || !isAnim() || !shapeMoves() || T().end <= T().start) return "";
-  return JSON.stringify([Object.entries(fractalOnly(fractalSettings())).filter(([k]) => !NOT_CONTENT.has(k) && !["resolution", "voxel_size", "grids"].includes(k)).sort(), codeKey()]);
+  const all = fractalOnly(fractalSettings());
+  return JSON.stringify([Object.entries(all).filter(([k]) => !NOT_CONTENT.has(k) && !["resolution", "voxel_size", "grids"].includes(k)).sort(), paintKey(all), codeKey()]);
 }
 async function makeWhole() {
   const key = wholeKey();

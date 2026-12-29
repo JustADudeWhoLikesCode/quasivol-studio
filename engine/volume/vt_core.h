@@ -124,6 +124,16 @@ void vt_zip_close(VTZip*);
 int32_t vt_zip_count(const VTZip*);
 void vt_zip_entry(const VTZip*, int32_t index, VTZipEntry* out);
 int32_t vt_zip_read(VTZip*, int32_t index, const volatile int32_t* cancel, VTBlob* out, char* err);
+// An entry as it is stored, still compressed, so that it can go into another ZIP unchanged.
+// The bytes belong to the archive and stay valid while it is open.
+typedef struct {
+  const uint8_t* data;
+  uint64_t compressedSize;
+  uint64_t size;
+  uint32_t crc;
+  int32_t method;  // 0 stored, 8 deflate
+} VTZipRaw;
+int32_t vt_zip_raw(const VTZip*, int32_t index, VTZipRaw* out, char* err);
 int32_t vt_map_file(const char* path, VTBlob* out, char* err);
 void vt_blob_free(VTBlob*);
 

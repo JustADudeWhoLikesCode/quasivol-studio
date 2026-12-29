@@ -23,8 +23,10 @@ serves to this computer only. On a Mac a small Swift app wraps that page; elsewh
 * **The Code page** (`ui/code.js`, `ui/editor.js`, `ui/highlight.js`) is a plain text field below colored text, without any library.
 * **Fractalize** (`engine/mesh`) works in the mesh's starting pose. For every point of a moving frame it looks up the distance to the
   surface and the place it had at the start, so the pattern stays on the surface. `relief.cpp` calculates a flat fractal as a picture
-  of distances in several sizes; it is laid on the mesh around a sphere, in many patches or by the UV map. The surface never moves farther
-  than the height allows. Blender's formats are first turned into one `.qvmesh` file by `integrations/blender/read_mesh.py`.
+  of distances in several sizes; it is laid on the mesh all around (as seen along the three axes, mirrored, and blended by the higher relief where the
+  surface faces between two of them; the carpet is shown closer there, `ReliefPart::Tile`, so that it fills each tile), around a sphere, in many patches or by the UV map. A mesh with handles (`handlesOf`: from the Euler characteristic)
+  can't be laid around a sphere and gets the first. The picture is read at a size of about a voxel, so finer details don't become noise. Painted
+  weights scale the relief and limit the holes. The surface never moves farther than the height allows. Blender's formats are first turned into one `.qvmesh` file by `integrations/blender/read_mesh.py`.
 * **Inputs** (`engine/bake/inputs.cpp`) reads the `input:` lines of a formula. Each becomes a setting `in_NAME` that is sent to the kernel with the others.
 * **In-house effects** (`engine/bake/lightning.cpp`, `drip.cpp`, `smoke.cpp`) work out every flash, drop and puff from the seed, so any frame can be drawn alone. Keyframes are added up
   to the frame at which each one begins. `draw_effects.cpp` writes each effect as a grid of its own; the live view draws the same grids in memory. A coarse map of the distance to the
@@ -45,7 +47,9 @@ serves to this computer only. On a Mac a small Swift app wraps that page; elsewh
   asks when it chooses where a drop, flash or puff begins.
 * **Mesh export** (`engine/mesh/surface.cpp`, `engine/studio/mesh_export.cpp`) puts one point into every cell that the surface crosses (surface nets), smooths
   the mesh without shrinking it and leaves out triangles by their error. Its colors come from the renderer's own material nodes. An estimate builds samples of it.
-* **Projects** are `.quasi` files ([FILE_FORMAT.md](FILE_FORMAT.md)): zip archives with a JSON project inside.
+* **Projects** are `.quasi` files ([FILE_FORMAT.md](FILE_FORMAT.md)): zip archives with a JSON project inside. `project.json` says how the volumes were packed
+  (`packedWith`); a save with the same compression and precision copies their compressed bytes from the old file (`ZipWriter::addCopy`, `vt_zip_raw`) and checks them
+  by the CRC of those bytes, instead of unpacking and packing them again.
 * **The live view** renders in a thread of the server. Every change gets a number, and each picture says which change it shows,
   so an old picture never appears for a new scene.
 * **Undo** (`ui/history.js`) compares the project before and after an edit and keeps only the differences, both ways. The server

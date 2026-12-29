@@ -55,8 +55,9 @@ struct FrameParams {
   bool mandelbox = false;  // in the boxes of the mesh, instead of relief and holes
   MandelboxSettings box;
   ReliefSettings relief;
-  ReliefLayout reliefLayout = ReliefLayout::Separate;
-  double reliefSeam = 2;
+  ReliefLayout reliefLayout = ReliefLayout::Around;
+  double reliefSeam = 2, reliefTiles = 3;
+  Weights reliefWeights;  // where the relief and the holes go
   double reliefNumber = 12, reliefSize = 1, reliefVary = 0.3;
   int reliefSeed = 1;
   bool reliefTurned = true;
@@ -192,6 +193,7 @@ class ParamSet {
   std::map<int, Track<LightningSettings>> lightning_;
   std::map<int, Track<DripSettings>> drip_;
   std::map<int, Track<SmokeSettings>> smoke_;
+  Weights reliefWeights_;
   int start_ = 1, end_ = 1, step_ = 1;
   double fps_ = 24;
 };

@@ -39,6 +39,7 @@ const TABLE = [
   ["app", "view.advanced", "Show or hide every advanced setting", "Alt+A"],
   ["app", "view.paint", "Weight painting", "Shift+Alt+W"],
   ["app", "view.edits", "Edit overlay", "Shift+Alt+E"],
+  ["app", "view.viewopts", "Show or hide the live view settings", "Shift+Alt+L"],
   ["app", "view.full", "Full screen", "F11"],
   ["app", "view.reset", "Reset the panel sizes", "Alt+0"],
   ["app", "time.play", "Play or pause", "Space"],

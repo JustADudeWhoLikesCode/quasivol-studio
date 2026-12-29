@@ -54,6 +54,7 @@ export const CHANNELS = {
   relief_x: { label: "Move along X", color: "#ff9b9b", min: -2, max: 2, step: 0.001, mesh: true, adv: true, hint: "Which part of the flat fractal is used: to the left or right." },
   relief_y: { label: "Move along Y", color: "#a9e283", min: -2, max: 2, step: 0.001, mesh: true, adv: true, hint: "Which part of the flat fractal is used: down or up." },
   relief_turn: { label: "Turn the fractal", unit: "°", color: "#9db2ff", min: -360, max: 360, step: 1, mesh: true, adv: true, hint: "Turns the flat fractal on the surface. The mesh stays as it is." },
+  relief_tiles: { label: "Times across", color: "#7fd6ff", min: 1, max: 12, step: 0.1, mesh: true, hint: "How many times the fractal fits across the mesh. More makes it finer and smaller." },
   relief_seam: { label: "Fade at UV cuts", unit: "%", color: "#b6a1ff", min: 0, max: 10, step: 0.1, mesh: true, adv: true, hint: "The relief fades out this near to a cut in the UV map, so that no step shows. In percent of the mesh's size." },
   hole_levels: { label: "Levels of holes", color: "#e879c6", min: 0, max: 7, step: 0.1, mesh: true, hint: "How often each triangle is divided into smaller ones. More levels need a higher resolution to be seen." },
   hole_size: { label: "Size of the holes", color: "#ffa24d", min: 0, max: 1, step: 0.01, mesh: true, adv: true, hint: "1 is the true Sierpinski triangle, in which only points hold the corners together. Less leaves wider bars." },
@@ -65,7 +66,7 @@ export const GRIDS = { density: "density", trap: "color pattern (trap)", iterati
 // What the engine accepts, which can be more than the slider shows.
 // It is filled in further by the inputs of a formula file.
 const LIMITS = { power: [1, 32], iterations: [1, 500], bailout: [1.05, 1000], edge: [0, 64], density_scale: [0, Infinity], glow_radius: [0.0001, Infinity], freedom: [0, 1], mesh_limit: [0, 50],
-  relief_number: [0, 2000], relief_size: [0.05, 10], relief_vary: [0, 0.95], relief_power: [0, 32], relief_julia_x: [-10, 10], relief_julia_y: [-10, 10], relief_width: [0.002, 5], relief_steps: [1, 100], relief_iterations: [1, 5000], relief_zoom: [0.01, 1e9], relief_x: [-100, 100], relief_y: [-100, 100], relief_seam: [0, 50],
+  relief_number: [0, 2000], relief_size: [0.05, 10], relief_vary: [0, 0.95], relief_power: [0, 32], relief_julia_x: [-10, 10], relief_julia_y: [-10, 10], relief_width: [0.002, 5], relief_steps: [1, 100], relief_iterations: [1, 5000], relief_zoom: [0.01, 1e9], relief_x: [-100, 100], relief_y: [-100, 100], relief_seam: [0, 50], relief_tiles: [0.1, 100],
   box_scale: [-5, 5], box_iterations: [0, 60], box_depth: [0, 100], box_fold: [0.2, 3], box_inner: [0.01, 3], box_outer: [0.01, 3],
   hole_levels: [0, 10], hole_size: [0, 1], hole_depth: [0.1, 50] };
 const limitsOf = key => LIMITS[key] || [-Infinity, Infinity];

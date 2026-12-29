@@ -39,6 +39,7 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `Alt/⌥ + A` | Show or hide every advanced setting |
 | `Shift + Alt/⌥ + W` | Weight painting |
 | `Shift + Alt/⌥ + E` | Edit overlay |
+| `Shift + Alt/⌥ + L` | Show or hide the live view settings |
 | `F11` | Full screen |
 | `Alt/⌥ + 0` | Reset the panel sizes |
 | `Space` | Play or pause |

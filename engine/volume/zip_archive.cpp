@@ -299,6 +299,23 @@ int32_t vt_zip_read(VTZip* z, int32_t i, const volatile int32_t* cancel, VTBlob*
   }
 }
 
+// The compressed bytes of an entry, checked for their place and size like those that are read.
+int32_t vt_zip_raw(const VTZip* z, int32_t i, VTZipRaw* out, char* err) {
+  *out = {};
+  try {
+    const Item& it = z->items.at(size_t(i));
+    out->data = z->payload(it);
+    out->compressedSize = it.csize;
+    out->size = it.size;
+    out->crc = it.crc;
+    out->method = it.method;
+    return 1;
+  } catch (std::exception& e) {
+    setErr(err, e.what());
+    return 0;
+  }
+}
+
 int32_t vt_map_file(const char* path, VTBlob* out, char* err) {
   *out = {};
   try {

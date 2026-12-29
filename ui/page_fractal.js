@@ -11,6 +11,7 @@ import { fitView } from "./graph.js";
 import { editorOf, showEditor } from "./layout.js";
 import "./guide.js";
 import { cleanRate } from "./time.js";
+import { weightGroups } from "./weights.js";
 import { channelRow } from "./rows.js";
 import { fromFile, filePath, fileChoices, chooseFile, openFile, setSource, reads, inputProblem, ownFile, Watch, runAgain, follow } from "./formula.js";
 
@@ -113,9 +114,9 @@ function applyMesh(d, file, object) {
   const follow = !isAnim() || (before && T().start === 1 && T().end === before.frames);
   edit(null, () => {
     put("mesh", d.mesh);
-    if (!F().settings.relief) chooseRelief("newton");
-    if (get("relief_layout") === "uv" && !d.uv) put("relief_layout", "");
-    F().mesh = { file, object, frames: d.frames, triangles: d.triangles, follows: d.follows, uv: !!d.uv, boxes: d.boxes, others: d.others };
+    if (!F().settings.relief) chooseRelief("rings");
+    if (!F().settings.relief_layout || (get("relief_layout") === "uv" && !d.uv)) put("relief_layout", "around");
+    F().mesh = { file, object, frames: d.frames, triangles: d.triangles, follows: d.follows, uv: !!d.uv, boxes: d.boxes, others: d.others, handles: d.handles || 0 };
     if (moves && follow) { F().animated = true; T().start = 1; T().end = d.frames; if (d.fps > 0) T().fps = cleanRate(d.fps); S.frame = 1; }
     else if (!moves && follow && before?.frames > 1) setAnimated(false);
     syncCurves();
@@ -138,7 +139,7 @@ const useMesh = on => {
 };
 const used = () => !!S.scope || wraps();
 // The flat fractals, and the numbers each looks good with: power, form X, form Y.
-const RELIEFS = [["newton", "Newton", { relief_power: 3 }], ["rings", "Sierpinski carpet", { relief_power: 2, relief_julia_x: -0.0625, relief_julia_y: 0, relief_repeat: 1, relief_x: 0.5 }], ["julia", "Julia set", { relief_power: 2, relief_julia_x: -0.75, relief_julia_y: 0.11, relief_width: 0.03 }],
+const RELIEFS = [["newton", "Newton", { relief_power: 3 }], ["rings", "Sierpinski carpet", { relief_power: 2, relief_julia_x: -0.0625, relief_julia_y: 0, relief_repeat: 1 }], ["julia", "Julia set", { relief_power: 2, relief_julia_x: -0.75, relief_julia_y: 0.11, relief_width: 0.03 }],
   ["mandelbrot", "Mandelbrot set", { relief_power: 2, relief_repeat: 1 }], ["burning_ship", "Burning ship", { relief_power: 2, relief_repeat: 1 }], ["tricorn", "Tricorn", { relief_power: 2 }], ["formula", "Your formula or code", {}], ["none", "None", {}]];
 const TUNED = ["relief_power", "relief_julia_x", "relief_julia_y", "relief_repeat", "relief_x", "relief_width"];
 function chooseRelief(kind) {
@@ -159,6 +160,9 @@ export function renewMesh(f) {
     if (+s.growth < -0.2) s.relief_side = "press";
   }
   for (const k of OLD) { delete s[k]; if (f.curves) delete f.curves[k]; }
+  // Before 0.1.43 a relief went around like around a ball unless something else was chosen. Since then
+  // every mesh gets a layout of its own when it is chosen.
+  if (s.mesh && !s.relief_layout) s.relief_layout = "whole";
   return !!had;
 }
 // Does the formula of the Shape panel count?
@@ -167,6 +171,7 @@ export const wraps = () => !hasMesh() || (get("relief") === "formula" && get("me
 function meshPanel(defaults) {
   const channel = channelRow(defaults), on_ = () => defaults || hasMesh(), box = () => on_() && get("mesh_fractal") === "mandelbox", flat = () => on_() && !box(), relief = () => flat() && get("relief") !== "none", built = () => relief() && get("relief") !== "formula";
   const laid = k => relief() && get("relief_layout") === k, holes = () => flat() && get("holes") !== "none", formed = () => built() && ["julia", "rings"].includes(get("relief"));
+  const patterned = () => relief() || holes(), groups = () => weightGroups().map(g => g.name), paint = () => get("relief_weights") || "", painted = () => !!paint();
   const about = () => { const m = F().mesh || {}; return [m.object || "", baseName(m.file || get("mesh")), m.frames > 1 ? `${m.frames} frames` : "", m.triangles ? `${m.triangles.toLocaleString()} triangles` : ""].filter(Boolean).join(" · "); };
   return new Panel("Fractalize a mesh", [
     !defaults && note("Lays flat fractals on a mesh as a relief, cuts the holes of Sierpinski triangles, or fills meshes made of boxes with Mandelboxes. The mesh keeps its form, and if it moves, the fractal moves with it.", { when: () => !hasMesh() }),
@@ -181,9 +186,11 @@ function meshPanel(defaults) {
     check({ label: "Stretch to long parts", when: box, ...P("box_stretch") }),
     channel("box_fold", { when: box }), channel("box_inner", { when: box }), channel("box_outer", { when: box }), channel("box_turn", { when: box }),
     select({ label: "Relief", when: flat, options: RELIEFS, ...P("relief"), set: v => edit(null, () => { chooseRelief(v); syncCurves(); }) }),
-    select({ label: "Placed", when: relief, options: [["whole", "Seamless, all around"], ["separate", "Many, side by side"], ["uv", "One, by the mesh's UV map"]], ...P("relief_layout") }),
+    select({ label: "Placed", when: relief, options: [["around", "All around, without seams"], ["separate", "Many, side by side"], ["whole", "One, wrapped like a ball"], ["uv", "One, by the mesh's UV map"]], ...P("relief_layout") }),
+    !defaults && note("This mesh has a hole through it, like the letter O, so it can't be wrapped like a ball without tearing the fractal. It goes all around instead.", { when: () => hasMesh() && laid("whole") && F().mesh?.handles > 0 }),
     !defaults && note("This mesh has no UV map. Unwrap it in Blender or Maya and export it with its UVs, or choose another place.", { when: () => hasMesh() && laid("uv") && F().mesh?.uv === false }),
     channel("freedom", { when: relief }),
+    channel("relief_tiles", { when: () => laid("around") }),
     number({ label: "Repeated around", min: 1, max: 8, hardMax: 16, step: 1, whole: true, when: () => laid("whole"), ...P("relief_repeat") }),
     channel("relief_number", { when: () => laid("separate") }), channel("relief_size", { when: () => laid("separate") }),
     channel("relief_width", { when: () => relief() && get("relief_profile") !== "pattern" }),
@@ -201,6 +208,11 @@ function meshPanel(defaults) {
     number({ label: "Triangles with holes", min: 4, max: 400, hardMax: 20000, step: 1, whole: true, when: () => flat() && get("holes") === "even", ...P("hole_number") }),
     channel("hole_levels", { when: holes }), channel("hole_depth", { when: holes }), channel("hole_size", { when: holes }),
     check({ label: "Hollow, to look through", when: holes, ...P("hole_hollow") }),
+    // Where the relief and the holes go: everywhere, or where weights are painted.
+    select({ label: "Where it goes", when: patterned, options: () => [["", "Everywhere"], ...groups().map(g => [g, "Weights: " + g]), ...(painted() && !groups().includes(paint()) ? [[paint(), paint() + " (missing)"]] : [])], ...P("relief_weights") }),
+    check({ label: "Where nothing is painted", when: () => patterned() && painted(), ...P("relief_weights_invert") }),
+    note("These weights don't exist any more, so choose others.", { how: "warn", when: () => patterned() && painted() && !groups().includes(paint()) }),
+    !defaults && buttons([{ label: "Paint where it goes…", do: () => emit("paint", { effect: "relief_weights" }) }], { when: () => hasMesh() && patterned() }),
     check({ label: "Protect thin parts", adv: true, when: relief, ...P("protect_thin") }),
     !defaults && text({ label: "Frame of the mesh", adv: true, when: () => hasMesh() && F().mesh?.frames > 1, placeholder: "frame", ...P("mesh_frame") }),
     !defaults && select({ label: "After its last frame", adv: true, when: () => hasMesh() && F().mesh?.frames > 1, options: [["hold", "Stay there"], ["repeat", "Start again"]], ...P("mesh_after") }),

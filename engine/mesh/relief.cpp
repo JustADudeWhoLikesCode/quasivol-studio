@@ -140,11 +140,12 @@ ReliefPicture::ReliefPicture(const ReliefSettings& s, ReliefPart part, int size,
     case ReliefKind::BurningShip: cx += s.power < 2.5 ? -0.45 : 0, cy += s.power < 2.5 ? 0.5 : 0, radius = 1.6; break;
     case ReliefKind::Tricorn: cx += s.power < 2.5 ? -0.25 : 0, radius = 1.8; break;
     case ReliefKind::Julia: radius = 1.55; break;
-    case ReliefKind::Rings: radius = part == ReliefPart::Circle ? 1.3 : std::pow(std::max(std::hypot(s.juliaX, s.juliaY), 1e-9), 0.5 / std::max(2.0, std::round(s.power))); break;
+    case ReliefKind::Rings: radius = part == ReliefPart::Tile ? 0.68 : part == ReliefPart::Circle ? 1.3 : std::pow(std::max(std::hypot(s.juliaX, s.juliaY), 1e-9), 0.5 / std::max(2.0, std::round(s.power))); break;
     default: break;
   }
   radius /= s.zoom;
   const double ct = std::cos(s.turn), st = std::sin(s.turn), step = 2.0 / (n_ - 1);
+  const bool flat = part == ReliefPart::Circle || part == ReliefPart::Tile;  // not seen on a sphere
   const size_t N = size_t(n_);
   spread(N, 4, [&](size_t from, size_t to, int worker) {
     std::vector<double> X(N), Y(N), shrink(N, 1);
@@ -157,7 +158,7 @@ ReliefPicture::ReliefPicture(const ReliefSettings& s, ReliefPart part, int size,
           const double l = std::max(a * a + b * b, 1e-12);
           a /= l, b = -b / l;
         }
-        if (part != ReliefPart::Circle) {
+        if (!flat) {
           const double l = a * a + b * b;
           shrink[c] = 2 / (1 + l);  // a step in the plane, seen on the sphere
           if (s.repeat > 1) {
@@ -176,7 +177,7 @@ ReliefPicture::ReliefPicture(const ReliefSettings& s, ReliefPart part, int size,
         if (s.profile == ReliefProfile::Pattern) h = std::clamp(p.trap, 0.0f, 1.0f);
         else if (!p.inside) {
           float d = s.kind == ReliefKind::Newton ? p.distance : float(p.distance / radius * shrink[c]);
-          if (part != ReliefPart::Circle && s.kind != ReliefKind::Newton) {
+          if (!flat && s.kind != ReliefKind::Newton) {
             // Near infinity: at least as far as the circle that no fractal of this kind leaves.
             const double from = std::atan(std::hypot(X[c], Y[c]) / radius) - std::atan((2.2 + std::hypot(cx, cy)) / radius);
             d = std::max(d, float(from * 1.4));

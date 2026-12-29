@@ -16,7 +16,9 @@ set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
 set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
 
 find_package(Threads REQUIRED)
-find_package(ZLIB)
+if(NOT MINGW)
+  find_package(ZLIB)
+endif()
 if(NOT ZLIB_FOUND)
   # Windows has no zlib of its own. This is the only thing the build ever downloads.
   include(FetchContent)
@@ -55,20 +57,31 @@ elseif(WIN32)
   target_sources(quasivol PRIVATE app/windows/quasivol.rc)
   target_compile_definitions(quasivol PRIVATE _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_DEPRECATE _ENABLE_EXTENDED_ALIGNED_STORAGE _USE_MATH_DEFINES NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(quasivol PRIVATE ws2_32 shell32 ole32 psapi advapi32 user32 dbghelp)
-  # As much stack as on the other systems; 1 MB is the default here.
-  target_link_options(quasivol PRIVATE "LINKER:/STACK:8388608")
-  # Names and lines for the report of a crash; they are in a file of their own (.pdb).
-  target_compile_options(quasivol PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-gline-tables-only> $<$<COMPILE_LANGUAGE:CXX>:-gcodeview>)
-  target_link_options(quasivol PRIVATE -g)
+  if(MINGW)
+    # Built on Linux to be tested with Wine (tools/mingw.cmake). As much stack as on the other systems.
+    target_link_options(quasivol PRIVATE "LINKER:--stack,8388608")
+  else()
+    # As much stack as on the other systems; 1 MB is the default here.
+    target_link_options(quasivol PRIVATE "LINKER:/STACK:8388608")
+    # Names and lines for the report of a crash; they are in a file of their own (.pdb).
+    target_compile_options(quasivol PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-gline-tables-only> $<$<COMPILE_LANGUAGE:CXX>:-gcodeview>)
+    target_link_options(quasivol PRIVATE -g)
+  endif()
   # Starts quasivol.exe without a console window.
   add_executable(launcher WIN32 app/windows/launcher.cpp app/windows/quasivol.rc)
   set_target_properties(launcher PROPERTIES OUTPUT_NAME "QuasiVol Studio")
   target_compile_features(launcher PRIVATE cxx_std_20)
   target_compile_definitions(launcher PRIVATE UNICODE _UNICODE)
+  if(MINGW)
+    target_link_options(launcher PRIVATE -municode)
+  endif()
   # The start of the setup program; build.ps1 adds the app to it.
   file(STRINGS engine/version.h QV_VERSION REGEX "kVersion = ")
   string(REGEX REPLACE ".*\"(.*)\".*" "\\1" QV_VERSION "${QV_VERSION}")
   add_executable(setup WIN32 app/windows/setup.cpp app/windows/quasivol.rc)
   target_compile_features(setup PRIVATE cxx_std_20)
   target_compile_definitions(setup PRIVATE UNICODE _UNICODE NOMINMAX "QV_VERSION=L\"${QV_VERSION}\"")
+  if(MINGW)
+    target_link_options(setup PRIVATE -municode)
+  endif()
 endif()

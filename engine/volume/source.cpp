@@ -110,6 +110,12 @@ BlobRef ZipArchive::read(int i, const CancelFlag* c) {
   }
   return std::make_shared<Blob>(b, shared_from_this());
 }
+VTZipRaw ZipArchive::raw(int i) const {
+  char err[VT_ERR_LEN] = "";
+  VTZipRaw r{};
+  if (!vt_zip_raw(z_, i, &r, err)) throw Error(err);
+  return r;
+}
 int ZipArchive::find(const std::string& name) const {
   for (size_t i = 0; i < entries.size(); i++)
     if (entries[i].name == name) return int(i);
@@ -348,6 +354,17 @@ BlobRef FrameSource::open(int f, const CancelFlag* c) {
     if (p.file.empty()) a = archive(p.zip, c);
   }
   return a ? a->read(a->find(p.entry), c) : Blob::map(p.file);
+}
+std::shared_ptr<ZipArchive> FrameSource::packedEntry(int f, VTZipRaw& out, const CancelFlag* c) {
+  if (drawn_) return nullptr;
+  const std::lock_guard<std::mutex> g(lock_);
+  const Place p = resolve(places_.at(f), c);
+  if (!p.file.empty()) return nullptr;
+  const auto a = archive(p.zip, c);
+  const int i = a->find(p.entry);
+  if (i < 0 || a->entries[size_t(i)].link) return nullptr;
+  out = a->raw(i);
+  return a;
 }
 uint64_t FrameSource::bytes(int stored) const {
   const auto i = places_.find(stored);
