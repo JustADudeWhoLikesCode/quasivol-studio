@@ -908,7 +908,16 @@ bool pickPath(const PickRequest& r, std::string& path, bool& cancelled) {
   else if (r.mode == "save") s += "choose file name with prompt " + quote(r.title) + " default name " + quote(r.name);
   else s += "choose file with prompt " + quote(r.title) + (types.empty() ? "" : " of type {" + types + "}");
   s += " default location POSIX file " + quote(start) + "\nend tell\nPOSIX path of f";
-  code = runCommand({"/usr/bin/osascript", "-e", s}, out);
+  if (r.mode == "save") {
+    // "choose file name" opens as a small window with only the recent folders. This one shows them all.
+    s = "ObjC.import('Cocoa'); const d = $.NSUserDefaults.standardUserDefaults; for (const k of ['', '2']) d.setBoolForKey(true, 'NSNavPanelExpandedStateForSaveMode' + k);"
+        "const a = $.NSApplication.sharedApplication; a.setActivationPolicy($.NSApplicationActivationPolicyAccessory); a.activateIgnoringOtherApps(true);"
+        "const p = $.NSSavePanel.savePanel; p.message = " + quote(r.title) + "; p.nameFieldStringValue = " + quote(r.name) + "; p.directoryURL = $.NSURL.fileURLWithPath(" + quote(start) + ");"
+        "p.level = $.NSFloatingWindowLevel; if (p.runModal != $.NSModalResponseOK) throw new Error('-128'); p.URL.path.js";
+    code = runCommand({"/usr/bin/osascript", "-l", "JavaScript", "-e", s}, out);
+  } else {
+    code = runCommand({"/usr/bin/osascript", "-e", s}, out);
+  }
 #elif defined(_WIN32)
   auto quote = [](const std::string& s) {
     std::string q = "'";

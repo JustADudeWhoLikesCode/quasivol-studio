@@ -110,6 +110,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         }
         let mode = m["mode"] as? String ?? "open", title = m["title"] as? String ?? "", start = (m["start"] as? String).flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
         let types = (m["types"] as? [String] ?? []).compactMap { $0 == "app" ? UTType.applicationBundle : UTType(filenameExtension: $0) }
+        // Always the large window with all folders. By itself the one for saving opens as a small one, with only the recent folders.
+        for k in ["Save", "Open"] { for s in ["", "2"] { UserDefaults.standard.set(true, forKey: "NSNavPanelExpandedStateFor\(k)Mode\(s)") } }
         let panel: NSSavePanel
         if mode == "save" {
             panel = NSSavePanel()

@@ -2,7 +2,7 @@
 import { home } from "./prefs.js";
 import { S, h, api, edit, emit, on, refresh, toast, complain, pick, baseName, dirName } from "./core.js";
 import { Panel, number, vector, select, check, text, path, color, note, buttons, custom, field } from "./controls.js";
-import { selected, transformOf, valueOf, setTransform, toggleObjectKey, objectState, fractalVolume, frameSoon, isBaked, View, toggleCamera, cameraToView, cameraNow, fitCamera, lightPlace, besideOthers, everythingInView, focusDepth } from "./viewport.js";
+import { selected, transformOf, valueOf, setTransform, toggleObjectKey, objectState, fractalVolume, frameSoon, isBaked, usesOwn, View, toggleCamera, cameraToView, cameraNow, fitCamera, lightPlace, besideOthers, everythingInView, focusDepth } from "./viewport.js";
 import { T } from "./channels.js";
 import { cleanRate } from "./time.js";
 
@@ -134,7 +134,7 @@ export function scenePanels() {
     const v = () => selected()?.o, f = (key, make, o) => field(v, key, make, { names: "volumes." + key, ...o }), fractal = s.o.id === "fractal", b = () => S.bounds[S.selection];
     out.push(new Panel(fractal ? "Fractal in the scene" : "Volume", [
       f("name", text, { label: "Name", structure: true }),
-      fractal ? note(() => isBaked() ? `Shows the baked file ${baseName(S.doc.fractal.baked.path)}.` : "Shows a quick draft. Bake it on the Bake page for full detail.") : f("path", path, { label: "File", types: ["vdb", "zip"], structure: true }),
+      fractal ? note(() => usesOwn() ? "Shows volumes you already have. They are chosen on the Bake page." : isBaked() ? `Shows the baked file ${baseName(S.doc.fractal.baked.path)}.` : "Shows a quick draft. Bake it on the Bake page for full detail.") : f("path", path, { label: "File", types: ["vdb", "zip"], structure: true }),
       ...transformRows("volume"),
       f("origin", vector, { label: "Pivot", adv: true }),
       f("undoBakedRotation", check, { label: "The rotation above is already in the file", adv: true }),

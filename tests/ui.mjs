@@ -185,5 +185,18 @@ doc = structuredClone(start); small.clear(doc);
 for (let i = 0; i < 300; i++) { small.begin(doc); edits[R(edits.length) | 0](doc); small.flush(doc); }
 check("undo stays small", small.size <= 3000 && small.past.length > 5, `${small.size} bytes, ${small.past.length} steps`);
 
+// ---- the volumes of a folder: numbered files belong together
+{
+  const { volumeSets, folderOfVolumes } = await load("volume_sets.js"), sets = (...files) => volumeSets("/a b/v/", files).map(s => `${s.path.slice(7)} ${s.count} ${s.first}-${s.last}`).join(", ");
+  const same = (files, want) => check("volumes of a folder", sets(...files) === want, `${sets(...files)}, not ${want}`);
+  same(["bulb_0003.vdb", "bulb_0001.vdb", "notes.txt", ".bulb_0002.vdb"], "bulb_####.vdb 2 1-3");
+  same(["a_1.vdb", "a_10.vdb", "a_2.vdb", "b_1.vdb", "b_2.vdb", "one.vdb", "shot7.vdb"], "a_#.vdb 3 1-10, b_#.vdb 2 1-2, one.vdb 1 1-1, shot7.vdb 1 7-7");
+  same(["x2_0001_v.VDB", "x2_0002_v.VDB"], "x2_####_v.VDB 2 1-2");
+  same(["m_0001-0024.zip", "m_0025-0030.zip", "all.zip"], "m_####.vdb 30 1-30, all.zip 1 1-1");
+  same(["m_0001-0002.zip", "m_0001.vdb", "m_0002.vdb"], "m_####.vdb 2 1-2");
+  same(["readme.md"], "");
+  check("folder of volumes", folderOfVolumes("/a/b/c_####.vdb") === "/a/b" && folderOfVolumes("/a/b") === "/a/b" && folderOfVolumes("C:\\v\\x.zip") === "C:\\v");
+}
+
 console.log(failed ? `${failed} checks failed` : "ok");
 process.exit(failed ? 1 : 0);

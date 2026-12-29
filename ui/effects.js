@@ -27,7 +27,8 @@ export const effectsKey = () => hasEffects() ? JSON.stringify([Object.entries(se
 const inBake = () => { try { return JSON.parse(F().baked.lightning)[0].filter(([k, v]) => v === "on" && !effectOf(k)?.key).map(([k]) => k); } catch { return []; } };
 // For the engine and for Blender and Maya. The first draws the effects, the others need them baked.
 export const effectsFor = final => hasEffects() ? { settings: settings(!final), frames: `${T().start}-${Math.max(T().start, T().end)}`, fps: T().fps, baked: inBake() } : undefined;
-export const effectsChanged = () => hasEffects() && !!F().baked?.path && (F().baked.lightning || "") !== effectsKey();
+// Of volumes that the person chose, only the names of the grids are known.
+export const effectsChanged = () => hasEffects() && !!F().baked?.path && (F().baked.own ? KINDS.some(k => used(k).some(n => !F().baked.grids?.includes(prefix(k, n)))) : (F().baked.lightning || "") !== effectsKey());
 
 // ---------- the stack ----------
 const take = (kind, n) => own(kind, n).map(k => [k.slice(prefix(kind, n).length), F().settings[k], structuredClone(C()[k])]);

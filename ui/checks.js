@@ -9,13 +9,13 @@ import { projectFiles } from "./pack.js";
 import { pref, setPref } from "./prefs.js";
 
 // A finding: {id, text, fix: [label, value], stop, always}. With `stop` there is
-// no way past it; `always` ones can't be silenced, because work could be lost.
+// no way past it, and `also` is a second fix; `always` ones can't be silenced, because work could be lost.
 // Gives true to go on, a fix's value, or undefined to stop.
 export async function ask(title, findings) {
   const quiet = pref("quiet"), list = findings.filter(f => f && (f.stop || f.always || !quiet.includes(f.id)));
   if (!list.length) return true;
   const stop = list.some(f => f.stop), silence = list.filter(f => !f.stop && !f.always), [never, neverRow] = neverAgain();
-  const fixes = list.filter(f => f.fix && (!stop || f.stop)).map(f => f.fix);
+  const fixes = list.filter(f => f.fix && (!stop || f.stop)).flatMap(f => f.also ? [f.also, f.fix] : [f.fix]);
   const answer = await dialog(title, [h("ul", { class: "findings" }, list.map(f => h("li", { class: f.stop || f.always ? "bad" : "" }, f.text))),
     silence.length && !stop ? neverRow : null],
     [[stop ? "Close" : "Cancel", undefined], ...fixes, ...(stop ? [] : [["Proceed anyway", true, fixes.length ? "" : "primary"]])].map((b, i, all) => i === all.length - 1 && !b[2] && fixes.length === 0 ? [b[0], b[1], "primary"] : b));
@@ -64,7 +64,7 @@ export function keyLoose() {
 async function missing(kinds, where) {
   const hidden = new Set(S.doc.scene.volumes.filter(v => !v.visible).map(v => v.path));
   const gone = (await projectFiles()).filter(f => f.missing && kinds.includes(f.kind) && !hidden.has(f.path));
-  return gone.length ? { id: "missing", stop: true, text: `${names(gone.map(f => baseName(f.path)))} can't be found. Was ${gone.length > 1 ? "it moved or deleted" : "it moved, renamed or deleted"}? Choose it again ${where}.` } : null;
+  return gone.length ? { id: "missing", stop: true, text: `${names(gone.map(f => baseName(f.path)))} can't be found. Was ${gone.length > 1 ? "it moved or deleted" : "it moved, renamed or deleted"}? Choose it again ${F().baked?.own && gone.some(f => f.path === F().baked.path) ? "on the Bake page" : where}.` } : null;
 }
 
 // ---------- the size of a bake, measured before it starts ----------
@@ -106,7 +106,7 @@ export async function checkBake(o) {
   if (same) found.push({ id: "repeat", text: `${!o.path ? "The project has these frames" : many ? `All ${look.count} files are` : "This file is"} there already, baked with exactly these settings. Baking again gives the same result.` });
   else if (look.there && resume) found.push({ id: "mixed", text: `${look.there} of ${look.count} frames are there already and will be skipped. If you changed settings since, old and new frames mix.`, fix: ["Use a new name", "rename"] });
   else if (!o.path && (F().baked?.path || "").includes("::")) found.push({ id: "replace", text: "The frames that are packed in the project now will be replaced once all new ones are done." });
-  else if (look.there) found.push({ id: "replace", text: `${many ? `${look.there} files` : `“${baseName(o.path)}”`} from another bake will be replaced.`, fix: ["Use a new name", "rename"] });
+  else if (look.there) found.push({ id: "replace", text: `${many ? `${look.there} files` : `“${baseName(o.path)}”`} from another bake will be replaced.`, fix: ["Use a new name", "rename"], also: look.there === look.count ? [many ? "Use them, don't bake" : "Use it, don't bake", "use"] : null });
   if (isAnim() && range[1] > range[0] && !anyMoves() && !hasEffects()) found.push({ id: "still", text: `Nothing moves, so all ${look.count} files will be the same.`, fix: ["Bake one file", "one"] });
   if (!same) found.push(...tooLarge(await measured(o.settingsKey, o.estimate)));
   const answer = await ask("Before you bake", found);
@@ -126,7 +126,7 @@ export async function checkRender(frames) {
   if (seen.length && !s.lights.some(l => l.visible && l.power > 0) && !(s.environment.strength > 0) && !seen.some(glows) && !hasLightning()) found.push({ id: "dark", text: "Nothing gives light: no light is on and the surroundings are black. The picture will be black." });
   const pixels = s.output.width * s.output.height * (s.output.percent / 100) ** 2, time = S.live?.speed > 0 && S.live.voxels ? pixels * s.render.samples * frames / S.live.speed : 0;
   if (time > 12 * 3600) found.push({ id: "long", text: `This could take up to ${duration(time)}, judging by the speed of the live view.`, fix: null });
-  if (fractalVolume()?.visible && isBaked() && F().baked.animated && s.volumes.length && T().end > F().baked.last) found.push({ id: "short", text: `The bake ends at frame ${F().baked.last}, the timeline at ${T().end}.` });
+  if (fractalVolume()?.visible && isBaked() && F().baked.animated && s.volumes.length && T().end > F().baked.last) found.push({ id: "short", text: `The ${F().baked.own ? "volumes end" : "bake ends"} at frame ${F().baked.last}, the timeline at ${T().end}.` });
   return ask("Before you render", found);
 }
 

@@ -408,6 +408,22 @@ close the tab yourself.
 
 If a setting that changes the shape is altered after baking, the app says so and shows a draft until you bake again.
 
+### Volumes you already have
+
+![The Bake page with a folder of volumes](images/own-volumes.jpg)
+
+Volumes that are on the disk already don't have to be baked again. Under **Volumes You Already Have**, choose the **Folder** they are in, or use **File > Use a folder of volumes…**.
+The scene, renders, *Export as a mesh*, Blender and Maya then use these files in place of a bake, whatever the fractal's settings are. The files are only read, never changed.
+
+* **What fits:** OpenVDB files (`.vdb`), also from other programs, and ZIP files of them. Files such as `name_0001.vdb`, `name_0002.vdb` are one animation. If the folder holds
+  several, the app asks which one to use.
+* **Missing frames** show the frame before them. **Fit the timeline** starts and ends it with the frames that are there.
+* **Set up the material** appears if the files have none of the grids that the material reads.
+* **In-house effects** are drawn on these volumes too. Blender and Maya only show those that are in the files.
+* **Back to the fractal** shows the fractal with its own settings again. So does a new bake.
+
+If a bake would replace files that are all there, the app also offers *Use them, don't bake*.
+
 ### Export as a mesh
 
 For programs that can't use volumes, for games and for 3D printing, a baked volume can be saved as a surface: **Export as a mesh**

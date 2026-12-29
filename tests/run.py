@@ -1921,6 +1921,64 @@ def check_painted_weights():
     need(sizes["all"] > 3 * sizes["none"] and sizes["nothing"] > 3 * sizes["none"], str(sizes))
 
 
+def check_volumes_from_a_folder():
+    """Volumes that are there already in the place of a bake: chosen, saved, opened again, rendered, and given up."""
+    if not browser.find():
+        raise Skip("needs Chrome, Chromium or Edge")
+    d = folder("own volumes")
+    mine, mixed, out = [os.path.join(d, n).replace("\\", "/") for n in ("my frames", "mixed", "pictures")]
+    os.makedirs(mixed)
+    run(EXE, "bake", "--no-color", "-q", "--resolution=64", "--iterations=4", "--power=4+4*t", "--frames=1-4", f"--output={mine}/morph_####.vdb")
+    for i in (1, 2, 4):
+        shutil.copy(f"{mine}/morph_000{i}.vdb", f"{mixed}/b_{i}.vdb")
+    shutil.copy(f"{mine}/morph_0001.vdb", f"{mixed}/alone.vdb")
+    run(EXE, "bake", "--no-color", "-q", "--resolution=48", "--iterations=4", "--grids=trap", f"--output={d}/other/only trap.vdb")
+    before = {f: os.path.getmtime(f"{mine}/{f}") for f in os.listdir(mine)}
+    s, page = Server(), None
+    try:
+        page = browser.Page(f"http://127.0.0.1:{s.port}/?k={s.token}")
+        page.wait(lambda: page.js("return !!document.body?.classList.contains('ready')"), 60, "the page didn't get ready")
+        page.js("""Object.assign(window, { core: await import('/core.js'), ch: await import('/channels.js'), v: await import('/viewport.js'), f: await import('/files.js'), b: await import('/page_bake.js'), r: await import('/page_render.js') });
+            window.until = async (t, ms = 20000) => { const e = Date.now() + ms; while (Date.now() < e) { if (await t()) return; await new Promise(k => setTimeout(k, 40)); } throw new Error('waited in vain for ' + t); };
+            window.box = () => document.querySelector('dialog[open]'); window.press = t => [...(box() || document).querySelectorAll('button')].filter(x => x.offsetParent && x.textContent.trim() === t).at(-1).click();
+            window.type = p => { const i = [...document.querySelectorAll('details.panel')].find(x => x.querySelector('summary span')?.textContent === 'Volumes You Already Have').querySelector('input[type=text]'); i.value = p; i.dispatchEvent(new Event('change')); return i; };
+            window.at = () => [v.usesOwn(), v.isBaked(), (ch.F().baked?.path || '').split('/').slice(-2).join('/'), ch.T().start, ch.T().end];
+            core.emit('page', 'bake'); await rested(100); return 1""")
+        got = page.js(f"type({json.dumps(mine)}); await until(() => v.usesOwn()); return at()")
+        need(got == [True, True, "my frames/morph_####.vdb", 1, 4], str(got))
+        got = page.js("const t = document.getElementById('time'); await rested(100); const shown = !!t.offsetParent, f = new Set(); document.getElementById('t_play').click(); for (let i = 0; i < 80 && f.size < 4; i++) { f.add(core.S.frame); await new Promise(k => setTimeout(k, 20)); } document.getElementById('t_play').click(); return [shown, [...f].sort()]")
+        need(got == [True, [1, 2, 3, 4]], "the volumes can't be played: " + str(got))
+        # The fractal's settings have no say now, and it is saved with a path that moves along with the folder.
+        got = page.js(f"ch.put('power', '3'); core.refresh(true); await rested(100); core.S.path = {json.dumps(d + '/p.quasi')}; if (!await f.save()) throw new Error('not saved'); await f.open(core.S.path, true); return [...at(), core.S.dirty, v.liveScene(true).volumes[0].path]".replace("\\\\", "/"))
+        need(got[:6] == [True, True, "my frames/morph_####.vdb", 1, 4, False] and got[6].endswith("my frames/morph_####.vdb"), str(got))
+        with zipfile.ZipFile(f"{d}/p.quasi") as z:
+            doc = json.loads(z.read("project.json"))
+        need(doc["scene"]["volumes"][0]["path"] == "my frames/morph_####.vdb" == doc["fractal"]["baked"]["path"], str(doc["fractal"]["baked"]))
+        # Rendered without a question about baking.
+        page.js(f"Object.assign(core.S.doc.scene.output, {{ width: 64, height: 48, percent: 100, folder: {json.dumps(out)} }}); core.S.doc.scene.render.samples = 2; core.S.settings.quiet = ['dark', 'offscreen', 'long']; core.refresh(true); await r.render(); if (box()) throw new Error(box().innerText); await until(() => Object.values(core.S.jobs).some(j => j.kind === 'render' && j.state !== 'running'), 60000); return 1")
+        need(len([n for n in os.listdir(out) if n.endswith(".png")]) == 4, str(os.listdir(out)))
+        # Several in one folder: the app asks. A gap is said, and files without the material's grid are noticed.
+        got = page.js(f"type({json.dumps(mixed)}); await until(box); const o = [...box().querySelectorAll('option')].map(x => x.textContent); press('Use these'); await until(() => /b_#/.test(ch.F().baked.path)); await rested(100); return [o, ch.F().baked.count, document.body.innerText.includes('A frame in between is missing')]")
+        need(got == [["b_#.vdb, frames 1 to 4", "alone.vdb"], 3, True], str(got))
+        got = page.js(f"type({json.dumps(d + '/other')}); await until(() => /trap/.test(ch.F().baked.path)); await rested(100); press('Set up the material'); await until(() => v.fractalVolume().graph.nodes.some(n => n.options.grid === 'trap')); await rested(100); return [ch.F().baked.animated, [...document.querySelectorAll('button')].some(x => x.offsetParent && x.textContent === 'Set up the material')]")
+        need(got == [False, False], str(got))
+        # What can't be used changes nothing.
+        got = page.js(f"const i = type({json.dumps(d + '/nowhere')}); await until(() => /can't be found/.test(document.body.innerText)); await until(() => /other$/.test(i.value)); type({json.dumps(out)}); await until(() => /There are no volumes in/.test(document.body.innerText)); return at()")
+        need(got[:3] == [True, True, "other/only trap.vdb"], str(got))
+        # Files of another bake where the new one would go can be used as they are.
+        got = page.js(f"press('Back to the fractal'); await until(() => !ch.F().baked); core.edit(null, () => {{ ch.setAnimated(true); ch.put('resolution', '48'); ch.put('iterations', '4'); ch.T().start = 1; ch.T().end = 4; ch.F().output = {json.dumps(mine + '/morph.vdb')}; }}, true); const w = b.bake(); await until(box); const t = box().innerText; press(`Use them, don't bake`); await w; await until(() => v.usesOwn()); return [t.includes('4 files from another bake'), Object.values(core.S.jobs).some(j => j.kind === 'bake'), ...at()]")
+        need(got == [True, False, True, True, "my frames/morph_####.vdb", 1, 4], str(got))
+        need({f: os.path.getmtime(f"{mine}/{f}") for f in os.listdir(mine)} == before, "the chosen files were changed")
+        # A new bake takes over.
+        got = page.js(f"core.edit(null, () => {{ ch.F().output = {json.dumps(d + '/new.vdb')}; ch.put('preflight', false); }}, true); core.S.settings.quiet = ['still', 'large', 'time', 'memory', 'open', 'shape']; await b.bake(); await until(() => !v.usesOwn() && v.isBaked(), 60000); return at()")
+        need(got[2].endswith("/new_####.vdb"), str(got))
+        need(not page.errors, "\n".join(map(str, page.errors))[:800])
+    finally:
+        if page:
+            page.close()
+        s.close()
+
+
 def check_weight_painting():
     """Painting with the mouse, its tools and undo; the right-click menu; and typing into settings with a checkbox."""
     if not browser.find():

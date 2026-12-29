@@ -6,7 +6,7 @@ import { allPanels } from "./controls.js";
 import { hasEffects, effectCount } from "./effects.js";
 import { initGraph, refreshGraph, fitView, graphModal, graphReady } from "./graph.js";
 import { initSketch, drawSketch, lookFrom } from "./sketch.js";
-import { View, initViewport, update, frames, frameSelected, toggleCamera, overlay, viewModal, selected, isBaked, surfaceProblem } from "./viewport.js";
+import { View, initViewport, update, frames, frameSelected, toggleCamera, overlay, viewModal, selected, isBaked, usesOwn, surfaceProblem } from "./viewport.js";
 import { initCatalog, initNodes, refreshNodes, fitNodes } from "./nodes.js";
 import { fractalPanels } from "./page_fractal.js";
 import { bakePanels, bake } from "./page_bake.js";
@@ -112,7 +112,7 @@ on("change", () => {
   $("sketchbox").classList.toggle("hidden", !sketch); $("view").classList.toggle("hidden", sketch);
   $("graphdock").classList.toggle("hidden", !graph); $("nodes").classList.toggle("hidden", !nodes); $("tldock").classList.toggle("hidden", !line);
   for (const id of ["dock", "splitter"]) $(id).classList.toggle("off", !graph && !nodes && !line);
-  const moves = isAnim() || hasEffects() || !onShape(), count = isAnim() ? CHANS.filter(isMoving).length : 0;
+  const moves = isAnim() || hasEffects() || !onShape() || (usesOwn() && F().baked.animated), count = isAnim() ? CHANS.filter(isMoving).length : 0;
   for (const b of $("editors").querySelectorAll("button")) b.setAttribute("aria-expanded", b.dataset.v === open);
   $("ed_count").textContent = count || ""; tip($("ed_count"), count === 1 ? "One setting moves" : `${count} settings move`);
   $("ed_hint").textContent = !open && !count && !moves && S.page === "fractal" ? "Make any setting move over time" : "";

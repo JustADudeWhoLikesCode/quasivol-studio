@@ -1,7 +1,7 @@
 // The menu that a right click on the fractal opens: how it is shown, what it is, and where to change it.
 import { S, h, on, emit, api, edit, dialog, refresh, bytes, num, complain } from "./core.js";
 import { F, T, get, isAnim } from "./channels.js";
-import { View, SHOWS, PASSES, isBaked, frameSelected } from "./viewport.js";
+import { View, SHOWS, PASSES, isBaked, usesOwn, frameSelected } from "./viewport.js";
 import { openMenu } from "./menu.js";
 import { entry } from "./shortcuts.js";
 import { showEditor } from "./layout.js";
@@ -24,7 +24,7 @@ async function info(v) {
   if (own) {
     add("Kind", get("mesh") ? "Mesh with fractals: " + get("mesh").replace(/.*[\\/]/, "") : get("kernel") ? "Own formula: " + get("kernel").replace(/.*[\\/]/, "") : String(get("julia")) === "true" ? "Julia set" : "Mandelbulb");
     if (!get("mesh")) add("Power and detail", `${num(get("power"), 2)}, ${num(get("iterations"), 2)} iterations`);
-    add("State", isBaked() ? "Baked" : F().baked?.path ? "Draft. The settings changed since the last bake." : "Draft. Not baked yet.");
+    add("State", usesOwn() ? "Volumes from a folder, instead of a bake" : isBaked() ? "Baked" : F().baked?.path ? "Draft. The settings changed since the last bake." : "Draft. Not baked yet.");
   }
   if (path && (!own || isBaked())) add("File", path.includes("::") ? "Packed in the project" : path);
   if (r) add(r.sequence ? "Size of a frame" : "Size", bytes(r.bytes));

@@ -89,6 +89,8 @@ such as `.blend` and FBX, need Blender installed to be read.
 **How large and slow are the files?** A Mandelbulb with 512 voxels per side takes about 21 MB and under a second, with 1024 about 117 MB and 4 seconds, on an Apple M4. Every
 doubling is about six times as much. *Estimate size and time* tells you before you start. Animations can be packed frame by frame into the project file to save disk space.
 
+**Can I use volumes that I baked before?** Yes. Choose their folder on the Bake page, and nothing is baked again. OpenVDB files from other programs work too.
+
 **Can I use my own formula?** Yes, in Python, C++ or Lean 4. It can ask for values, which then appear as settings with sliders and keyframes. [How to](docs/KERNELS.md)
 
 **Can I 3D print the result or use it in a game?** Yes: bake it, then export it as STL, GLB, OBJ or PLY. Fewer triangles and smoothing can be set.

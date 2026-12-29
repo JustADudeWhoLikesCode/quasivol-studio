@@ -35,6 +35,7 @@ serves to this computer only. On a Mac a small Swift app wraps that page; elsewh
 * **Checks** (`ui/checks.js`) look at a bake, render or save before it starts. The size of a bake comes from the engine's own estimate.
 * **Mandelboxes in a mesh** (`engine/mesh/mandelbox.cpp`): a closed body with only right angles can be cut into boxes. Its faces are the cuts, the winding number tells which
   cells are inside, and neighbours are joined to large boxes. Each is mapped to the cube that the Mandelbox of this scale fills exactly.
+* **Volumes from a folder** (`ui/own_volumes.js`, `ui/volume_sets.js`) take the place of a bake: `isBaked()` in `ui/viewport.js` is then always true. The engine reads them like any other.
 * **Painted weights** (`ui/paint.js`, `ui/weights.js`, `ui/solid.js`): the page draws the surface itself with WebGL and keeps the weights as a coarse grid in space, which the engine
   asks when it chooses where a drop, flash or puff begins.
 * **Mesh export** (`engine/mesh/surface.cpp`, `engine/studio/mesh_export.cpp`) puts one point into every cell that the surface crosses (surface nets), smooths

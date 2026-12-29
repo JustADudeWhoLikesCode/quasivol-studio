@@ -1,8 +1,8 @@
 // The timeline: the keyframes of the whole project, one row for everything
 // that moves, and the range of frames that is played, baked and rendered.
 import { KEY_COLOR, S, $, h, on, emit, edit, remember, restore, snapshot, touch, refresh, toast, dropLoose } from "./core.js";
-import { A, C, T, CHANS, CHANNELS, nameOf, isAnim, isMoving, hasMesh, meshMoves, frameRange, valueAt, putKey, removeKeys, commitCurve, setFrame, selectNone as noCurveKeys, round4 } from "./channels.js";
-import { selected, dropKeys, keyObject } from "./viewport.js";
+import { A, C, F as fractal, T, CHANS, CHANNELS, nameOf, isAnim, isMoving, hasMesh, meshMoves, frameRange, valueAt, putKey, removeKeys, commitCurve, setFrame, selectNone as noCurveKeys, round4 } from "./channels.js";
+import { selected, dropKeys, keyObject, usesOwn } from "./viewport.js";
 import { nextKeyId, tidy } from "./curves.js";
 import { provide } from "./shortcuts.js";
 import { showEditor } from "./layout.js";
@@ -24,6 +24,9 @@ function rows() {
     if (hasMesh() && meshMoves()) out.push({ id: "mesh", kind: "bar", name: "Mesh", color: "#a0b49f", keys: [], says: "moves by itself" });
     for (const k of CHANS) if (isMoving(k)) out.push({ id: "c:" + k, key: k, kind: C()[k] ? "curve" : "bar", name: nameOf(k), color: CHANNELS[k].color, keys: C()[k]?.keys || [], locked: A.locked.has(k), says: "a formula" });
   }
+  // Volumes with a file for every frame.
+  if (usesOwn() && fractal().baked.animated) out.push({ id: "files", kind: "bar", name: "Volumes", color: "#a0b49f", keys: [], says: "one file per frame" });
+  for (const v of S.doc.scene.volumes) if (v.id !== "fractal" && v.path.includes("#")) out.push({ id: "files:" + v.id, kind: "bar", name: v.name, color: "#a0b49f", keys: [], says: "one file per frame" });
   for (const id of things()) {
     const s = selected(id), keys = s?.o.keys || [];
     if (keys.length) out.push({ id: "o:" + id, key: id, kind: "object", name: s.o.name || "Camera", color: s.kind === "light" ? "#ffd36b" : s.kind === "camera" ? "#8fb7ff" : "#7dff5a", keys });

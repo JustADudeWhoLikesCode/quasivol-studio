@@ -87,7 +87,9 @@ function shownSettings() {
   for (const k of Object.keys(s)) if (isEffect(k) || k === "weights") delete s[k];  // drawn by the view itself
   return s;
 }
-export const showsBaked = () => isBaked() && !looseSettings().length;
+// Whether the scene shows volumes that the person chose, whatever the fractal's settings are.
+export const usesOwn = () => !!(F().baked?.own && F().baked.path);
+export const showsBaked = () => usesOwn() || (isBaked() && !looseSettings().length);
 // The text of a formula written on the Code page: the same file can calculate something else now.
 const codeKey = () => { const r = F().kernelRev; return Array.isArray(r) && r[0] === baseName(get("kernel")) ? [["formula text", r[1]]] : []; };
 // Projects are shared, so the key names files without the folders they are in.
@@ -106,6 +108,7 @@ function withoutRange(key) {
 // Whether the baked files still show the fractal as it is set now.
 export function isBaked() {
   const b = F().baked;
+  if (usesOwn()) return true;
   if (!b || !b.path || !b.key) return false;
   let was = "";
   try { was = hidePaths(JSON.parse(b.key)); } catch { return false; }

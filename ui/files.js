@@ -9,6 +9,7 @@ import { openSettings, startDoc } from "./settings.js";
 import { S, $, h, api, emit, dialog, toast, complain, pick, clearUndo, undo, redo, canUndo, canRedo, baseName, dirName, bytes, touch, refresh, on, history, limits, quietly, snapshot, markSaved, markChanged } from "./core.js";
 import { View, thumbnail, liveScene, ensureDraft, isBaked, contentKey } from "./viewport.js";
 import { addFractal, addVolume } from "./page_scene.js";
+import { useVolumes } from "./own_volumes.js";
 import { importCube, applyCube, importMesh, renewMesh } from "./page_fractal.js";
 import { SPEC, A, T } from "./channels.js";
 import { hasEffects, effectsKey } from "./effects.js";
@@ -256,14 +257,14 @@ function menu(id, items) {
 provide("app", {
   "file.new": async () => { if (await mayLeave()) await newProject(); }, "file.open": () => open(), "file.save": () => save(), "file.saveAs": () => save(true),
   "file.unpack": () => packedOnes().length ? unpack() : toast("This project has no packed volumes."),
-  "file.volume": () => { emit("page", "scene"); return addVolume(); }, "file.cube": () => { emit("page", "fractal"); return importCube(); }, "file.mesh": () => { emit("page", "fractal"); return importMesh(); },
+  "file.volume": () => { emit("page", "scene"); return addVolume(); }, "file.useVolumes": () => { emit("page", "bake"); return useVolumes(); }, "file.cube": () => { emit("page", "fractal"); return importCube(); }, "file.mesh": () => { emit("page", "fractal"); return importMesh(); },
   "file.code": () => emit("page", "code"), "file.blender": toBlender, "file.maya": toMaya, "edit.undo": undo, "edit.redo": redo, "edit.settings": () => openSettings(), "help.find": openFind, "help.guide": () => openGuide(), "help.keys": keysHelp, "help.blender": () => getTools("blender"), "help.maya": () => getTools("maya"),
 });
 const e = (id, more) => entry("app", id, more);
 // The menus of the top bar.
 export function initFiles() {
   menu("m_file", () => [e("file.new"), e("file.open"), "-", e("file.save"), e("file.saveAs"), packedOnes().length ? e("file.unpack") : null, "-",
-    e("file.mesh"), e("file.volume"), e("file.cube"), "-", e("file.code"), codeShown() ? { label: "Hide the Code page", hint: "Takes the Code page out of the row at the top. Open files and their text are kept.", do: () => emit("hide-code") } : null, "-", e("run.mesh"), e("file.blender"), e("file.maya"),
+    e("file.mesh"), e("file.useVolumes"), e("file.volume"), e("file.cube"), "-", e("file.code"), codeShown() ? { label: "Hide the Code page", hint: "Takes the Code page out of the row at the top. Open files and their text are kept.", do: () => emit("hide-code") } : null, "-", e("run.mesh"), e("file.blender"), e("file.maya"),
     ...(S.settings.recent?.length ? ["-", { title: "Recent" }, ...S.settings.recent.slice(0, 6).map(p => ({ label: baseName(p), hint: p, do: () => open(p) }))] : [])]);
   menu("m_edit", () => [e("edit.undo", { off: !canUndo() }), e("edit.redo", { off: !canRedo() }), "-", e("edit.settings")]);
   menu("m_view", () => [e("view.config", { on: !!S.config }), "-", e("view.timeline", { on: editorOf() === "timeline" }), e("view.graph", { on: editorOf() === "graph" }), e("view.nodes", { on: editorOf() === "nodes" }), e("view.paint", { on: !!S.paint }), e("view.edits", { on: pref("editOverlay") }), "-", e("view.side", { label: hidden("hideSide") ? "Show the side panel" : "Hide the side panel" }), e("view.dock", { label: editorOf() ? "Hide the bottom editor" : "Show the bottom editor" }), e("view.advanced", { label: pref("allAdvanced") ? "Show advanced settings only where ticked" : "Show every advanced setting" }), "-",

@@ -48,6 +48,8 @@ A bare `project.json` with the extension `.quasi` is valid too. The examples are
 * **Painted weights** are in `fractal.weights`: a list of groups with `name`, `lo` (the lowest corner), `cell` (the distance between two values), `n` (how many along X, Y and Z) and
   `layers`, one text for each X. A layer is base64 of runs: a byte below 64 stands for that many zeros and one more, 64 to 127 with the next byte for up to 16384 zeros, and 128 or
   more for that many values minus 127, which follow as bytes from 0 to 255. `drip_weights`, `lightning_weights` and `smoke_weights` name the group an effect uses.
+* **`fractal.baked`** says which files the last bake made, and from which settings. With `own` they are volumes that the person chose: they are shown whatever the settings are,
+  and `count` and `grids` say what is in them.
 * **`fractal.packFrames`** is *Pack each frame, then delete it*: a bake puts its frames into this file one by one.
 * **`fractal.kept`** has the values of settings whose checkbox is off, so that they come back.
 * **`fractal.mesh_export`** has the settings of *Export as a mesh*.

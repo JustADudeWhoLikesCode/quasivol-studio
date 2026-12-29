@@ -5,7 +5,7 @@ import { Editor, startOf } from "./editor.js";
 import { F, get, put, hasMesh } from "./channels.js";
 import { home, pref } from "./prefs.js";
 import { provide } from "./shortcuts.js";
-import { retryDraft, stopDraft, isBaked } from "./viewport.js";
+import { retryDraft, stopDraft, isBaked, usesOwn } from "./viewport.js";
 import { wraps } from "./page_fractal.js";
 import { fromFile, filePath, suggest, forgetText, languageOf, TYPES } from "./formula.js";
 
@@ -212,6 +212,7 @@ function state() {
   if (d.ask) return ["bad", "It hasn't been allowed to run."];
   if (d.error && !isBaked()) return ["bad", d.error.split("\n\n")[0]];
   if (f.ran !== null ? f.ed.text !== f.ran : changed(f)) return ["changed", "Changed. Run it to see what that does."];
+  if (usesOwn()) return ["", "The scene shows volumes from a folder, not this. The Bake page has the way back."];
   if (isBaked()) return ["good", "Shown as it was baked."];
   return d.path ? ["good", `It runs. The draft took ${duration(d.took / 1000)}.`] : ["", ""];
 }

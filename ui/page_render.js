@@ -5,6 +5,7 @@ import { Panel, number, select, check, text, path, color, note, buttons, custom,
 import { T } from "./channels.js";
 import { liveScene, ensureDraft, isBaked, fractalVolume, View, cameraToView, toggleCamera, fitCamera } from "./viewport.js";
 import { bake } from "./page_bake.js";
+import { useVolumes } from "./own_volumes.js";
 import { jobBoxes } from "./jobs.js";
 import { cameraPanel } from "./page_scene.js";
 import { materialOf } from "./materials.js";
@@ -27,7 +28,8 @@ export async function render({ estimate, headless } = {}) {
       return !!p;
     };
     if (f && f.visible && !isBaked() && !estimate) {
-      const go = pref("unbaked") !== "ask" ? pref("unbaked") : await dialog("The fractal isn't baked yet", h("p", {}, "The scene shows a quick draft. Bake it first at full resolution, then render?"), [["Cancel", undefined], ["Render the draft", "draft"], ["Bake, then render", "bake", "primary"]]);
+      const go = pref("unbaked") !== "ask" ? pref("unbaked") : await dialog("The fractal isn't baked yet", h("p", {}, "The scene shows a quick draft. Bake it first at full resolution, then render?"), [["Cancel", undefined], ["Render the draft", "draft"], ["Use volumes I have…", "own"], ["Bake, then render", "bake", "primary"]]);
+      if (go === "own") return void (await useVolumes() && await render({ headless }));
       if (!go || !(await folder())) return;
       if (go === "bake") return void (await bake({ then: headless ? "render headlessly" : "render", headless }));
     }

@@ -90,6 +90,12 @@ export function describe(changes, c) {
   }
   for (const x of changes) {
     const [a, b, k, ...r] = x.p;
+    if (a === "fractal" && b === "baked") {
+      // Volumes chosen from a folder, or no longer. Other bakes aren't edits.
+      const own = v => k === undefined ? !!v?.own : k === "own" && !!v, had = own(x.o), has = own(x.n);
+      if (had || has || (k === "path" && c.doc.fractal.baked?.own)) group("own", () => ({ where: "Bake", name: "Volumes you already have", note: has || k === "path" ? "used in place of the bake" : "not used any more" }));
+      continue;
+    }
     if (a === "fractal" && (["kept", "kernelRev", "baked"].includes(b) || (["settings", "curves"].includes(b) && whole.has(effectOf(k || "")?.kind)))) continue;  // follows from other changes, or was said above
     if (a === "fractal" && b === "settings" && k !== undefined) {
       if (curves.has(k)) continue;  // the text of a curve that is described below

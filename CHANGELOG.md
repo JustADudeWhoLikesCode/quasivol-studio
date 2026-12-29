@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.411
+
+* **Use volumes you already have** instead of baking them again. On the Bake page, under *Volumes You Already Have*, choose the folder they are in: the scene, renders, mesh exports,
+  Blender and Maya then use those files. If a folder holds several animations, the app asks which one. *Back to the fractal* returns to the fractal itself.
+* The question before a render or a mesh export offers this too, and so does a bake whose files are already there.
+* **The timeline shows volumes with a file for every frame**, and plays them, also if the fractal itself doesn't move.
+* **On a Mac, every file window is the large one** with all folders. Windows for saving used to open as the small one, with only the recent folders.
+
 ## 0.1.41
 
 * **Drips look like liquid.** They gather on the surface, run along it to the lowest edges and swell there before they fall, instead of hanging like icicles. A drop and its trail

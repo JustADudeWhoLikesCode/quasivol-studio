@@ -6,6 +6,7 @@ import { Panel, number, select, check, note, buttons, custom, estimateCard } fro
 import { F, T } from "./channels.js";
 import { jobBoxes } from "./jobs.js";
 import { liveScene, isBaked, fractalVolume } from "./viewport.js";
+import { useVolumes } from "./own_volumes.js";
 
 // The same as in engine/studio/mesh_export.h.
 const USUAL = { type: "glb", every: false, resolution: 384, level: 0.5, smooth: 4, keep: 100, colors: "auto", compression: "none", pictures: "png", quality: 90, pixels: 4096, blur: 0.6, tiny: 0.5, hollows: true, round: true, place: true, size: 0, up: "auto", all: false, volume: "" };
@@ -28,7 +29,8 @@ const TYPES = [["glb", "GLB (one file, with colors)"], ["obj", "OBJ (with colors
 export async function exportMesh(bake) {
   try {
     if (!chosen()) {
-      const go = await dialog("The fractal isn't baked yet", h("p", {}, "A mesh is made from the baked volume. Bake it first, then export?"), [["Cancel", undefined], ["Bake, then export", "bake", "primary"]]);
+      const go = await dialog("The fractal isn't baked yet", h("p", {}, "A mesh is made from the baked volume. Bake it first, then export?"), [["Cancel", undefined], ["Use volumes I have…", "own"], ["Bake, then export", "bake", "primary"]]);
+      if (go === "own") return void (await useVolumes() && await exportMesh(bake));
       if (go) await bake({ then: "mesh" });
       return;
     }

@@ -14,6 +14,7 @@ elsewhere; `Alt/⌥` is Option on a Mac.
 | `Shift + Ctrl/⌘ + S` | Save as |
 | `Alt/⌥ + U` | Unpack the volumes |
 | `Alt/⌥ + I` | Fractalize a mesh |
+| `Shift + Alt/⌥ + V` | Use a folder of volumes |
 | `Alt/⌥ + V` | Add a volume file |
 | `Alt/⌥ + C` | Read a cube from Blender or Maya |
 | `Shift + Alt/⌥ + C` | Run custom programming |

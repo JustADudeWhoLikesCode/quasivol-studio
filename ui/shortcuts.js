@@ -14,6 +14,7 @@ const TABLE = [
   ["app", "file.saveAs", "Save as…", "Shift+Mod+S"],
   ["app", "file.unpack", "Unpack the volumes…", "Alt+U"],
   ["app", "file.mesh", "Fractalize a mesh…", "Alt+I"],
+  ["app", "file.useVolumes", "Use a folder of volumes…", "Shift+Alt+V"],
   ["app", "file.volume", "Add a volume file…", "Alt+V"],
   ["app", "file.cube", "Read a cube from Blender or Maya…", "Alt+C"],
   ["app", "file.code", "Run custom programming", "Shift+Alt+C"],

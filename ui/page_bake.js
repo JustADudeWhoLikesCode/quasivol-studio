@@ -4,7 +4,7 @@ import { home, pref, setPref } from "./prefs.js";
 import { S, h, api, edit, touch, refresh, toast, complain, pick, num, bytes, duration, baseName, dirName, on, emit, bind, quietly, fingerprint, snapshot } from "./core.js";
 import { Panel, number, select, check, text, path, note, buttons, custom, estimateCard } from "./controls.js";
 import { F, T, GRIDS, get, put, isAnim, isMoving, CHANS, anyMoves, meshMoves, setAnimated } from "./channels.js";
-import { fractalSettings, contentKey, isBaked, retryDraft } from "./viewport.js";
+import { fractalSettings, contentKey, isBaked, usesOwn, retryDraft } from "./viewport.js";
 import { P, channelRow } from "./page_fractal.js";
 import { askKernel } from "./formula.js";
 import { effectsKey, effectsChanged, effectPanels, effectAdd } from "./effects.js";
@@ -14,6 +14,7 @@ import { costBar } from "./costs.js";
 import { readyToLeave, leave } from "./headless.js";
 import { checkBake, keyLoose } from "./checks.js";
 import { meshExportPanel, exportMesh } from "./mesh_export.js";
+import { ownPanel, useVolumes } from "./own_volumes.js";
 
 const running = () => Object.values(S.jobs).some(j => ["bake", "bake-estimate"].includes(j.kind) && j.state === "running");
 // Everything that changes the size or the time.
@@ -46,6 +47,7 @@ export async function bake({ estimate, then, headless } = {}) {
       if (go?.path) edit(null, () => { F().output = go.path.replace(/_#+(?=\.vdb$)/i, ""); });
       else if (go === "key") keyLoose();
       else if (go === "one") edit(null, () => setAnimated(false));
+      else if (go === "use") { if (await useVolumes(outputPath()) && then) emit("baked", then); return null; }
       else if (go === "smaller") { emit("page", "bake"); emit("open-panel", "Volume"); return null; }
       else if (go !== true) return null;
     }
@@ -118,6 +120,7 @@ export function bakePanels(defaults) {
   }))), () => { const now = get("grids").split(/[\s,]+/); for (const b of grids.el.querySelectorAll("input")) b.checked = now.includes(b.value) || now.includes("all"); }, { label: "What to store" });
   const status = note(() => {
     const b = F().baked;
+    if (usesOwn()) return "The scene shows volumes you already have. Baking makes new ones of the fractal and shows those.";
     if (S.draft.ask && !isBaked()) return "This project's formula hasn't run yet. Draw it to be asked about it.";
     if (S.draft.error && !isBaked()) return S.draft.error.split("\n\n")[0];
     if (isBaked()) return b.path.includes("::") ? "Baked, and packed in the project file." : `Baked: ${named(b.path)}`;
@@ -126,7 +129,7 @@ export function bakePanels(defaults) {
   return [
     new Panel("Bake", [
       !defaults && status,
-      !defaults && note("The effects changed since this bake. This app shows them as they are now; bake again to have them in Blender and Maya.", { how: "warn", when: () => isBaked() && effectsChanged() }),
+      !defaults && note(() => usesOwn() ? "Not all effects are in these files. This app adds them; Blender and Maya don't show them." : "The effects changed since this bake. This app shows them as they are now; bake again to have them in Blender and Maya.", { how: "warn", when: () => isBaked() && effectsChanged() }),
       !defaults && note(() => `Each frame is packed into ${S.path ? baseName(S.path) : "the project file"}, checked, and its loose file deleted. This also saves the project.`, { when: packs }),
       !defaults && path({ label: "Save the volume as", when: () => !packs(), mode: "save", types: ["vdb"], placeholder: "Chosen when you bake", get: () => F().output || "", set: v => edit(null, () => { F().output = v; }), name: () => S.name + ".vdb", start: () => S.path ? dirName(S.path) : home() }),
       !defaults && buttons([{ label: "Bake", how: "primary", do: () => bake(), off: () => running() }, { label: "Bake headlessly", off: () => running(), do: () => bake({ headless: true }) }, { label: "Estimate size and time", off: () => running(), do: () => bake({ estimate: true }) }, { label: "Show file", when: isBaked, do: () => api("reveal", { path: F().baked.path }) }, { label: "Draw the draft again", when: () => !isBaked() && !!(S.draft.error || S.draft.ask), do: () => S.draft.ask ? askKernel(S.draft.ask) : retryDraft() }]),
@@ -136,6 +139,7 @@ export function bakePanels(defaults) {
       !defaults && select({ label: "Draft resolution", options: [[96, "96 (fastest)"], [160, "160"], [256, "256"], [384, "384 (sharpest)"]], adv: true, get: () => pref("draft"), set: v => { setPref("draft", +v); refresh(); } }),
       !defaults && buttons([{ label: "Copy as a command", do: async () => { const q = s => /^[\w./:=#,+-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'", s = fractalSettings(); if (outputPath()) s.output = outputPath(); await navigator.clipboard.writeText("quasivol bake " + Object.entries(s).map(([k, v]) => q(`--${k}=${v === true ? "on" : v === false ? "off" : v}`)).join(" ")); toast("Copied."); } }], { adv: true }),
     ]),
+    !defaults && ownPanel(),
     new Panel("In-House Effects", [], { inside: effectPanels(defaults), after: defaults ? null : effectAdd() }),
     new Panel("Volume", [
       number(size), channel("edge"), grids,

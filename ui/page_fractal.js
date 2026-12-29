@@ -1,5 +1,6 @@
 // The Fractal page: shape, language and animation.
 import { home } from "./prefs.js";
+import { ownNote } from "./own_volumes.js";
 import { S, $, h, api, edit, refresh, dialog, toast, complain, pick, baseName, dirName, on, emit } from "./core.js";
 import { Panel, number, select, check, text, path, note, buttons } from "./controls.js";
 import { F, C, T, A, CHANNELS, SPEC, Inputs, inputLabel, get, put, chanText, valueAt, isMoving, isAnim, setAnimated, syncCurves, hasMesh } from "./channels.js";
@@ -217,6 +218,7 @@ export const toolNote = o => note(() => { const e = get("engine"), t = S.hello.t
 function sourcePanel(defaults) {
   const file = () => fromFile(), unused = () => !defaults && !wraps();
   return new Panel("Source", [
+    ...(defaults ? [] : ownNote()),
     select({ label: "Fractal from", options: [["app", "Made in the app"], ["file", "A code file"]], off: unused, get: () => file() ? "file" : "app", set: v => setSource(v === "file") }),
     note(() => get("mesh_fractal") === "mandelbox" ? "The mesh is filled with Mandelboxes, so this isn't used." : "The mesh has a built-in relief, so this isn't used. Choose Relief > Your formula or code to use it.", { when: unused }),
     select({ label: "File", when: file, off: unused, options: fileChoices, get: filePath, set: chooseFile }),
